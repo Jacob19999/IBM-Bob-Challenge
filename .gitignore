@@ -1,0 +1,9 @@
+# Triaggent is its own repo (eatingcereal/BurnRoute.ai); keep it out of this one
+triaggent/
+
+node_modules/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
