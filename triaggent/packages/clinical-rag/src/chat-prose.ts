@@ -60,7 +60,9 @@ function ensureStop(s: string): string {
 
 /** Insert the citation before the final punctuation: "… water [1]." */
 function withRefs(sentence: string, refs: number[]): string {
-  const s = ensureStop(sentence);
+  // Granite claim text may already carry its markers ("… arrest [2]."): drop
+  // trailing ones and re-add the claim's verified refs exactly once.
+  const s = ensureStop(sentence.trim().replace(/(?:\s*\[\d+\])+(?=\s*[.!?]?\s*$)/, ""));
   if (refs.length === 0) return s;
   return `${s.slice(0, -1)} ${refTag(refs)}${s.slice(-1)}`;
 }

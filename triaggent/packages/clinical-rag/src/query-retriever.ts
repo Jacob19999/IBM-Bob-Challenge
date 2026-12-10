@@ -48,6 +48,11 @@ const COLLOQUIAL: Array<{ rx: RegExp; expansion: string }> = [
   },
   { rx: /\b(breath(?:ed|ing) (?:in )?smoke|smoke inhal\w*|house fire)\b/i, expansion: "smoke inhalation injury airway" },
   { rx: /\bsunburn(?:ed|t)?\b/i, expansion: "superficial first degree burn" },
+  { rx: /\b(blood ?(?:tests?|work|draws?|levels?)|lab(?:oratory)? (?:tests?|work|values?)|labs)\b/i, expansion: "laboratory tests levels" },
+  {
+    rx: /\btransfer (?:forms?|paperwork|packets?|documents?|documentation|records?|summary)\b/i,
+    expansion: "transferring hospital sends receiving facility medical records",
+  },
   {
     rx: /\b(drain cleaner|oven cleaner|bleach|battery acid|pool chemicals?|wet cement|concrete|caustic|lye)\b/i,
     expansion: "chemical burn alkali acid irrigation water decontamination",

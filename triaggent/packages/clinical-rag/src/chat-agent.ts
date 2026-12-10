@@ -1085,6 +1085,26 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   // query-anchored deterministic claims so paraphrases cannot crowd them out.
   const graniteAdmitted = admitted.filter((c) => c.origin === "granite");
   let anchoredAdmitted = admitted.filter((c) => c.origin !== "granite");
+  // Rank deterministic support by how much of the question it covers. Terms
+  // every candidate shares ("carbon monoxide") say little; a term only one
+  // candidate carries ("laboratory", "carboxyhemoglobin") says a lot. Stable,
+  // so equal scores keep the graph-before-extractive order.
+  const questionTerms = new Set(
+    queryContentTokens(`${ctx.message} ${colloquialClinicalTerms(ctx.message)}`)
+      .map(stemToken)
+      .filter((t) => t.length >= 3),
+  );
+  if (questionTerms.size && anchoredAdmitted.length > 1) {
+    const termsOf = (c: VerifiedClaim) =>
+      new Set(tokenizeClinical(`${c.text} ${c.verifiedSpans.map((sp) => sp.quote).join(" ")}`).map(stemToken));
+    const claimTerms = new Map(anchoredAdmitted.map((c) => [c, termsOf(c)]));
+    const df = new Map<string, number>();
+    for (const t of questionTerms) df.set(t, anchoredAdmitted.filter((c) => claimTerms.get(c)!.has(t)).length);
+    const score = (c: VerifiedClaim) =>
+      [...questionTerms].reduce((sum, t) => sum + (claimTerms.get(c)!.has(t) ? 1 / df.get(t)! : 0), 0);
+    const scores = new Map(anchoredAdmitted.map((c) => [c, score(c)]));
+    anchoredAdmitted = [...anchoredAdmitted].sort((a, b) => scores.get(b)! - scores.get(a)!);
+  }
   if (ctx.message !== message) {
     // Resolved follow-up ("what about for kids?"): claims on the follow-up's own
     // new concept lead, ahead of claims that only answer the previous question.
@@ -1106,7 +1126,33 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   let abstained = false;
   let abstentionReason: string | undefined;
   let claims = display;
-  if (unknownEntities.length > 0 || synthesis?.insufficientEvidence === true) {
+  // Granite sometimes flags "insufficient evidence" while a claim (its own or a
+  // deterministic one) passed the exact-span gate with a quote containing every
+  // key term of the question ("What is reverse triage?" → a verified span with
+  // "reverse triage"). That contradiction is resolved in favour of the span. Questions
+  // with fewer than two key terms never qualify, so the veto still protects
+  // out-of-corpus questions.
+  const quotesWholeQuestion = (c: VerifiedClaim) =>
+    c.verifiedSpans.some((sp) => {
+      const quoteTerms = new Set(tokenizeClinical(sp.quote).map(stemToken));
+      return [...questionTerms].every((t) => quoteTerms.has(t));
+    });
+  const synthesisContradicted =
+    synthesis?.insufficientEvidence === true && questionTerms.size >= 2 && display.some(quotesWholeQuestion);
+  if (synthesisContradicted) {
+    // Only the spans that settle the contradiction are shown; the rest stays
+    // withheld, as the synthesizer judged it off-question.
+    for (const c of display.filter((d) => !quotesWholeQuestion(d))) {
+      withheld.push({
+        ...c,
+        status: "withheld",
+        auditMethod: "safety_guard_rejected",
+        withholdReason: "Withheld: the grounded synthesizer reported insufficient evidence, and this quote does not contain the question's key terms.",
+      });
+    }
+    claims = display.filter(quotesWholeQuestion);
+  }
+  if (unknownEntities.length > 0 || (synthesis?.insufficientEvidence === true && !synthesisContradicted)) {
     abstained = true;
     for (const c of claims) {
       withheld.push({

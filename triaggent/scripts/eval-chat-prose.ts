@@ -98,6 +98,13 @@ function check(name: string, ok: boolean, detail: string) {
   check("inline [21] stripped", !s.includes("[21]") && s.includes("[11]"), s);
 }
 
+// 5b. A Granite claim whose text already ends in its marker is cited once.
+{
+  const c = claim({ quote: "Follow a reverse triage system.", origin: "granite", text: "Initial triage should follow a reverse triage system [2].", sourceNum: 2 });
+  const s = claimSentence(c) ?? "";
+  check("no duplicated citation", s === "Initial triage should follow a reverse triage system [2].", s);
+}
+
 // 6. Composer: guard callback removes unsafe sentences; rates dropped without weight.
 {
   const ice = claim({ quote: "Apply ice to the burn for ten minutes.", origin: "granite", category: "wound_thermal", text: "Apply ice to the burn for ten minutes." });
