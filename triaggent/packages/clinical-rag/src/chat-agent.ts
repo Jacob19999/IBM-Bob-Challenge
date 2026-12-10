@@ -38,8 +38,8 @@ import {
   resolveEffectiveCase,
   safeJsonObject,
   shortSourceTitle,
-  speakableQuoteSentence,
 } from "./rag-utils.js";
+import { composeChatProse, conversationalFluidSentence } from "./chat-prose.js";
 import { composeSpokenAnswer } from "./spoken.js";
 import { ABSTENTION_MESSAGE } from "./types.js";
 import { checkClinicalSafetyGuards, runVerificationGate } from "./verifier.js";
@@ -731,7 +731,12 @@ async function synthesizeWithGranite(
   });
   return {
     insufficientEvidence: parsed.insufficientEvidence === true,
-    directAnswer: typeof parsed.directAnswer === "string" ? parsed.directAnswer.slice(0, 1200) : "",
+    directAnswer:
+      typeof parsed.directAnswer === "string"
+        ? parsed.directAnswer
+            .replace(/\[(\d+(?:\s*[,;]\s*\d+)+)\]/g, (_m, list: string) => list.split(/\s*[,;]\s*/).map((n) => `[${n}]`).join(""))
+            .slice(0, 1200)
+        : "",
     claims,
     followUpPrompts: Array.isArray(parsed.followUpPrompts)
       ? (parsed.followUpPrompts as unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 120)).slice(0, 3)
@@ -777,6 +782,32 @@ function numericConsistencyIssue(
     }
   }
   return null;
+}
+
+/**
+ * Keep only the lead sentences whose [n] citations are all admitted claims.
+ * A sentence citing an unverified source is dropped (never repaired), and so is
+ * a follow-on sentence ("This…", "However…") whose antecedent was dropped.
+ * Uncited sentences survive only next to a kept cited one. The trimmed lead
+ * still goes through verifyDirectAnswer as a whole.
+ */
+function trimLeadToAdmitted(direct: string, admitted: VerifiedClaim[]): string {
+  const admittedRefs = new Set(admitted.flatMap((c) => c.verifiedSpans.map((s) => s.sourceNum)));
+  const sentences = direct.trim().split(/(?<=[.!?](?:\s*\[\d+\])*)\s+(?=[A-Z(“"])/);
+  const kept: string[] = [];
+  let prevDropped = false;
+  let citedKept = 0;
+  for (const sentence of sentences) {
+    const refs = Array.from(sentence.matchAll(/\[(\d+)\]/g)).map((m) => Number(m[1]));
+    const dependsOnPrev = /^(?:this|these|that|those|it|they|however|therefore|thus|also|additionally|in addition)\b/i.test(sentence);
+    const ok: boolean = refs.every((r) => admittedRefs.has(r)) && !(prevDropped && dependsOnPrev);
+    if (ok) {
+      kept.push(sentence);
+      if (refs.length) citedKept += 1;
+    }
+    prevDropped = !ok;
+  }
+  return citedKept > 0 ? kept.join(" ") : "";
 }
 
 function verifyDirectAnswer(
@@ -843,26 +874,6 @@ function missingWeightReceipt(ctx: TurnContext, snapshot: EvidenceSnapshot): Mat
 // ---------------------------------------------------------------------------
 // Step 5 — assembly
 // ---------------------------------------------------------------------------
-
-function fluidLine(receipt: MathReceipt): string {
-  if (receipt.status === "verified_computed") {
-    const ref = receipt.formulaSourceNum ? ` [${receipt.formulaSourceNum}]` : "";
-    return `AST-verified fluid math (${receipt.formulaName}): start Lactated Ringer's at ${receipt.first8hRateMlHr} mL/hr for hours 0–8 (${receipt.first8hMl} mL), then ${receipt.next16hRateMlHr} mL/hr for hours 8–24 (${receipt.total24hMl} mL / 24h)${ref}. Titrate to urine output.`;
-  }
-  if (receipt.status === "abstained_missing_weight") {
-    return "Fluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.";
-  }
-  return `Formal burn-resuscitation formula not indicated for the current inputs. ${receipt.clinicalCaveat}`;
-}
-
-function claimLine(c: VerifiedClaim): string {
-  const span = c.verifiedSpans[0];
-  const refs = Array.from(new Set(c.verifiedSpans.map((s) => s.sourceNum))).map((n) => `[${n}]`).join("");
-  if (c.origin === "granite") return `• ${c.text} ${refs}`;
-  const sentence = span ? speakableQuoteSentence(span.quote, 40) ?? span.quote.slice(0, 260) : c.text;
-  if (c.category === "contraindication") return `• ⚠ Do-not-do — ${c.title.replace(/^Caution:\s*/, "")}: “${sentence}” ${refs}`;
-  return `• ${c.title}: “${sentence}” ${refs}`;
-}
 
 function followUpsFor(ctx: TurnContext, subEdges: ClinicalGraphEdge[], receipt?: MathReceipt): string[] {
   const out: string[] = [];
@@ -1127,41 +1138,39 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
     if (unknownEntities.length) {
       lines.push(`“${unknownEntities.join(", ")}” does not appear in any of the 103 verified corpus documents, so no grounded answer can be given.`);
     }
-    if (mathReceipt?.status === "abstained_missing_weight") lines.push(fluidLine(mathReceipt));
+    if (mathReceipt?.status === "abstained_missing_weight") lines.push(conversationalFluidSentence(mathReceipt));
     if (fluidNote) lines.push(fluidNote);
     answer = lines.join("\n\n");
   } else {
-    const lines: string[] = [];
     const direct = synthesis?.directAnswer ?? "";
-    if (direct && verifyDirectAnswer(direct, claims, mathReceipt, ctx)) {
-      lines.push(direct.trim());
-    } else if (claims.length) {
-      const srcCount = new Set(claims.flatMap((c) => c.verifiedSpans.map((s) => s.passageId))).size;
-      lines.push(
-        `Verified guidance from ${srcCount} corpus source${srcCount === 1 ? "" : "s"} (every quote span-checked against snapshot ${snapshot.snapshotId}):`,
-      );
-    }
-    if (mathReceipt) lines.push(fluidLine(mathReceipt));
-    if (fluidNote) lines.push(fluidNote);
+    let routingSentence: string | undefined;
     if (routing && ctx.hasClinicalCase) {
       const top = ctx.candidates[0];
-      lines.push(
-        `Routing engine (rules, not LLM): ABA criteria ${routing.abaMet ? `met — ${routing.abaTriggers.join(", ")}` : "not met"}; ${routing.burnDecision.summary}${
-          top ? ` Top ranked center: ${top.name} (${top.transportMinutes} min ${top.transportMode}).` : ""
-        }`,
-      );
+      routingSentence =
+        `On routing, the rules engine (not the language model) finds the ABA transfer criteria ${
+          routing.abaMet ? `met: ${routing.abaTriggers.join(", ")}` : "not met"
+        }. ${routing.burnDecision.summary}${top ? ` The top-ranked center is ${top.name}, about ${top.transportMinutes} min by ${top.transportMode}.` : ""}`;
     } else if (burnDecisionRequested === false && outputs.has("evaluate_aba_routing_rules") && !ctx.hasClinicalCase) {
-      lines.push("ABA routing rules need an active case (age, %TBSA, mechanism) — run intake triage first.");
+      routingSentence = "Routing against the ABA criteria needs an active case (age, %TBSA and mechanism), so run intake triage first and ask again.";
     }
-    for (const c of claims.slice(0, 4)) lines.push(claimLine(c));
-    answer = lines.join("\n");
-    if (weightMissing) {
+    answer = composeChatProse({
+      verifiedLead: (() => {
+        const lead = direct ? trimLeadToAdmitted(direct, claims) : "";
+        return lead && verifyDirectAnswer(lead, claims, mathReceipt, ctx) ? lead : "";
+      })(),
+      claims,
+      mathReceipt,
+      fluidNote,
+      routingSentence,
       // Belt-and-braces: never surface an hourly fluid rate when weight is unknown.
-      answer = answer
-        .split("\n")
-        .filter((l) => !/\b\d{2,5}(?:\.\d+)?\s*(?:ml|milliliters?)\s*(?:\/|per)\s*h(?:ou)?r\b/i.test(l))
-        .join("\n");
-    }
+      suppressRates: weightMissing,
+      isSafeSentence: (sentence) =>
+        !checkClinicalSafetyGuards(
+          { id: "prose", category: "unresolved", epistemicKind: "Published Rule", title: "", text: sentence, refs: [], origin: "granite" },
+          ctx.caseInput,
+          ctx.burnDecision,
+        ),
+    });
   }
 
   const followUpPrompts = abstained

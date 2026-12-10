@@ -12,11 +12,12 @@ import {
   type BurnRegion,
   type ElectricalVoltage,
   type InhalationSign,
+  type CaseInput,
   type Mechanism,
   type StagedTransferPlan,
   type TransferOriginType,
 } from "@triaggent/shared";
-import type { ClinicalTriageBundle } from "@triaggent/clinical-rag/types";
+import type { BurnVisualObservation, ClinicalTriageBundle } from "@triaggent/clinical-rag/types";
 import { MnTransferModal } from "./MnTransferModal";
 import { getTemplateById, recommendTemplateForHospital } from "./transferTemplates";
 import { DemoPresetStrip, ExtendedClinicalFields } from "./ExtendedClinicalFields";
@@ -2686,6 +2687,8 @@ function Results({
   }, [result.candidates, confirmedHospitalId]);
   const primary = orderedCandidates[0];
   const backups = orderedCandidates.slice(1);
+  // Photo cues from the chat persist across follow-up questions for this case.
+  const [visualObservation, setVisualObservation] = useState<BurnVisualObservation | null>(null);
   const aba = result.abaCriteria;
   const abaMet = aba?.met === true;
   const abaNotMet = aba?.met === false;
@@ -2897,6 +2900,10 @@ function Results({
         routingContent={routingContent}
         confirmedHospitalId={confirmedHospitalId}
         onOpenTransferPaperwork={primary ? () => onBeginMnTransfer(primary) : undefined}
+        caseInput={caseInput as unknown as Partial<CaseInput>}
+        candidates={orderedCandidates}
+        visualObservation={visualObservation}
+        onVisualObservation={setVisualObservation}
       />
 
       {confirmedHospitalId && !transferred && (

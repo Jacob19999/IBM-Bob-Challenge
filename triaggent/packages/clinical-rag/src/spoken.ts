@@ -1,3 +1,4 @@
+import { cautionPhrasing } from "./chat-prose.js";
 import type { BurnDecision } from "@triaggent/shared";
 import { ABSTENTION_MESSAGE } from "./types.js";
 import type { EvidenceSnapshot, MathReceipt, VerifiedClaim } from "./types.js";
@@ -74,13 +75,23 @@ export function spokenClaimSentence(claim: VerifiedClaim, maxWords = 30): string
       !FORMULA_FRAGMENT_RX.test(clean) &&
       numericTokens(clean).every((n) => spanNums.has(n))
     ) {
-      return `Per ${shortSourceTitle(span.docTitle)}: ${speakUnits(clean)}`;
+      const p = cautionPhrasing(claim, clean);
+      if (p) {
+        return p.avoid
+          ? `Per ${shortSourceTitle(span.docTitle)}, one thing to avoid: ${speakUnits(p.text)}`
+          : `Per ${shortSourceTitle(span.docTitle)}: ${speakUnits(p.text)}`;
+      }
     }
   }
   const sentence = speakableQuoteSentence(span.quote, maxWords);
   // Formula fragments (">40<80kg", "%TBSA x 10 =") do not survive text-to-speech.
   if (!sentence || FORMULA_FRAGMENT_RX.test(sentence)) return null;
-  return `Per ${shortSourceTitle(span.docTitle)}: ${speakUnits(sentence)}`;
+  // A "Don't"-list item ("Apply ice—it can worsen the damage") must never be
+  // read out as an instruction.
+  const p = cautionPhrasing(claim, sentence);
+  if (!p) return null;
+  if (p.avoid) return `Per ${shortSourceTitle(span.docTitle)}, one thing to avoid: ${speakUnits(p.text)}`;
+  return `Per ${shortSourceTitle(span.docTitle)}: ${speakUnits(p.text)}`;
 }
 
 export function composeSpokenAnswer(args: {

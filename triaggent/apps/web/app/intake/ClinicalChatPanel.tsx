@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   AgenticChatResponse,
   BurnVisualObservation,
@@ -10,17 +10,40 @@ import type {
   SnapshotPassage,
   VerifiedClaim,
 } from "@triaggent/clinical-rag/types";
-import { toPlainSpeech } from "@triaggent/clinical-rag/text-utils";
 import type { CaseInput } from "@triaggent/shared";
-import { AlertIcon, Badge, Button, ChevronDownIcon, PhoneIcon, PlayIcon, SparklesIcon } from "../components/ui";
+import {
+  AlertIcon,
+  ArrowRightIcon,
+  Badge,
+  Button,
+  CheckIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  CopyIcon,
+  PhoneIcon,
+  QuoteIcon,
+  SparklesIcon,
+} from "../components/ui";
 import { BurnPhotoUploader } from "../components/BurnPhotoUploader";
 import { VoiceCallModal } from "../components/VoiceCallModal";
-import { speak, stopSpeaking } from "../components/speech";
+import {
+  listenOnce,
+  speakChunked,
+  spokenFromAnswer,
+  stopVoicePlayback,
+  unlockAudio,
+  type ListenSession,
+  type VoicePlayback,
+  type VoiceProvider,
+} from "../components/voice-mode";
 import { CitedResponseCard } from "./CitedResponseCard";
+import { ChatAnswerText, SourcePills, citedSourceNums } from "./ChatAnswerText";
 
 // Agentic Clinical Copilot Chat. Every answer is produced by the bounded
 // tool-calling agent behind /api/chat and passes the Flightline gate:
-// verbatim [n] spans or AST math, otherwise an explicit abstention.
+// verbatim [n] spans or AST math, otherwise an explicit abstention. Answers
+// render as conversational prose with clickable [n] chips; voice mode runs
+// the same loop hands-free (ElevenLabs voice when configured).
 
 interface UserTurn {
   id: string;
@@ -212,6 +235,49 @@ export function WithheldAccordion({ claims }: { claims: VerifiedClaim[] }) {
   );
 }
 
+const THINKING_STAGES = [
+  "Planning which tools to use",
+  "Searching 103 clinical documents and the graph",
+  "Checking every quote against its source",
+  "Writing the answer",
+];
+
+type VoiceState = "idle" | "listening" | "thinking" | "speaking";
+
+function MicIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  );
+}
+
+function SpeakerIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M11 5 6 9H3v6h3l5 4V5z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+    </svg>
+  );
+}
+
+function StopIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden>
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+    </svg>
+  );
+}
+
+function AgentAvatar() {
+  return (
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emergency-500 to-nav-600 text-white shadow-sm">
+      <SparklesIcon className="h-4 w-4" />
+    </div>
+  );
+}
+
 export function ClinicalChatPanel({
   caseId,
   caseInput,
@@ -233,40 +299,169 @@ export function ClinicalChatPanel({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState(0);
   const [pendingImage, setPendingImage] = useState<{ base64: string; mimeType: "image/jpeg"; previewUrl: string } | null>(null);
   const [uploaderKey, setUploaderKey] = useState(0);
-  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+
+  // Voice mode
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [interim, setInterim] = useState("");
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [voiceProvider, setVoiceProvider] = useState<VoiceProvider>("none");
+
   const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const turnsRef = useRef<Turn[]>([]);
+  const busyRef = useRef(false);
+  const voiceOnRef = useRef(false);
+  const listenRef = useRef<ListenSession | null>(null);
+  const playbackRef = useRef<VoicePlayback | null>(null);
+  const missesRef = useRef(0);
+  const micBlockedRef = useRef(false);
+  // Voice callbacks outlive the render that created them: read props/state via refs.
+  const latest = useRef({ caseId, caseInput, triage, candidates, visualObservation, onVisualObservation, pendingImage });
+  latest.current = { caseId, caseInput, triage, candidates, visualObservation, onVisualObservation, pendingImage };
+  turnsRef.current = turns;
 
   const chips = useMemo(() => starterChips(caseInput), [caseInput]);
+
+  useEffect(() => {
+    if (!busy) return;
+    setStage(0);
+    const t = window.setInterval(() => setStage((s) => Math.min(s + 1, THINKING_STAGES.length - 1)), 1800);
+    return () => window.clearInterval(t);
+  }, [busy]);
+
+  useEffect(
+    () => () => {
+      voiceOnRef.current = false;
+      listenRef.current?.cancel();
+      stopVoicePlayback();
+    },
+    [],
+  );
 
   const contextLine = caseInput
     ? [
       typeof caseInput.ageYears === "number" ? `${caseInput.ageYears} y` : null,
       typeof caseInput.tbsaPercent === "number" ? `${caseInput.tbsaPercent}% TBSA` : null,
       caseInput.mechanism ? MECH_LABEL[caseInput.mechanism] ?? caseInput.mechanism : null,
-      typeof caseInput.weightKg === "number" ? `${caseInput.weightKg} kg` : "Weight Pending",
+      typeof caseInput.weightKg === "number" ? `${caseInput.weightKg} kg` : "Weight pending",
     ]
       .filter(Boolean)
       .join(" · ")
-    : "No active case — general protocol questions";
+    : "No active case: general protocol questions";
+
+  function scrollToEnd() {
+    window.setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60);
+  }
+
+  async function speakTurn(turn: AssistantTurn, thenListen: boolean) {
+    listenRef.current?.cancel();
+    listenRef.current = null;
+    const text = spokenFromAnswer(turn.response?.answer ?? turn.content);
+    setSpeakingId(turn.id);
+    if (voiceOnRef.current) setVoiceState("speaking");
+    const pb = speakChunked(text, { onProvider: setVoiceProvider });
+    playbackRef.current = pb;
+    await pb.done;
+    if (playbackRef.current !== pb) return; // interrupted or superseded
+    playbackRef.current = null;
+    setSpeakingId(null);
+    if (voiceOnRef.current) {
+      if (thenListen) startListening();
+      else setVoiceState("idle");
+    }
+  }
+
+  function startListening() {
+    if (!voiceOnRef.current) return;
+    playbackRef.current?.stop();
+    playbackRef.current = null;
+    setSpeakingId(null);
+    setInterim("");
+    setVoiceState("listening");
+    micBlockedRef.current = false;
+    listenRef.current = listenOnce({
+      onInterim: setInterim,
+      onError: (msg) => {
+        setVoiceNote(msg);
+        if (/blocked|isn't supported|needs the ElevenLabs/i.test(msg)) micBlockedRef.current = true;
+      },
+      onFinal: (text) => {
+        listenRef.current = null;
+        if (!voiceOnRef.current) return;
+        if (!text) {
+          missesRef.current += 1;
+          if (!micBlockedRef.current && missesRef.current < 2) startListening();
+          else setVoiceState("idle");
+          return;
+        }
+        missesRef.current = 0;
+        setInterim("");
+        setVoiceNote(null);
+        void send(text);
+      },
+    });
+  }
+
+  function startVoice() {
+    unlockAudio();
+    voiceOnRef.current = true;
+    missesRef.current = 0;
+    setVoiceNote(null);
+    setVoiceOn(true);
+    startListening();
+  }
+
+  function endVoice() {
+    voiceOnRef.current = false;
+    listenRef.current?.cancel();
+    listenRef.current = null;
+    stopVoicePlayback();
+    playbackRef.current = null;
+    setVoiceOn(false);
+    setVoiceState("idle");
+    setInterim("");
+    setSpeakingId(null);
+  }
+
+  function onOrbTap() {
+    if (voiceState === "listening") listenRef.current?.finish();
+    else if (voiceState === "speaking" || voiceState === "idle") {
+      missesRef.current = 0;
+      startListening();
+    }
+  }
 
   async function send(text: string) {
     const message = text.trim();
-    if (!message || busy) return;
-    stopSpeaking();
-    const image = pendingImage;
+    if (!message || busyRef.current) return;
+    listenRef.current?.cancel();
+    listenRef.current = null;
+    stopVoicePlayback();
+    playbackRef.current = null;
+    setSpeakingId(null);
+    const ctx = latest.current;
+    const image = ctx.pendingImage;
     const userTurn: UserTurn = { id: `u${Date.now()}`, role: "user", content: message, photoPreview: image?.previewUrl };
-    const history = turns
+    const history = turnsRef.current
       .filter((t) => t.role === "user" || !(t as AssistantTurn).error)
       .slice(-12)
       .map((t) => ({ role: t.role, content: t.content.slice(0, 4000) }));
     setTurns((t) => [...t, userTurn]);
     setDraft("");
+    if (textareaRef.current) textareaRef.current.style.height = "";
     setPendingImage(null);
     setUploaderKey((k) => k + 1);
+    busyRef.current = true;
     setBusy(true);
+    if (voiceOnRef.current) setVoiceState("thinking");
+    scrollToEnd();
+    let reply: AssistantTurn;
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -274,11 +469,11 @@ export function ClinicalChatPanel({
         body: JSON.stringify({
           message,
           history,
-          caseInput: caseInput ?? undefined,
-          caseId,
-          triageBundle: triage ?? undefined,
-          candidates: candidates?.slice(0, 5),
-          visualObservation: visualObservation ?? undefined,
+          caseInput: ctx.caseInput ?? undefined,
+          caseId: ctx.caseId,
+          triageBundle: ctx.triage ?? undefined,
+          candidates: ctx.candidates?.slice(0, 5),
+          visualObservation: ctx.visualObservation ?? undefined,
           responseStyle: "chat",
           imageBase64: image?.base64,
           mimeType: image?.mimeType,
@@ -286,36 +481,43 @@ export function ClinicalChatPanel({
       });
       const json = (await res.json()) as AssistantTurn["response"] & { error?: string };
       if (!res.ok || !json) throw new Error(json?.error ?? `chat ${res.status}`);
-      if (json.visualObservation?.status === "analyzed") onVisualObservation?.(json.visualObservation);
-      setTurns((t) => [...t, { id: `a${Date.now()}`, role: "assistant", content: json.answer, response: json }]);
+      if (json.visualObservation?.status === "analyzed") ctx.onVisualObservation?.(json.visualObservation);
+      reply = { id: `a${Date.now()}`, role: "assistant", content: json.answer, response: json };
     } catch (err) {
-      setTurns((t) => [
-        ...t,
-        {
-          id: `e${Date.now()}`,
-          role: "assistant",
-          content: "The copilot could not complete this turn.",
-          error: err instanceof Error ? err.message : String(err),
-        },
-      ]);
-    } finally {
-      setBusy(false);
-      window.setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 50);
+      reply = {
+        id: `e${Date.now()}`,
+        role: "assistant",
+        content: "Sorry, I couldn't complete that turn. Please try again.",
+        error: err instanceof Error ? err.message : String(err),
+      };
     }
+    setTurns((t) => [...t, reply]);
+    busyRef.current = false;
+    setBusy(false);
+    scrollToEnd();
+    if (voiceOnRef.current) void speakTurn(reply, true);
   }
 
-  async function readAloud(turn: AssistantTurn) {
+  function toggleReadAloud(turn: AssistantTurn) {
     if (speakingId === turn.id) {
-      stopSpeaking();
+      stopVoicePlayback();
+      playbackRef.current = null;
       setSpeakingId(null);
+      if (voiceOnRef.current) setVoiceState("idle");
       return;
     }
-    setSpeakingId(turn.id);
-    const text = turn.response?.spokenText ?? toPlainSpeech(turn.content);
-    const handle = await speak(text);
-    await handle.done;
-    setSpeakingId((id) => (id === turn.id ? null : id));
+    unlockAudio();
+    void speakTurn(turn, false);
   }
+
+  const voiceLabel =
+    voiceState === "listening"
+      ? "Listening…"
+      : voiceState === "thinking"
+        ? "Thinking…"
+        : voiceState === "speaking"
+          ? "Speaking (tap to interrupt)"
+          : "Tap the mic to talk";
 
   return (
     <div className="space-y-3">
@@ -324,30 +526,62 @@ export function ClinicalChatPanel({
         <div className="min-w-0 space-y-1">
           <div className="text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">{contextLine}</div>
           <div className="flex flex-wrap gap-1.5">
-            <Badge tone="info" size="sm">Grounded in 103 Docs + 6,896-Node Graph</Badge>
+            <Badge tone="info" size="sm">Grounded in 103 docs + 6,896-node graph</Badge>
             {visualObservation?.status === "analyzed" && <Badge tone="warn" size="sm">Photo cues attached (unconfirmed)</Badge>}
           </div>
         </div>
-        <Button type="button" variant="emergency" size="sm" onClick={() => setVoiceOpen(true)}>
-          <PhoneIcon className="h-4 w-4" /> BurnRoute Agent
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button type="button" variant="emergency" size="sm" onClick={() => (voiceOn ? endVoice() : startVoice())} aria-pressed={voiceOn}>
+            <MicIcon className="h-4 w-4" /> {voiceOn ? "End voice" : "Voice mode"}
+          </Button>
+          <button
+            type="button"
+            onClick={() => setCallOpen(true)}
+            title="Hands-free call view"
+            aria-label="Open hands-free call view"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-ink-200 bg-white text-ink-600 hover:bg-ink-50 dark:border-[#26303d] dark:bg-[#18202c] dark:text-[#cbd5e1] dark:hover:bg-[#222c3a]"
+          >
+            <PhoneIcon className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
-      {/* Transcript */}
-      <div className="space-y-3">
+      {/* Thread */}
+      <div className="space-y-4">
         {turns.length === 0 && (
-          <div className="rounded-clinical border border-dashed border-ink-200 bg-canvas-50 p-4 dark:border-[#2a3444] dark:bg-[#131820]">
-            <div className="text-[13px] font-semibold text-ink-800 dark:text-[#eef2f6]">Ask BurnRoute Agent</div>
-            <p className="mt-1 text-[12px] text-ink-600 dark:text-[#94a3b8]">
-              Answers cite verbatim protocol text [n] or show AST-verified math. If the corpus does not support an answer, the
-              copilot abstains.
-            </p>
+          <div className="flex gap-2.5">
+            <AgentAvatar />
+            <div className="min-w-0 flex-1 space-y-2.5">
+              <div className="rounded-2xl rounded-tl-md border border-ink-100 bg-white px-3.5 py-3 text-[14px] leading-relaxed text-ink-800 shadow-sm dark:border-[#26303d] dark:bg-[#131820] dark:text-[#e2e8f0]">
+                <p>
+                  Hi, I&apos;m the BurnRoute agent. Ask me about this patient&apos;s burn care: fluids, airway, what to avoid, or
+                  transfer.
+                </p>
+                <p className="mt-1.5 text-[12px] text-ink-500 dark:text-[#94a3b8]">
+                  I answer only from the verified protocol library and cite every point. If the evidence isn&apos;t there, I&apos;ll
+                  say so. Tap <span className="font-semibold">Voice mode</span> to talk hands-free.
+                </p>
+              </div>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {chips.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void send(c)}
+                    className="rounded-xl border border-ink-200 bg-white px-3 py-2 text-left text-[12px] font-medium text-ink-700 transition hover:border-nav-300 hover:bg-nav-50 disabled:opacity-50 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1] dark:hover:border-nav-500/60 dark:hover:bg-[#1a2230]"
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
         {turns.map((t) =>
           t.role === "user" ? (
             <div key={t.id} className="flex justify-end">
-              <div className="max-w-[85%] space-y-1.5 rounded-2xl bg-nav-600 px-3.5 py-2.5 text-[13px] text-white">
+              <div className="max-w-[85%] space-y-1.5 rounded-2xl rounded-tr-md bg-nav-600 px-3.5 py-2.5 text-[14px] text-white shadow-sm">
                 {t.photoPreview && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={t.photoPreview} alt="Attached burn photo" className="h-20 w-20 rounded-lg object-cover" />
@@ -360,59 +594,101 @@ export function ClinicalChatPanel({
               key={t.id}
               turn={t}
               speaking={speakingId === t.id}
-              onReadAloud={() => void readAloud(t)}
+              onReadAloud={() => toggleReadAloud(t)}
               onFollowUp={(q) => void send(q)}
               onOpenPassage={onOpenPassage}
+              followUpsDisabled={busy}
             />
           ),
         )}
         {busy && (
-          <div className="flex items-center gap-2 rounded-xl border border-ink-100 bg-white px-3 py-2 text-[12px] text-ink-600 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1]">
-            <SparklesIcon className="h-3.5 w-3.5 animate-pulse text-nav-600 dark:text-nav-500" /> Planning tools, retrieving evidence and verifying
-            spans…
+          <div className="flex gap-2.5" aria-live="polite">
+            <AgentAvatar />
+            <div className="flex items-center gap-2.5 rounded-2xl rounded-tl-md border border-ink-100 bg-white px-3.5 py-2.5 text-[12px] text-ink-600 shadow-sm dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1]">
+              <span className="flex gap-1">
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-nav-500" style={{ animationDelay: `${i * 150}ms` }} />
+                ))}
+              </span>
+              {THINKING_STAGES[stage]}…
+            </div>
           </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      {/* Starter chips */}
-      <div className="flex flex-wrap gap-1.5">
-        {chips.map((c) => (
+      {/* Voice mode bar */}
+      {voiceOn && (
+        <div className="flex items-center gap-3 rounded-2xl border border-emergency-200 bg-gradient-to-r from-emergency-50 to-white px-3 py-2.5 dark:border-emergency-700/50 dark:from-emergency-800/20 dark:to-[#131820]">
           <button
-            key={c}
             type="button"
-            disabled={busy}
-            onClick={() => void send(c)}
-            className="rounded-full border border-ink-200 bg-white px-3 py-1 text-[12px] font-medium text-ink-700 hover:border-nav-300 hover:bg-nav-50 disabled:opacity-50 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1] dark:hover:border-nav-500/60 dark:hover:bg-[#1a2230]"
+            onClick={onOrbTap}
+            disabled={voiceState === "thinking"}
+            aria-label={voiceLabel}
+            className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emergency-600 text-white shadow-md transition hover:bg-emergency-700 disabled:cursor-wait"
           >
-            {c}
+            {voiceState === "listening" && <span className="absolute inset-0 animate-ping rounded-full bg-emergency-400 opacity-40" aria-hidden />}
+            {voiceState === "thinking" && (
+              <span className="absolute inset-[-3px] animate-spin rounded-full border-2 border-transparent border-t-nav-500" aria-hidden />
+            )}
+            {voiceState === "speaking" ? (
+              <span className="flex h-5 items-end gap-[3px]" aria-hidden>
+                {[10, 18, 13, 16].map((h, i) => (
+                  <span key={i} className="w-[3px] animate-pulse rounded-full bg-white" style={{ height: `${h}px`, animationDelay: `${i * 120}ms` }} />
+                ))}
+              </span>
+            ) : (
+              <MicIcon className="relative h-5 w-5" />
+            )}
           </button>
-        ))}
-      </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">{voiceLabel}</div>
+            <div className="truncate text-[12px] text-ink-600 dark:text-[#94a3b8]">
+              {voiceNote ?? (interim || (voiceState === "listening" ? "Ask your question out loud." : "Answers are read aloud; sources stay on screen."))}
+            </div>
+          </div>
+          <span className="hidden shrink-0 rounded-full border border-ink-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-ink-600 sm:inline dark:border-[#26303d] dark:bg-[#18202c] dark:text-[#cbd5e1]">
+            {voiceProvider === "elevenlabs" ? "ElevenLabs voice" : voiceProvider === "browser_speech_synthesis" ? "Browser voice" : "Voice"}
+          </span>
+          <button
+            type="button"
+            onClick={endVoice}
+            aria-label="End voice mode"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-500 hover:bg-ink-100 dark:text-[#94a3b8] dark:hover:bg-[#222c3a]"
+          >
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Composer */}
       <form
-        className="space-y-2 rounded-clinical border border-ink-100 bg-white p-2.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]"
+        className="rounded-2xl border border-ink-200 bg-white p-2 shadow-card transition focus-within:border-nav-300 dark:border-[#26303d] dark:bg-[#131820] dark:focus-within:border-nav-500/60"
         onSubmit={(e) => {
           e.preventDefault();
           void send(draft);
         }}
       >
         <textarea
+          ref={textareaRef}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            e.target.style.height = "auto";
+            e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               void send(draft);
             }
           }}
-          rows={2}
+          rows={1}
           maxLength={2000}
-          placeholder="Ask about fluids, airway, contraindications, transfer criteria…"
-          className="w-full resize-none rounded-xl border border-ink-100 bg-white px-3 py-2 text-[13px] text-ink-900 placeholder:text-ink-400 focus:border-nav-400 focus:outline-none dark:border-[#26303d] dark:bg-[#0d1117] dark:text-[#eef2f6] dark:placeholder:text-[#64748b]"
+          placeholder="Ask about fluids, airway, what to avoid, transfer…"
+          className="block max-h-40 w-full resize-none bg-transparent px-2 py-1.5 text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none dark:text-[#eef2f6] dark:placeholder:text-[#64748b]"
         />
-        <div className="flex items-center justify-between gap-2">
+        <div className="mt-1 flex items-center justify-between gap-2">
           <BurnPhotoUploader
             key={uploaderKey}
             variant="compact"
@@ -422,15 +698,39 @@ export function ClinicalChatPanel({
             onImageReady={setPendingImage}
             disabled={busy}
           />
-          <Button type="submit" variant="primary" size="sm" disabled={busy || !draft.trim()}>
-            Send
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => (voiceOn ? endVoice() : startVoice())}
+              aria-pressed={voiceOn}
+              aria-label={voiceOn ? "End voice mode" : "Start voice mode"}
+              title={voiceOn ? "End voice mode" : "Talk instead of typing"}
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition ${
+                voiceOn
+                  ? "bg-emergency-600 text-white hover:bg-emergency-700"
+                  : "text-ink-600 hover:bg-ink-100 dark:text-[#cbd5e1] dark:hover:bg-[#222c3a]"
+              }`}
+            >
+              <MicIcon className="h-[18px] w-[18px]" />
+            </button>
+            <button
+              type="submit"
+              disabled={busy || !draft.trim()}
+              aria-label="Send"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-nav-600 text-white transition hover:bg-nav-700 disabled:bg-ink-200 disabled:text-ink-400 dark:disabled:bg-[#232c3b] dark:disabled:text-[#64748b]"
+            >
+              <ArrowRightIcon className="h-4 w-4 -rotate-90" />
+            </button>
+          </div>
         </div>
       </form>
+      <p className="px-1 text-[10px] leading-snug text-ink-400 dark:text-[#838d97]">
+        Clinical decision support, not a diagnosis. Answers come only from cited protocol text; verify with Medical Control.
+      </p>
 
       <VoiceCallModal
-        open={voiceOpen}
-        onClose={() => setVoiceOpen(false)}
+        open={callOpen}
+        onClose={() => setCallOpen(false)}
         caseId={caseId}
         caseInput={caseInput ?? undefined}
         triageBundle={triage}
@@ -447,71 +747,121 @@ function AssistantMessage({
   onReadAloud,
   onFollowUp,
   onOpenPassage,
+  followUpsDisabled,
 }: {
   turn: AssistantTurn;
   speaking: boolean;
   onReadAloud: () => void;
   onFollowUp: (q: string) => void;
   onOpenPassage: (passage: SnapshotPassage, quote?: string, snapshot?: EvidenceSnapshot) => void;
+  followUpsDisabled: boolean;
 }) {
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const r = turn.response;
   if (!r) {
     return (
-      <div className="rounded-clinical border border-stop-200 bg-stop-50 p-3 text-[12px] text-stop-800 dark:border-stop-700/60 dark:bg-stop-800/20 dark:text-stop-100">
-        {turn.content} {turn.error && <span className="font-mono text-[11px]">({turn.error})</span>}
+      <div className="flex gap-2.5">
+        <AgentAvatar />
+        <div className="rounded-2xl rounded-tl-md border border-stop-200 bg-stop-50 px-3.5 py-2.5 text-[13px] text-stop-800 dark:border-stop-700/60 dark:bg-stop-800/20 dark:text-stop-100">
+          {turn.content}
+          {turn.error && <div className="mt-1 font-mono text-[11px] opacity-70">{turn.error}</div>}
+        </div>
       </div>
     );
   }
+  const passages = r.snapshot.passages;
+  const claimNums = r.claims.flatMap((c) => c.verifiedSpans.map((s) => s.sourceNum));
+  const sourceNums = citedSourceNums(r.answer, claimNums);
+  const quoteFor = (n: number) => r.claims.flatMap((c) => c.verifiedSpans).find((s) => s.sourceNum === n)?.quote;
   const openByNum = (sourceNum: number, quote?: string) => {
-    const p = r.snapshot.passages.find((x) => x.sourceNum === sourceNum);
-    if (p) onOpenPassage(p, quote, r.snapshot);
+    const p = passages.find((x) => x.sourceNum === sourceNum);
+    if (p) onOpenPassage(p, quote ?? quoteFor(sourceNum), r.snapshot);
   };
+  const copy = async () => {
+    const lines = sourceNums
+      .map((n) => passages.find((p) => p.sourceNum === n))
+      .filter((p): p is SnapshotPassage => Boolean(p))
+      .map((p) => `[${p.sourceNum}] ${p.doc_title}, p.${p.page_start}`);
+    try {
+      await navigator.clipboard.writeText([r.answer, lines.length ? `\nSources:\n${lines.join("\n")}` : ""].join("\n"));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+  const evidenceCount = r.claims.length + r.withheldClaims.length;
+  const actionBtn =
+    "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-ink-500 transition hover:bg-ink-100 hover:text-ink-800 dark:text-[#94a3b8] dark:hover:bg-[#222c3a] dark:hover:text-[#eef2f6]";
+
   return (
-    <div className="space-y-2.5 rounded-clinical border border-ink-100 bg-white p-3.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
+    <div className="flex gap-2.5">
+      <AgentAvatar />
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-500 dark:text-[#94a3b8]">
+          <span className="font-semibold text-ink-700 dark:text-[#cbd5e1]">BurnRoute Agent</span>
           {r.abstained ? (
-            <Badge tone="warn" size="sm">Abstained — insufficient verified evidence</Badge>
+            <Badge tone="warn" size="sm">Not in verified sources</Badge>
           ) : (
-            <Badge tone="go" size="sm">Verified · {r.claims.length} cited claims</Badge>
+            <Badge tone="go" size="sm">
+              <CheckIcon className="h-3 w-3" /> Verified · {sourceNums.length} source{sourceNums.length === 1 ? "" : "s"}
+            </Badge>
           )}
-          {r.mathReceipt?.status === "verified_computed" && <Badge tone="go" size="sm">AST Math Verified</Badge>}
-          {r.mathReceipt?.status === "abstained_missing_weight" && <Badge tone="warn" size="sm">Weight Pending</Badge>}
+          {r.mathReceipt?.status === "verified_computed" && <Badge tone="go" size="sm">Math checked</Badge>}
+          {r.mathReceipt?.status === "abstained_missing_weight" && <Badge tone="warn" size="sm">Weight pending</Badge>}
         </div>
-        <button
-          type="button"
-          onClick={onReadAloud}
-          className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-700 hover:bg-ink-50 dark:border-[#26303d] dark:bg-[#18202c] dark:text-[#cbd5e1] dark:hover:bg-[#222c3a]"
+        <div
+          className={`rounded-2xl rounded-tl-md border px-3.5 py-2.5 text-[14px] leading-relaxed shadow-sm ${
+            r.abstained
+              ? "border-warn-200 bg-warn-50/60 text-ink-900 dark:border-warn-700/50 dark:bg-warn-800/15 dark:text-[#eef2f6]"
+              : "border-ink-100 bg-white text-ink-900 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#eef2f6]"
+          } ${speaking ? "ring-2 ring-emergency-300 dark:ring-emergency-700/70" : ""}`}
         >
-          <PlayIcon className="h-3 w-3" /> {speaking ? "Stop" : "Read aloud"}
-        </button>
-      </div>
-      <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-900 dark:text-[#eef2f6]">{r.answer}</div>
-      {r.mathReceipt && <MathReceiptCompact receipt={r.mathReceipt} onOpenSource={openByNum} />}
-      {r.claims.length > 0 && (
-        <div className="space-y-2">
-          {r.claims.map((c) => (
-            <CitedResponseCard key={c.id} claim={c} onOpenSource={openByNum} />
-          ))}
+          <ChatAnswerText text={r.answer} passages={passages} onOpenSource={(n) => openByNum(n)} />
         </div>
-      )}
-      <ToolTraceAccordion response={r} />
-      <WithheldAccordion claims={r.withheldClaims} />
-      {r.followUpPrompts.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {r.followUpPrompts.map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => onFollowUp(q)}
-              className="rounded-full border border-nav-200 bg-nav-50 px-2.5 py-0.5 text-[11px] font-medium text-nav-800 hover:bg-nav-100 dark:border-nav-700/60 dark:bg-nav-900/40 dark:text-nav-100 dark:hover:bg-nav-900/60"
-            >
-              {q}
+        {r.mathReceipt?.status === "verified_computed" && <MathReceiptCompact receipt={r.mathReceipt} onOpenSource={openByNum} />}
+        <SourcePills nums={sourceNums} passages={passages} onOpenSource={(n) => openByNum(n)} />
+        <div className="flex flex-wrap items-center gap-0.5">
+          <button type="button" onClick={onReadAloud} className={actionBtn} aria-pressed={speaking}>
+            {speaking ? <StopIcon /> : <SpeakerIcon />} {speaking ? "Stop" : "Listen"}
+          </button>
+          <button type="button" onClick={() => void copy()} className={actionBtn}>
+            <CopyIcon className="h-3.5 w-3.5" /> {copied ? "Copied" : "Copy"}
+          </button>
+          {evidenceCount > 0 && (
+            <button type="button" onClick={() => setEvidenceOpen((o) => !o)} className={actionBtn} aria-expanded={evidenceOpen}>
+              <QuoteIcon className="h-3.5 w-3.5" /> Evidence ({r.claims.length} quote{r.claims.length === 1 ? "" : "s"})
+              <ChevronDownIcon className={`h-3 w-3 transition ${evidenceOpen ? "rotate-180" : ""}`} />
             </button>
-          ))}
+          )}
         </div>
-      )}
-      <div className="text-[10px] text-ink-400 dark:text-[#838d97]">{r.disclaimer}</div>
+        {evidenceOpen && (
+          <div className="space-y-2">
+            {r.claims.map((c) => (
+              <CitedResponseCard key={c.id} claim={c} onOpenSource={openByNum} />
+            ))}
+            <ToolTraceAccordion response={r} />
+            <WithheldAccordion claims={r.withheldClaims} />
+            <div className="text-[10px] text-ink-400 dark:text-[#838d97]">{r.disclaimer}</div>
+          </div>
+        )}
+        {r.followUpPrompts.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {r.followUpPrompts.map((q) => (
+              <button
+                key={q}
+                type="button"
+                disabled={followUpsDisabled}
+                onClick={() => onFollowUp(q)}
+                className="rounded-full border border-nav-200 bg-nav-50 px-2.5 py-1 text-[12px] font-medium text-nav-800 transition hover:bg-nav-100 disabled:opacity-50 dark:border-nav-700/60 dark:bg-nav-900/40 dark:text-nav-100 dark:hover:bg-nav-900/60"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

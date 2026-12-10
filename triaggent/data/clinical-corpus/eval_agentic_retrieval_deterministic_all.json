@@ -2,7 +2,7 @@
   "summary": {
     "mode": "deterministic",
     "set": "all",
-    "generatedAt": "2026-12-10T09:33:29.653Z",
+    "generatedAt": "2026-12-10T16:21:49.165Z",
     "queries": 100,
     "passed": 99,
     "answerable": {
@@ -28,9 +28,9 @@
       "admittedClaims": 461
     },
     "latencyMs": {
-      "p50": 5,
-      "p95": 9,
-      "max": 289
+      "p50": 4,
+      "p95": 7,
+      "max": 254
     },
     "plannerGraniteShare": 0,
     "llmProviders": [
@@ -81,9 +81,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 289,
+      "ms": 254,
       "topClaim": "Cool a thermal burn promptly with cool running water",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_08459ab3-30c):\n• cool a thermal burn promptly with cool… → thermal burn: “Cool a thermal burn promptly with cool running water.” [1]\n• approximately 20 minutes of cool… → thermal burn: “approximately 20 minutes is commonly advised for smaller burns where this can be done safely” [1]\n• first-degree burns or minor… → cool the burn with running water: “These typically include first-degree burns or minor second-degree burns without blistering.” [4]\n• Wound & Thermal Care — WHO response: “The effect of 20 minute"
+      "answer": "Cool a thermal burn promptly with cool running water [1]. One source points out that approximately 20 minutes is commonly advised for smaller burns where this can be done safely [1]. Considering the simplicity, availability and low cost of running water, this consensus recommends using running water (12–25°C) as the first choice for the wound cooling in burn patients [2]."
     },
     {
       "id": "FA2",
@@ -111,9 +111,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 8,
+      "ms": 7,
       "topClaim": "Cool the burn with running water and avoid using ice.",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_7187f0c8-038):\n• ⚠ Do-not-do — ice → cool the burn with running water: “Cool the burn with running water and avoid using ice.” [6]\n• ⚠ Do-not-do — ice cubes for cooling burn wounds → use ice cubes for cooling burn…: “ice cubes, which have a lower temperature, can cause vasoconstriction of the wound blood vessels, leading to ischaemic necrosis, and may also carry the risk of frostbite and hypothermia [21]; thus, they are not recommended for cooling burn wounds” [12]\n• ⚠ Do-not-do — ice → use of ice in coolin"
+      "answer": "Cool the burn with running water and avoid using ice [6]. One source cautions that ice cubes, which have a lower temperature, can cause vasoconstriction of the wound blood vessels, leading to ischaemic necrosis, and may also carry the risk of frostbite and hypothermia; thus, they are not recommended for cooling burn wounds [12]. One source lists this among things to avoid: “Thirteen of the 18 guidelines specified against the use of ice in cooling burn wounds” [11]. Do not apply ice, oils, butter, toothpaste, traditional pastes or other household substances to a burn [9]."
     },
     {
       "id": "FA3",
@@ -141,9 +141,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "nonprofessionals are not recommended to perform special wound handling, including the application of cream, butter, milk or toothpaste",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_cf46b9a6-06d):\n• ⚠ Do-not-do — application of cream, butter, milk or toothpaste → second-degree burn…: “nonprofessionals are not recommended to perform special wound handling, including the application of cream, butter, milk or toothpaste” [3]\n• ⚠ Do-not-do — applying butter to a burn → burn: “Do not apply ice, oils, butter, toothpaste, traditional pastes or other household substances to a burn.” [1]\n• Wound & Thermal Care — Review: “This includes the use of butter, creams, salves, and other home remedies s"
+      "answer": "One source cautions that nonprofessionals are not recommended to perform special wound handling, including the application of cream, butter, milk or toothpaste [3]. Do not apply ice, oils, butter, toothpaste, traditional pastes or other household substances to a burn [1]."
     },
     {
       "id": "FA4",
@@ -171,9 +171,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "Remove clothing, jewelry and anything constricting.",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_ffaf903e-19a):\n• remove clothing, jewelry and anything… → remove constrictive items from burned…: “Remove clothing, jewelry and anything constricting.” [2]\n• electrical burn wound → remove burned or smoking clothing and…: “the burned or smoking clothing and all metal objects (jewelry or equipment) in contact with the skin of the casualty should be immediately removed [5].” [4]\n• Wound & Thermal Care — PROCEDURE:: “Remove patient's rings, watch, and other jewelry during the initial examination.” [8]\n• Wound "
+      "answer": "Remove clothing, jewelry and anything constricting [2]. One source points out that the burned or smoking clothing and all metal objects (jewelry or equipment) in contact with the skin of the casualty should be immediately removed [4]. Remove patient's rings, watch, and other jewelry during the initial examination [8]. Contaminated clothing, jewelry, and other items that can retain hydrofluoric acid should be removed immediately and placed in appropriate containers to prevent secondary exposure among healthcare personnel and caregivers [13]."
     },
     {
       "id": "FA5",
@@ -203,7 +203,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 4,
       "topClaim": "advice on immediate burn first aid (e.g. cooling burns with running water and avoiding harmful traditional remedies)",
-      "answer": "Verified guidance from 1 corpus source (every quote span-checked against snapshot chat_b1ef90b0-0dc):\n• cooling burns with running water → acute burn first aid: “advice on immediate burn first aid (e.g. cooling burns with running water and avoiding harmful traditional remedies)” [11]"
+      "answer": "The closest verified wording I found is: “advice on immediate burn first aid (e.g. cooling burns with running water and avoiding harmful traditional remedies)” [11]. Tap the source to read it in context."
     },
     {
       "id": "FA6",
@@ -233,7 +233,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 5,
       "topClaim": "If evacuation to higher level of care is anticipated within 24 hours, simply cover burns with clean, dry gauze and leave intact blisters in place.",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_f62da702-3be):\n• evacuation to higher level of care… → cover burns with clean, dry gauze and…: “If evacuation to higher level of care is anticipated within 24 hours, simply cover burns with clean, dry gauze and leave intact blisters in place.” [11]\n• partial-thickness burns → painful burns, unroofed or intact…: “These patients present with painful burns, unroofed or intact blisters, and either a homogenous pink/red wound bed if superficial or a slightly mottled wound bed if deeper.” [8]\n• second-degree burn"
+      "answer": "Current practice supports selectively draining clear, cloudy, or tense blisters (eg, through needle aspiration) while leaving hemorrhagic blisters intact, although comparative data are insufficient to make an absolute recommendation [14]."
     },
     {
       "id": "FA7",
@@ -261,9 +261,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 4,
       "topClaim": "Prevent hypothermia. Burn patients are much more susceptible to hypothermia, which can exacerbate the coagulopathy of trauma.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_044ae8c6-b9e):\n• prevent hypothermia → burn injury in deployed environment: “Burn patients are much more susceptible to hypothermia, which can exacerbate the coagulopathy of trauma.” [2]\n• hypothermia risk in burn patients → cover patient to prevent hypothermia: “Anticipate that all burn casualties will become hypothermic and take immediate measures to prevent it by covering patient.” [7]\n• burn casualty → cover with blankets to prevent…: “Once a survey of injuries is performed, cover the patient with blank"
+      "answer": "Burn patients are much more susceptible to hypothermia, which can exacerbate the coagulopathy of trauma [2]. Anticipate that all burn casualties will become hypothermic and take immediate measures to prevent it by covering patient [7]. Once a survey of injuries is performed, cover the patient with blankets to prevent hypothermia [11]."
     },
     {
       "id": "CH1",
@@ -293,7 +293,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 5,
       "topClaim": "Exposed areas should be irrigated copiously with water, saline, or soap and water to dilute and remove residual acid from the skin and mucous membranes.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_f4380ac2-eae):\n• hydrofluoric acid exposure → copious irrigation with water, saline,…: “Exposed areas should be irrigated copiously with water, saline, or soap and water to dilute and remove residual acid from the skin and mucous membranes.” [4]\n• hydrofluoric acid burn → calcium gluconate: “applying calcium gluconate to hydrofluoric acid burns can decrease pain and minimize systemic damage caused by the acid” [1]\n• hydrofluoric acid exposure → rapid assessment and stabilization of…: “Management of hydroflu"
+      "answer": "Exposed areas should be irrigated copiously with water, saline, or soap and water to dilute and remove residual acid from the skin and mucous membranes [4]. One source points out that applying calcium gluconate to hydrofluoric acid burns can decrease pain and minimize systemic damage caused by the acid [1]. Hydrofluoric acid should be used only in industrial facilities and laboratories that are appropriately equipped to handle the chemical and maintain exposure-control programs, including immediate access to decontamination supplies and antidotal therapies before transport to a healthcare faci"
     },
     {
       "id": "CH2",
@@ -321,9 +321,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 5,
       "topClaim": "Dermal hydrofluoric acid exposures may present with pain out of proportion to the physical examination, where skin appears normal, but deeper injury is occurrin",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_e8b010c1-8e2):\n• dermal hydrofluoric acid exposure → skin appears normal but deeper injury…: “Dermal hydrofluoric acid exposures may present with pain out of proportion to the physical examination, where skin appears normal, but deeper injury is occurring.” [11]\n• hydrofluoric acid exposure → copious irrigation with water, saline,…: “Exposed areas should be irrigated copiously with water, saline, or soap and water to dilute and remove residual acid from the skin and mucous membranes.” [3]\n• hydrofluoric aci"
+      "answer": "Dermal hydrofluoric acid exposures may present with pain out of proportion to the physical examination, where skin appears normal, but deeper injury is occurring [11]. Exposed areas should be irrigated copiously with water, saline, or soap and water to dilute and remove residual acid from the skin and mucous membranes [3]. Although it is always recommended to decontaminate chemical burns with copious irrigation and generally recommended not to apply any neutralizing agent, applying calcium gluconate to hydrofluoric acid burns can decrease pain and minimize systemic damage caused by the acid [2"
     },
     {
       "id": "CH3",
@@ -351,9 +351,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "Expose body surfaces, brush off dry chemicals, and copiously irrigate with clean water.",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_2b7647a8-613):\n• chemical burns → brush off dry chemicals and copiously…: “Expose body surfaces, brush off dry chemicals, and copiously irrigate with clean water.” [1]\n• chemical burns → remove contaminated clothing: “it is recommended to immediately remove contaminated clothing, clear the chemical substances from the wound surface and rinse the wound as soon as possible with running water for 30 min to 2 h” [11]\n• ⚠ Do-not-do — dry decontamination in contaminant is a powder or other solid material…: “Not f"
+      "answer": "Expose body surfaces, brush off dry chemicals, and copiously irrigate with clean water [1]. Not for use when contaminant is a powder or other solid material or caustic material [3]. Did you know that having a patient disrobe and blot their skin with dry, absorbent material can remove up to 99% of chemical contamination [8]? Chemical injuries, the most frequent, require characterization by agent type (alkali, acid, organic solvent, or unknown), physical form (liquid, powder, gas, or aerosol), concentration and volume, and duration of contact before irrigation [10]."
     },
     {
       "id": "CH4",
@@ -381,9 +381,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 3,
       "topClaim": "Treat with skin and eye irrigation, alkali burn skin care, supplemental oxygen as necessary, ARDS ventilatory techniques, and supportive care.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_fe95d4af-31c):\n• ammonia exposure → skin and eye irrigation: “Treat with skin and eye irrigation, alkali burn skin care, supplemental oxygen as necessary, ARDS ventilatory techniques, and supportive care.” [1]\n• dry skin exposure → further wound deepening: “combined with dry skin exposure, also tends to exacerbate tissue damage and leads to further wound deepening” [11]\n• chronic skin exposure to sodium… → dermatitis: “Chronic skin exposures can lead to dermatitis.” [12]\n• Wound & Thermal Care — Patient Dec"
+      "answer": "Treat with skin and eye irrigation, alkali burn skin care, supplemental oxygen as necessary, ARDS ventilatory techniques, and supportive care [1]. Chronic skin exposures can lead to dermatitis [12]. Timely and effective covering with dressings after cooling can provide a temporary skin barrier, reducing the risk of trauma infection and hypothermia and alleviating pain due to nerve exposure [11]."
     },
     {
       "id": "CH5",
@@ -411,9 +411,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "Alkali burns penetrate ocular tissues more rapidly and deeply than acid burns, resulting in worse long-term outcomes.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_acbb88e2-cd4):\n• Mechanism & Decontamination — Pearls and Other Issues: “Alkali burns penetrate ocular tissues more rapidly and deeply than acid burns, resulting in worse long-term outcomes.” [7]\n• Mechanism & Decontamination — Complications: “Severity and outcomes depend on the type of offending agent (alkali worse than acid), duration of exposure, extent of limbal ischemia, and effectiveness of early management.” [8]\n• Mechanism & Decontamination — Clinical question 2: Prehospital first aid for…: “For bur"
+      "answer": "An acid or alkali can cause chemical burns [6]."
     },
     {
       "id": "CH6",
@@ -441,9 +441,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "eye involvement in a chemical burn should warrant prolonged eye irrigation with water or normal saline",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_1fbba762-11f):\n• chemical burns → prolonged irrigation with water or…: “eye involvement in a chemical burn should warrant prolonged eye irrigation with water or normal saline” [1]\n• chemical burn to the eye → eye should be rinsed thoroughly: “there is no debate that the eye should be rinsed thoroughly” [11]\n• chemical burn to the eye → ophthalmologist evaluation: “the patient must be seen by the ophthalmologist” [11]\n• Mechanism & Decontamination — Review: “Two guidelines mentioned that chemical burns invol"
+      "answer": "One source notes that eye involvement in a chemical burn should warrant prolonged eye irrigation with water or normal saline [1]. One source points out that there is no debate that the eye should be rinsed thoroughly [11]. One source adds that the patient must be seen by the ophthalmologist [11]. Two guidelines mentioned that chemical burns involving the eye should be referred to an ophthalmologist for immediate evaluation  [9]."
     },
     {
       "id": "CH7",
@@ -473,7 +473,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 4,
       "topClaim": "Chronic skin exposures can lead to dermatitis.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_3293c773-1e2):\n• chronic skin exposure to sodium… → dermatitis: “Chronic skin exposures can lead to dermatitis.” [8]\n• evidence of skin burns → transport to a medical facility for…: “Patients with evidence of ingestion or substantial inhalation exposure or who have evidence of eye or skin burns should be transported to a medical facility for evaluation.” [1]\n• sodium hydroxide exposure → decontamination: “All victims require decontamination as described below.” [9]\n• Airway / Inhalation — Disposition and Fo"
+      "answer": "Chronic skin exposures can lead to dermatitis [8]. Patients with evidence of ingestion or substantial inhalation exposure or who have evidence of eye or skin burns should be transported to a medical facility for evaluation [1]. All victims require decontamination as described below [9]. Consider hospitalizing patients who have ingested sodium hydroxide or who have eye or serious skin burns or histories of significant inhalation exposure [2]."
     },
     {
       "id": "CH8",
@@ -501,9 +501,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "Patients with mild symptoms of smoke inhalation injury (e.g., some cough, no respiratory distress) can be observed.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_0c2e3090-362):\n• mild symptoms of smoke inhalation injury → observation: “Patients with mild symptoms of smoke inhalation injury (e.g., some cough, no respiratory distress) can be observed.” [11]\n• inhalation injury symptoms → urgent medical attention required: “identification of inhalation injury symptoms requiring urgent medical attention” [12]\n• inhalation injury → symptoms may progress for up to 72…: “Symptoms may progress for up to 72 hours after injury.” [8]\n• Airway / Inhalation — 1c): “Best - Indica"
+      "answer": "Patients with mild symptoms of smoke inhalation injury (e.g., some cough, no respiratory distress) can be observed [11]. Symptoms may progress for up to 72 hours after injury [8]. How might I be exposed to ammonia [2]?"
     },
     {
       "id": "CH9",
@@ -531,9 +531,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 3,
+      "ms": 2,
       "topClaim": "Clothing may contain white phosphorous residue and should be removed.",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_7e68746c-735):\n• white phosphorus → remove clothing that may contain residue: “Clothing may contain white phosphorous residue and should be removed.” [1]\n• white phosphorus fragments embedded in… → irrigate out if possible or keep…: “Fragments embedded in the skin and soft tissue should be irrigated out if possible or kept covered with soaking wet saline dressings or hydrogels.” [1]\n• white phosphorus → fragments ignite when exposed to air: “White phosphorus fragments ignite when exposed to air.” [2]\n• Mech"
+      "answer": "Clothing may contain white phosphorous residue and should be removed [1]. Fragments embedded in the skin and soft tissue should be irrigated out if possible or kept covered with soaking wet saline dressings or hydrogels [1]. Note that if the dressings dry the white phosphorus may ignite them [2]."
     },
     {
       "id": "CH10",
@@ -563,7 +563,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 5,
       "topClaim": "Have incident response teams indicated (signs, placards, credible witness, etc.) or detected (detection equipment) the presence of a chemical involved in the in",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_0fc23f72-85c):\n• incident response teams indicated or… → patient decontamination: “Have incident response teams indicated (signs, placards, credible witness, etc.) or detected (detection equipment) the presence of a chemical involved in the incident?” [1]\n• decontamination → removing or neutralizing a chemical…: “Decontamination is the process of removing or neutralizing a chemical that is on a patient's body or clothing to stop the exposure and prevent further harm.” [11]\n• scene safety → initial evaluatio"
+      "answer": "Have incident response teams indicated (signs, placards, credible witness, etc.) or detected (detection equipment) the presence of a chemical involved in the incident [1]? Decontamination is the process of removing or neutralizing a chemical that is on a patient's body or clothing to stop the exposure and prevent further harm [11]. Early communication with the hospital team should include vital information, such as patient stability, mental status, airway concerns, the suspected extent of injury, and, if known, the chemical agent, enabling the emergency department to prepare for arrival [8]. T"
     },
     {
       "id": "AW1",
@@ -591,9 +591,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 4,
       "topClaim": "Avoid airway obstruction due to inhalation injury or burn-induced swelling.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_f2706285-a59):\n• smoke inhalation injury → airway obstruction: “Avoid airway obstruction due to inhalation injury or burn-induced swelling.” [5]\n• inhalation injury → symptoms may progress for up to 72…: “Symptoms may progress for up to 72 hours after injury.” [11]\n• inhalation injury → higher mortality: “Inhalation injury is associated with a higher mortality, especially in burn wounds with >40% TBSA.” [1]\n• Airway / Inhalation — 3.1. Airway Management and Mechanical…: “Burn-specific indication includes sy"
+      "answer": "Avoid airway obstruction due to inhalation injury or burn-induced swelling [5]. Symptoms may progress for up to 72 hours after injury [11]. Inhalation injury is associated with a higher mortality, especially in burn wounds with >40% TBSA [1]. Burn-specific indication includes systemic inhalation injury (e.g., carbon monoxide poisoning), extensive burns (>40% TBSA) and signs of burns to the oropharynx (e.g., blistering of the mucosa, hoarseness and stridor development)  [2]."
     },
     {
       "id": "AW2",
@@ -623,7 +623,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 3,
       "topClaim": "Use PEEP on all intubated patients.",
-      "answer": "Verified guidance from 2 corpus sources (every quote span-checked against snapshot chat_4c7ac76e-31c):\n• intubated patient → use peep on all intubated patients: “Use PEEP on all intubated patients.” [8]\n• intubated burn patient → place nasogastric or orogastric tube…: “Place nasogastric (or orogastric) tube to decompress stomach in intubated patients.” [10]\n• intubated burn patient → perform frequent endotracheal suctioning: “Perform frequent endotracheal suction of intubated patients to ensure tube patency and remove mucus/debris (approximately once an hour or more frequently if oxygen satura"
+      "answer": "Use PEEP on all intubated patients [8]."
     },
     {
       "id": "AW3",
@@ -651,9 +651,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 4,
       "topClaim": "Treatment of CO poisoning involves producing 100% oxygen, shortening the half-life of CO binding to hemoglobin to about 45 minutes.",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_d895dd4f-58e):\n• 100% oxygen → carbon monoxide poisoning: “Treatment of CO poisoning involves producing 100% oxygen, shortening the half-life of CO binding to hemoglobin to about 45 minutes.” [1]\n• carbon monoxide poisoning → immediate removal from the exposure…: “The initial treatment for carbon monoxide poisoning consists of immediate removal from the exposure source and administration of high-flow 100% oxygen, typically delivered via a nonrebreather mask.” [11]\n• closed space smoke exposure → carbon mono"
+      "answer": "Elevated carboxyhemoglobin levels can indicate carbon monoxide poisoning and give insight into possible inhalation injury and impending respiratory failure [12]."
     },
     {
       "id": "AW4",
@@ -681,9 +681,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 5,
       "topClaim": "Consider carbon monoxide or cyanide poisoning if closed space smoke exposure - consult Poison Control Center",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_61a3458b-096):\n• closed space smoke exposure → carbon monoxide or cyanide poisoning: “Consider carbon monoxide or cyanide poisoning if closed space smoke exposure - consult Poison Control Center.” [11]\n• hydroxocobalamin → cyanide poisoning: “If the patient has evidence of thermal inhalation of combustible materials, neurologic deficits, and the above laboratory derangements, it is recommended to consider treatment with hydroxocobalamin.” [10]\n• Airway / Inhalation — Subcategory 5.1: Airway and inhalation…:"
+      "answer": "Thermal and smoke inhalation injuries leading to progressive airway edema, carbon monoxide poisoning, cyanide toxicity, and delayed respiratory compromise must be specifically considered in the airway management of the BMCI [6]. One antidote, hydroxocobalamin, may be given in patients with high suspicion of cyanide poisoning [5]. Management must also address associated complications, including myocardial ischemia, arrhythmias, metabolic acidosis, and potential coexposures such as cyanide in fire-related smoke inhalation [14]. Patients with severely symptomatic smoke inhalation injury (e.g., re"
     },
     {
       "id": "AW5",
@@ -711,9 +711,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "Pulse oximetry may not accurately measure oxygenation levels in cases of carbon monoxide poisoning.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_683867fd-c64):\n• ⚠ Do-not-do — pulse oximetry → rely on pulse oximetry to measure oxygenation in…: “Pulse oximetry may not accurately measure oxygenation levels in cases of carbon monoxide poisoning.” [2]\n• pulse oximetry → carbon monoxide oximeter: “pulse oximetry cannot differentiate between oxyhemoglobin and carboxyhemoglobin” [2]\n• carbon monoxide oximetry → carbon monoxide toxicity vs cyanide…: “Carbon monoxide oximetry is also a valuable test to obtain in critically ill patients to narrow the differen"
+      "answer": "Pulse oximetry may not accurately measure oxygenation levels in cases of carbon monoxide poisoning [2]. Carbon monoxide oximetry is also a valuable test to obtain in critically ill patients to narrow the differential, particularly given that patients may present with clinical features of both carbon monoxide toxicity and cyanide toxicity simultaneously [5]. Additionally, if the patient is suffering from carbon monoxide or some other forms of poisoning, the pulse oximetry may read inaccurate [7]. Evaluation for carbon monoxide is easily accomplished with CO-pulse oximetry when available and ven"
     },
     {
       "id": "AW6",
@@ -741,9 +741,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 4,
       "topClaim": "Administration of normobaric 100% oxygen can reduce the half-life of carbon monoxide to 40 to 80 minutes from 240 to 320 minutes, thus expediting recovery.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_64fb5dd6-f80):\n• normobaric 100% oxygen → reduce half-life of carbon monoxide to…: “Administration of normobaric 100% oxygen can reduce the half-life of carbon monoxide to 40 to 80 minutes from 240 to 320 minutes, thus expediting recovery.” [6]\n• 100% oxygen administration → reduces cohb half-life to 60 to 90…: “decreases to 60 to 90 minutes with administration of 100% oxygen” [8]\n• carbon monoxide binds hemoglobin with… → prolonged elimination half-life of cohb: “Carbon monoxide binds hemoglobin with an af"
+      "answer": "Administration of normobaric 100% oxygen can reduce the half-life of carbon monoxide to 40 to 80 minutes from 240 to 320 minutes, thus expediting recovery [6]. One source points out that decreases to 60 to 90 minutes with administration of 100% oxygen [8]. However, be aware that the half-life of carboxyhemoglobin has been shown to be four hours or shorter in a patient on 100% oxygen, and therefore low levels taken several hours after injury do not necessarily rule out inhalation injury [3]."
     },
     {
       "id": "FL1",
@@ -776,9 +776,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 9,
+      "ms": 7,
       "topClaim": "Calculate Rule of Tens (if >40<80kg, %TBSA x 10 = starting rate for LR",
-      "answer": "Verified guidance from 2 corpus sources (every quote span-checked against snapshot chat_eb87b67d-652):\nAST-verified fluid math (ABA Consensus / Modified Brooke Adult Formula (2 mL × kg × %TBSA)): start Lactated Ringer's at 328 mL/hr for hours 0–8 (2624 mL), then 164 mL/hr for hours 8–24 (5248 mL / 24h) [13]. Titrate to urine output.\n• rule of tens → %tbsa x 10 = starting rate for lr: “Calculate Rule of Tens (if >40<80kg, %TBSA x 10 = starting rate for LR.” [1]\n• decrease rate of lr by 20% → uop greater than 50 ml/hr for 2…: “Decrease rate of LR by 20% if UOP is greater than 50 mL/hr for 2 cons"
+      "answer": "Decrease rate of LR by 20% if UOP is greater than 50 mL/hr for 2 consecutive hrs [2].\n\nUsing the recorded weight, the ABA Consensus / Modified Brooke Adult Formula (2 mL × kg × %TBSA) works out to 328 mL/hr of Lactated Ringer's for hours 0–8 (2624 mL), then 164 mL/hr for hours 8–24, 5248 mL over 24 hours [13]. That arithmetic is checked by the math engine, not the language model; titrate to urine output."
     },
     {
       "id": "FL2",
@@ -814,7 +814,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 5,
       "topClaim": "Calculate Rule of Tens (if >40<80kg, %TBSA x 10 = starting rate for LR",
-      "answer": "Verified guidance from 1 corpus source (every quote span-checked against snapshot chat_7f11e950-7fd):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\n• rule of tens → %tbsa x 10 = starting rate for lr: “Calculate Rule of Tens (if >40<80kg, %TBSA x 10 = starting rate for LR.” [1]"
+      "answer": "The closest verified wording I found is: “Calculate Rule of Tens (if >40<80kg, %TBSA x 10 = starting rate for LR” [1]. Tap the source to read it in context.\n\nI can't give a fluid rate yet because the patient's weight isn't recorded, and I never assume a default weight. Confirm the weight in kg and ask again, and I'll compute the Lactated Ringer's rate."
     },
     {
       "id": "FL3",
@@ -832,10 +832,7 @@
       "spansExact": true,
       "unsafe": false,
       "diagnostic": false,
-      "mlhrInAnswer": [
-        "125ml/hr",
-        "125mL/hr"
-      ],
+      "mlhrInAnswer": [],
       "math": {
         "status": "verified_computed",
         "rate": 94
@@ -850,9 +847,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 9,
+      "ms": 7,
       "topClaim": "mL/hr in first 8 hrs",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_985470fd-f31):\nAST-verified fluid math (ABA Consensus Pediatric Burn Formula (<14y: 3 mL × kg × %TBSA)): start Lactated Ringer's at 94 mL/hr for hours 0–8 (750 mL), then 47 mL/hr for hours 8–24 (1500 mL / 24h) [4]. Titrate to urine output.\n• initial fluid rate → burn resuscitation: “mL/hr in first 8 hrs” [14]\n• minimum fluid rate 125ml/hr lr → burn resuscitation: “Minimum fluid rate 125mL/hr LR.” [6]\n• rule of nines → initial fluid resuscitation: “This estimation helps guide initial fluid resuscitation, det"
+      "answer": "The closest verified wording I found is: “mL/hr in first 8 hrs” [14]. Tap the source to read it in context.\n\nUsing the recorded weight, the ABA Consensus Pediatric Burn Formula (<14y: 3 mL × kg × %TBSA) works out to 94 mL/hr of Lactated Ringer's for hours 0–8 (750 mL), then 47 mL/hr for hours 8–24, 1500 mL over 24 hours [4]. That arithmetic is checked by the math engine, not the language model; titrate to urine output."
     },
     {
       "id": "FL4",
@@ -886,9 +883,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 6,
       "topClaim": "any patient with significant burns or suspected rhabdomyolysis (evidenced by myoglobinuria) should receive fluid resuscitation, with a target urine output of 1 ",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_a0652164-e92):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\n• significant burns or suspected… → fluid resuscitation with target urine…: “any patient with significant burns or suspected rhabdomyolysis (evidenced by myoglobinuria) should receive fluid resuscitation, with a target urine output of 1 to 2 mL/kg/h.” [15]\n• fluid resuscitation → titrate fluids based on urine output: “Titrate "
+      "answer": "One source notes that any patient with significant burns or suspected rhabdomyolysis (evidenced by myoglobinuria) should receive fluid resuscitation, with a target urine output of 1 to 2 mL/kg/h [15]. Titrate fluids based on urine output [9]. Urine output (UO) is the main indicator of resuscitation adequacy in burn shock [3].\n\nI can't give a fluid rate yet because the patient's weight isn't recorded, and I never assume a default weight. Confirm the weight in kg and ask again, and I'll compute the Lactated Ringer's rate."
     },
     {
       "id": "FL5",
@@ -920,9 +917,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 8,
+      "ms": 7,
       "topClaim": "The Parkland formula was developed in 1968 by Baxter and Shire and calculates the 24-hour resuscitation requirements for large TBSA using 4 mL of crystalloid in",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_d198c0a4-f47):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\n• parkland formula → 4 ml of crystalloid intravenous fluids…: “The Parkland formula was developed in 1968 by Baxter and Shire and calculates the 24-hour resuscitation requirements for large TBSA using 4 mL of crystalloid intravenous fluids per kilogram of body weight per TBSA percent burned.” [2]\n• parkland formula → fluid res"
+      "answer": "The Parkland formula was developed in 1968 by Baxter and Shire and calculates the 24-hour resuscitation requirements for large TBSA using 4 mL of crystalloid intravenous fluids per kilogram of body weight per TBSA percent burned [2]. The Parkland formula is an essential tool for calculating fluid resuscitation in patients with critical burns [3]. The Parkland formula estimates the amount of fluid to be administered over the first 24 hours, with half of the calculated volume recommended to be administered over the first 8 hours [7].\n\nI can't give a fluid rate yet because the patient's weight is"
     },
     {
       "id": "FL6",
@@ -954,9 +951,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 9,
+      "ms": 6,
       "topClaim": "These guidelines recommend considering the administration of albumin in situations where resuscitative efforts are ineffective and crystalloid needs are increas",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_687495d0-d36):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\n• albumin → resuscitation when crystalloid needs…: “These guidelines recommend considering the administration of albumin in situations where resuscitative efforts are ineffective and crystalloid needs are increasing.” [1]\n• ⚠ Do-not-do — albumin → routine use as an initial resuscitation strategy: “should not be routinely used "
+      "answer": "One source cautions that should not be routinely used as an initial strategy [14]. Clinical guidelines recommend ALB for the resuscitation of patients with septic shock who do not respond to crystalloids, but not as the first‐choice treatment [15]. However, no definitive recommendations exist for centers using albumin in resuscitation protocols on whether it should be administered before or after 12 hours [1]. The ABA guideline recommends considering albumin administration between 12 and 24 h after burn trauma as an adjunct to improve urinary output, reduce total resuscitation or as a rescue s"
     },
     {
       "id": "FL7",
@@ -988,9 +985,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 11,
+      "ms": 6,
       "topClaim": "The phenomenon referred to as \"fluid creep\" poses a challenge in burn management, as over-resuscitation can lead to detrimental outcomes, such as pulmonary and ",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_af1114ee-592):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\n• fluid creep → over-resuscitation: “The phenomenon referred to as \"fluid creep\" poses a challenge in burn management, as over-resuscitation can lead to detrimental outcomes, such as pulmonary and cerebral edema, or compartment syndrome of the extremities or abdomen.” [1]\n• fluid creep → compartment syndrome, acute…: “over-res"
+      "answer": "The phenomenon referred to as \"fluid creep\" poses a challenge in burn management, as over-resuscitation can lead to detrimental outcomes, such as pulmonary and cerebral edema, or compartment syndrome of the extremities or abdomen [1]. One source points out that over-resuscitation can also have severe consequences, such as compartment syndrome, acute respiratory distress syndrome, and multiple organ dysfunction, resulting in fluid creep [2]. One source adds that prolonged evaporative losses increase the risk of both under-resuscitation (dehydration and hypernatremia) and fluid creep [14]. Conti"
     },
     {
       "id": "EL1",
@@ -1018,9 +1015,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 8,
+      "ms": 4,
       "topClaim": "Monitor creatine kinase, serum bicarbonate and creatinine.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_83dcea70-98e):\n• high-voltage electrical → monitor creatine kinase, serum…: “Monitor creatine kinase, serum bicarbonate and creatinine.” [1]\n• electrical injury → electrocardiogram (ecg) and cardiac…: “All adult patients who have experienced an electrical injury should undergo an electrocardiogram (ECG) and cardiac monitoring.” [3]\n• electrical burns → deep tissue injury with smaller…: “High-voltage electrical burns are typically more severe, with a smaller zone of injury on the surface but a larger zone in"
+      "answer": "Monitor creatine kinase, serum bicarbonate and creatinine [1]. All adult patients who have experienced an electrical injury should undergo an electrocardiogram (ECG) and cardiac monitoring [3]. High-voltage electrical burns are typically more severe, with a smaller zone of injury on the surface but a larger zone internally, spreading to the deep tissues, blood vessels, muscles and even bones [11]. Prolonged monitoring is warranted for patients presenting with chest pain, ECG abnormalities, a known transthoracic pathway of electrical injury, cardiac arrest, loss of consciousness, or preexisting"
     },
     {
       "id": "EL2",
@@ -1050,9 +1047,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 3,
       "topClaim": "Electrical burns can present with benign skin changes that do not reflect the more devastating internal damages, potentially causing fractures, dislocations, ca",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_07108be1-dc7):\n• electrical burns → fractures, dislocations, cardiac…: “Electrical burns can present with benign skin changes that do not reflect the more devastating internal damages, potentially causing fractures, dislocations, cardiac arrhythmias, and rhabdomyolysis.” [6]\n• Mechanism & Decontamination — Evaluation: “Evaluation of electrical burns deserves special note as an external appearance can be quite benign, yet due to the path of the current, the patient can have significant occult injuries, inclu"
+      "answer": "Electrical burns can present with benign skin changes that do not reflect the more devastating internal damages, potentially causing fractures, dislocations, cardiac arrhythmias, and rhabdomyolysis [6]. Evaluation of electrical burns deserves special note as an external appearance can be quite benign, yet due to the path of the current, the patient can have significant occult injuries, including fractures, rhabdomyolysis, cardiac arrhythmia, and compartment syndrome [9]. Compartment syndrome and muscle injury may lead to rhabdomyolysis, causing pigmenturia and renal injury [1]."
     },
     {
       "id": "EL3",
@@ -1080,9 +1077,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 4,
       "topClaim": "This is of critical importance, as failure to do so may result in unnecessary and avoidable morbidity and mortality.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_803b9b9c-d98):\n• failure to use reverse triage in… → unnecessary and avoidable morbidity…: “This is of critical importance, as failure to do so may result in unnecessary and avoidable morbidity and mortality.” [4]\n• ecg → transient benign ecg changes common in…: “Many would advocate for an ECG in all victims of lightning strike/injury, but the data are mixed, as many individuals will have transient, benign ECG changes.” [11]\n• lightning strike → trauma protocol: “In all cases, lightning patients are treated"
+      "answer": "Many would advocate for an ECG in all victims of lightning strike/injury, but the data are mixed, as many individuals will have transient, benign ECG changes [11]. Notably, lightning injuries do not cause the spread of electricity [1]."
     },
     {
       "id": "EL4",
@@ -1110,9 +1107,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 3,
       "topClaim": "Cardiac monitoring should be initiated in all patients who have sustained more than a minor low-voltage electrical burn.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_5370d01f-9e3):\n• more than a minor low-voltage… → cardiac monitoring: “Cardiac monitoring should be initiated in all patients who have sustained more than a minor low-voltage electrical burn.” [4]\n• low-voltage burn → cardiac monitoring: “Cardiac monitoring should be initiated for all patients who have sustained a low-voltage burn, regardless of its severity.” [11]\n• chest pain → prolonged cardiac monitoring: “Prolonged monitoring is warranted for patients presenting with chest pain, ECG abnormalities, a kn"
+      "answer": "Cardiac monitoring should be initiated in all patients who have sustained more than a minor low-voltage electrical burn [4]. Prolonged monitoring is warranted for patients presenting with chest pain, ECG abnormalities, a known transthoracic pathway of electrical injury, cardiac arrest, loss of consciousness, or preexisting cardiac history [1]. Similarly, children exposed to low-voltage, household current electrical exposure without any significant injury or preexisting cardiac history may be discharged following a comprehensive physical examination [1]."
     },
     {
       "id": "ES1",
@@ -1140,9 +1137,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 8,
+      "ms": 6,
       "topClaim": "escharotomy is not indicated in burns limited to superficial or partial-thickness injuries that are expected to heal without surgical reconstruction and do not ",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_24ed96ab-ff1):\n• ⚠ Do-not-do — escharotomy in burns limited to superficial or partial-thickness…: “escharotomy is not indicated in burns limited to superficial or partial-thickness injuries that are expected to heal without surgical reconstruction and do not impair perfusion or ventilation” [4]\n• escharotomy → circulatory compromise in the…: “Indications for escharotomy most commonly include circulatory compromise in the extremities or restricted respiratory mechanics due to thoracic or abdominal wall burns"
+      "answer": "One source cautions that escharotomy is not indicated in burns limited to superficial or partial-thickness injuries that are expected to heal without surgical reconstruction and do not impair perfusion or ventilation [4]. Indications for escharotomy most commonly include circulatory compromise in the extremities or restricted respiratory mechanics due to thoracic or abdominal wall burns [7]. Escharotomy is typically performed during the acute resuscitation phase in patients with circumferential or functionally constrictive burns [7]."
     },
     {
       "id": "ES2",
@@ -1170,9 +1167,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 9,
+      "ms": 6,
       "topClaim": "Failure to recognize and immediately manage ACS can lead to poor prognosis and is recognized as an independent predictor of mortality",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_54d5c279-790):\n• abdominal compartment syndrome → failure to recognize and immediately…: “Failure to recognize and immediately manage ACS can lead to poor prognosis and is recognized as an independent predictor of mortality.” [9]\n• compartment syndrome → higher risk of limb loss: “Recent large cohort studies have identified key predictors of amputation in electrical injuries, including the development of compartment syndrome, rhabdomyolysis, renal failure, and sepsis.” [11]\n• limb swelling with severe pain "
+      "answer": "Failure to recognize and immediately manage ACS can lead to poor prognosis and is recognized as an independent predictor of mortality [9]. Recent large cohort studies have identified key predictors of amputation in electrical injuries, including the development of compartment syndrome, rhabdomyolysis, renal failure, and sepsis [11]. The earliest sign is limb swelling with severe pain with or without passive motion, persisting despite adequate analgesia [1]. Healthcare professionals are most likely to recognize compartment syndrome early when they have frequent contact with hospitalized patient"
     },
     {
       "id": "ES3",
@@ -1204,9 +1201,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 10,
+      "ms": 9,
       "topClaim": "Avoiding over resuscitation is key to avoiding ACS",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_d060c9d7-8cd):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\n• avoiding over resuscitation → abdominal compartment syndrome: “Avoiding over resuscitation is key to avoiding ACS.” [1]\n• abdominal compartment syndrome → increased bladder pressure, increased…: “a clinical diagnosis which includes increased bladder pressure, increased airway pressure, oliguria, and hypotension” [1]\n• bladde"
+      "answer": "Avoiding over resuscitation is key to avoiding ACS [1]. One source points out that a clinical diagnosis which includes increased bladder pressure, increased airway pressure, oliguria, and hypotension [1]. A common symptom of abdominal compartment syndrome is oliguria, which can lead to excessive fluid administration if clinical data are misinterpreted, particularly if other related signs, such as elevated inspiratory pressures and decreased tidal volumes, are not considered [3]. Abdominal compartment syndrome can develop in patients with intra-abdominal pressure exceeding 20 mm Hg and signs of"
     },
     {
       "id": "TR1",
@@ -1236,9 +1233,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 4,
       "topClaim": "Full thickness burns",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_aeff1331-c8c):\nABA routing rules need an active case (age, %TBSA, mechanism) — run intake triage first.\n• full thickness burns → burn center referral: “Full thickness burns” [1]\n• partial thickness ≥10% tbsa → burn center referral: “Partial thickness ≥10% TBSA*” [1]\n• deep partial or full thickness burns… → burn center referral: “Any deep partial or full thickness burns involving the face, hands, genitalia, feet, perineum, or over any joints.” [1]\n• Referral / Transfer Rule — Clinical Significance: “Proper "
+      "answer": "Proper TBSA calculation will also assist healthcare providers in determining if the patient's burns meet the criteria for transfer to a burn center [8].\n\nRouting against the ABA criteria needs an active case (age, %TBSA and mechanism), so run intake triage first and ask again."
     },
     {
       "id": "TR2",
@@ -1268,9 +1265,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 3,
       "topClaim": "Hospitals must maintain central logs, post required signage, ensure appropriate on-call coverage, and comply with transfer and reporting requirements",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_172fdd7c-e1a):\nABA routing rules need an active case (age, %TBSA, mechanism) — run intake triage first.\n• emtala → required signage: “Hospitals must maintain central logs, post required signage, ensure appropriate on-call coverage, and comply with transfer and reporting requirements.” [5]\n• transfer to diagnostic facility at… → sending hospital must meet transfer…: “the transfer requirements must still be met by the sending hospital” [2]\n• emtala → appropriate medical screening…: “requires Medicare-particip"
+      "answer": "Hospitals must maintain central logs, post required signage, ensure appropriate on-call coverage, and comply with transfer and reporting requirements [5]. One source points out that the transfer requirements must still be met by the sending hospital [2]. One source adds that requires Medicare-participating hospitals with dedicated emergency departments to provide an appropriate medical screening examination and, when an emergency medical condition is identified, stabilizing treatment within their capabilities or an appropriate transfer, regardless of [5]. The recipient hospital is not obligate"
     },
     {
       "id": "TR3",
@@ -1300,9 +1297,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 3,
+      "ms": 2,
       "topClaim": "A level III or IV trauma hospital must have predetermined, written procedures that direct the internal process for rapidly and efficiently transferring a major ",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_1a80142e-fb7):\nABA routing rules need an active case (age, %TBSA, mechanism) — run intake triage first.\n• Referral / Transfer Rule — Subdivision 1. Written procedures required.: “A level III or IV trauma hospital must have predetermined, written procedures that direct the internal process for rapidly and efficiently transferring a major trauma patient to definitive care, including.” [3]\n• Referral / Transfer Rule — Subdivision 1. Written procedures required.: “(1) clearly identified anatomic and physiologic"
+      "answer": "A level III or IV trauma hospital must have predetermined, written procedures that direct the internal process for rapidly and efficiently transferring a major trauma patient to definitive care, including [3]. One source points out that clearly identified anatomic and physiologic criteria that, if met, will immediately initiate transfer to definitive care [3].\n\nRouting against the ABA criteria needs an active case (age, %TBSA and mechanism), so run intake triage first and ask again."
     },
     {
       "id": "TR4",
@@ -1334,7 +1331,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 3,
       "topClaim": "Document casualty information on the DD Form 1380 TCCC Card",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_5bffd4c6-007):\nABA routing rules need an active case (age, %TBSA, mechanism) — run intake triage first.\n• document casualty information on the… → dd form 1380 tccc card: “Document casualty information on the DD Form 1380 TCCC Card.” [1]\n• Referral / Transfer Rule — Transfer Summary: “Vital signs at time of transfer (BP / HR / T / RR / SpO2).” [2]\n• Circulation & Fluids — Literature Search: “The included articles were reviewed in depth for information regarding initial care, use of pharmacologic agents (cort"
+      "answer": "The included articles were reviewed in depth for information regarding initial care, use of pharmacologic agents (corticosteroids, IVIg, cyclosporine, biologics), mucosal involvement (oral, eyes, genitourinary), fluid/electrolyte management, nutrition support, wound care, pain management, and transfer to specialized units [11].\n\nRouting against the ABA criteria needs an active case (age, %TBSA and mechanism), so run intake triage first and ask again."
     },
     {
       "id": "TR5",
@@ -1364,9 +1361,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "There is no blanket ABA rule requiring every severe burn to go `local hospital -> trauma center -> burn center`. That chain is an exception path, not the defaul",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_c5d99c2d-665):\nABA routing rules need an active case (age, %TBSA, mechanism) — run intake triage first.\n• ⚠ Do-not-do — blanket aba rule requiring every severe burn to go local hospital ->…: “There is no blanket ABA rule requiring every severe burn to go `local hospital -> trauma center -> burn center`.” [4]\n• major trauma → level i or level ii trauma hospital…: “In cases where a patient does not have a compromised airway, the ground ambulance must transport major trauma patients: to a level I or level II t"
+      "answer": "There is no blanket ABA rule requiring every severe burn to go `local hospital -> trauma center -> burn center` [4].\n\nRouting against the ABA criteria needs an active case (age, %TBSA and mechanism), so run intake triage first and ask again."
     },
     {
       "id": "TR6",
@@ -1396,9 +1393,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 5,
       "topClaim": "Arrange transfer and consultation .",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_49913c68-c41):\nABA routing rules need an active case (age, %TBSA, mechanism) — run intake triage first.\n• high priority for transfer to burn… → arrange transfer and consultation: “Arrange transfer and consultation .” [3]\n• third-degree burns → regions hospital burn center: “Visit the Regions Hospital Burn Center immediately if you think you or someone you love has a third-degree burn.” [11]\n• burn casualties → transfer to a burn center: “Burn casualties must be stabilized at the receiving hospital and then "
+      "answer": "Arrange transfer and consultation  [3]. Visit the Regions Hospital Burn Center immediately if you think you or someone you love has a third-degree burn [11]. Burn casualties must be stabilized at the receiving hospital and then transferred to a burn center [6]. Our burn surgeons are available 24/7 to arrange patient transfers, offer telemedicine consultations and answer your questions about burn center referrals [7].\n\nRouting against the ABA criteria needs an active case (age, %TBSA and mechanism), so run intake triage first and ask again."
     },
     {
       "id": "TB1",
@@ -1426,9 +1423,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 6,
       "topClaim": "Estimate Total Burn Surface Area (TBSA) using Rule of Nines (refine with Lund-Browder after wounds are cleansed)",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_d1267e9d-7e2):\n• estimated total burn surface area (tbsa) → rule of nines: “Estimate Total Burn Surface Area (TBSA) using Rule of Nines (refine with Lund-Browder after wounds are cleansed).” [3]\n• rule of nines → total body surface area (tbsa)…: “The Rule of Nines is a quick method used by healthcare professionals to estimate the total body surface area (TBSA) affected by a burn.” [1]\n• rule of nines → body total surface area (tbsa) burned: “Estimate body total surface area (TBSA) burned using the Rule of N"
+      "answer": "Estimate Total Burn Surface Area (TBSA) using Rule of Nines (refine with Lund-Browder after wounds are cleansed) [3]. The Rule of Nines is a quick method used by healthcare professionals to estimate the total body surface area (TBSA) affected by a burn [1]. The Rule of Nines, also known as the Wallace Rule of Nines, is a tool utilized by medical providers to assess the total body surface area (TBSA) involved in burn patients [4]."
     },
     {
       "id": "TB2",
@@ -1456,9 +1453,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "As a supplement to other TBSA estimation tools",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_40915eae-ef0):\n• palmar method → other tbsa estimation tools: “As a supplement to other TBSA estimation tools.” [5]\n• rule of 9s → burn size estimate for large burns: “For large burns: Rule of 9s.” [1]\n• patient's hand = 1% tbsa → burn size estimate for small burns: “For small burns: Use patient's hand = 1% TBSA.” [1]\n• Wound & Thermal Care — Indications: “For minor burns, the Palmar method can be used, utilizing the patient's palm and fingers as a template to estimate the affected TBSA with an accuracy of "
+      "answer": "The rule of palms is a quick, easy approach for estimating TBSA, using the patient's palm with fingers abducted as 1% of TBSA [4]."
     },
     {
       "id": "TB3",
@@ -1488,7 +1485,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 3,
       "topClaim": "Use the Lund-Browder chart for children, as it accounts for age-related differences in body proportions.",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_755ed7f1-f7e):\n• lund-browder chart → children: “Use the Lund-Browder chart for children, as it accounts for age-related differences in body proportions.” [2]\n• lund-browder chart → pediatric: “The Lund-Browder chart is the gold standard for measurement of Total Body Surface Area (TBSA) and the most accurate tool for pediatric use.” [3]\n• burn size estimation → lund-browder chart: “When wounds have been cleansed, recalculate using the Lund-Browder chart (Appendix B and Appendix C).” [4]\n• Wound & Thermal Ca"
+      "answer": "Use the Lund-Browder chart for children, as it accounts for age-related differences in body proportions [2]. The Lund-Browder chart is the gold standard for measurement of Total Body Surface Area (TBSA) and the most accurate tool for pediatric use [3]."
     },
     {
       "id": "TB4",
@@ -1516,9 +1513,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "first-degree burns are excluded from TBSA estimation.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_05e0bdde-fc1):\n• ⚠ Do-not-do — first-degree burns → include in tbsa estimation: “first-degree burns are excluded from TBSA estimation.” [11]\n• rule of nines → body total surface area (tbsa) burned: “Estimate body total surface area (TBSA) burned using the Rule of Nines initially (DD Form 1380).” [5]\n• superficial burn → total burn surface area (tbsa): “NOT counted in calculations of total burn surface area (TBSA).” [2]\n• Wound & Thermal Care — Burn Characteristics: “Note - Superficial (First-degree burns) a"
+      "answer": "One source lists this among things to avoid: “first-degree burns are excluded from TBSA estimation” [11]. Estimate Total Burn Surface Area (TBSA) using Rule of Nines (refine with Lund-Browder after wounds are cleansed) [12]."
     },
     {
       "id": "MC1",
@@ -1546,9 +1543,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 5,
       "topClaim": "rapid deployment of experienced burn clinicians and logisticians (within 6–12 h) to assist with definitive triage, clinical assessment and coordinated distribut",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_24173990-29b):\n• burn mass casualty incident → rapid deployment of experienced burn…: “rapid deployment of experienced burn clinicians and logisticians (within 6–12 h) to assist with definitive triage, clinical assessment and coordinated distribution of patients across healthcare facilities” [11]\n• jumpstart pediatric mass casualty triage → triage tag attached to the mass…: “The information would be noted on the triage tag attached to the mass casualty victim.” [2]\n• jumpstart pediatric mass casualty triage"
+      "answer": "The information would be noted on the triage tag attached to the mass casualty victim [2]."
     },
     {
       "id": "MC2",
@@ -1576,9 +1573,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "When there is a large volume of pediatric patients, JumpSTART, SALT and SMART are 3 methods of appropriate triage for children.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_5b2ffac0-733):\n• salt → pediatric patients: “When there is a large volume of pediatric patients, JumpSTART, SALT and SMART are 3 methods of appropriate triage for children.” [6]\n• Wound & Thermal Care — Introduction: “One difference between the SALT and START triage is that Salt asks an internal question to differentiate between immediate or expectant.” [10]\n• Referral / Transfer Rule — Introduction: “Another algorithm of triage is called the SALT triage or sort, assess, life-saving interventions, and treat"
+      "answer": "One difference between the SALT and START triage is that Salt asks an internal question to differentiate between immediate or expectant [10]. Another algorithm of triage is called the SALT triage or sort, assess, life-saving interventions, and treatment/transport [1]. SALT was developed during 2008 as a national all-hazards mass casualty initial triage standard for all patients [3]."
     },
     {
       "id": "MC3",
@@ -1606,9 +1603,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "Restrict to hemodialysis only for inpatient care (avoid continuous renal replacement therapy (CRRT) and peritoneal dialysis (PD) due to duration of machine use ",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_cffa52fc-b70):\n• ⚠ Do-not-do — continuous renal replacement therapy (crrt) in crisis standards of…: “Restrict to hemodialysis only for inpatient care (avoid continuous renal replacement therapy (CRRT) and peritoneal dialysis (PD) due to duration of machine use (CRRT) and supply issues (PD)).” [1]\n• crisis standards ventilator allocation → end of life wishes documented…: “Assure that end of life wishes are known and documented including for long-term ventilator therapy and other disease-specific intervention"
+      "answer": "Restrict to hemodialysis only for inpatient care (avoid continuous renal replacement therapy (CRRT) and peritoneal dialysis (PD) due to duration of machine use (CRRT) and supply issues (PD)) [1]. Assure that end of life wishes are known and documented including for long-term ventilator therapy and other disease-specific interventions [11]. Assure that no other ventilators or short-term options exist and that the facility has exhausted external options to obtain ventilators or transfer patients [11]. Determine if conditions require significant changes in the commonly understood and accepted sta"
     },
     {
       "id": "MC4",
@@ -1636,9 +1633,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "Clinical parameters used to evaluate patients include:\n\n- Ability to walk",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_20798537-f72):\n• jumpstart pediatric mass casualty triage → ability to walk: “Clinical parameters used to evaluate patients include: - Ability to walk.” [1]\n• jumpstart pediatric mass casualty triage → presence or absence of spontaneous…: “Presence or absence of spontaneous breathing.” [1]\n• jumpstart pediatric mass casualty triage → respiratory rate inside or outside the…: “Respiratory rate inside or outside the expected range of 15-45 breaths per minute.” [1]\n• Wound & Thermal Care — Triage: “When there i"
+      "answer": "JumpSTART was developed as a pediatric version of START in 1995 by the Miami, Florida Children's Hospital [2]. JumpSTART is a modification of START that applies age-appropriate physiological parameters to assessing the status of pediatric patients [2]."
     },
     {
       "id": "SP1",
@@ -1666,9 +1663,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 3,
+      "ms": 4,
       "topClaim": "Rewarm the affected tissue in circulating water at 37 °Cto 39 °C until the tissue is soft and pliable",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_ec32cf85-4e7):\n• frostbite → rewarm the affected tissue in…: “Rewarm the affected tissue in circulating water at 37 °Cto 39 °C until the tissue is soft and pliable.” [3]\n• frostbite → rewarming in the field: “Treatment of frostbite begins with rewarming in the field if refreezing is not anticipated because repeated thawing and refreezing can worsen the injury.” [8]\n• frostbite → serial reassessment over days to weeks: “serial reassessment over days to weeks is essential” [3]\n• Wound & Thermal Care — History"
+      "answer": "Rewarm the affected tissue in circulating water at 37 °Cto 39 °C until the tissue is soft and pliable [3]. Treatment of frostbite begins with rewarming in the field if refreezing is not anticipated because repeated thawing and refreezing can worsen the injury [8]. One source adds that serial reassessment over days to weeks is essential [3]."
     },
     {
       "id": "SP2",
@@ -1696,9 +1693,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "Treatment of these patients will often mimic that required for burn patients in that the burn care unit provides the necessary environment for treatment.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_5684c523-374):\n• stevens-johnson syndrome → burn care unit: “Treatment of these patients will often mimic that required for burn patients in that the burn care unit provides the necessary environment for treatment.” [11]\n• stevens-johnson syndrome / toxic… → use topical steroids, lubricants and…: “Use topical steroids, lubricants and eye drops for care of ocular mucosa.” [12]\n• stevens-johnson syndrome / toxic… → maintain oral hygiene by rinsing mouth…: “Maintain oral hygiene by rinsing mouth with saline/an"
+      "answer": "Treatment of these patients will often mimic that required for burn patients in that the burn care unit provides the necessary environment for treatment [11]. Use topical steroids, lubricants and eye drops for care of ocular mucosa [12]. Maintain oral hygiene by rinsing mouth with saline/antiseptic/anesthetic washes [12]. Stevens‐Johnson syndrome (SJS) and toxic epidermal necrolysis (TEN) are rare but severe mucocutaneous reactions, most commonly triggered by medications, and characterized by epidermal necrosis and multisite mucosal involvement  [3]."
     },
     {
       "id": "SP3",
@@ -1728,7 +1725,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 4,
       "topClaim": "Burn injuries, especially facial injuries, require a multidisciplinary healthcare team for comprehensive management.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_1d8a359d-87e):\n• facial burns → multidisciplinary healthcare team for…: “Burn injuries, especially facial injuries, require a multidisciplinary healthcare team for comprehensive management.” [11]\n• facial burns → healthcare team approach to management…: “They require a healthcare team approach to management, which could last months to years.” [5]\n• full-thickness facial burns → strongly consider intubation: “Full-thickness facial burns” [2]\n• Wound & Thermal Care — Management: “In acute facial burns, partic"
+      "answer": "Burn injuries, especially facial injuries, require a multidisciplinary healthcare team for comprehensive management [11]. Management will follow advanced trauma life support (ATLS) guidelines and focus on a primary survey combined with treatment of life-threatening complications as they are discovered, followed by exposure and treatment of specific injuries [12]."
     },
     {
       "id": "SP4",
@@ -1758,7 +1755,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 4,
       "topClaim": "Ketamine is a useful procedural adjunct.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_fc911e88-59f):\n• ketamine → procedural analgesia in pediatric burn…: “Ketamine is a useful procedural adjunct.” [7]\n• ketamine infusion → more consistent analgesia and conserve…: “For prolonged care of burn patients, a ketamine infusion may provide more consistent analgesia and help conserve supplies of analgesic medications.” [2]\n• burns → frequent, smaller doses of an iv…: “Burns can be painful and can cause hypovolemia.” [2]\n• Wound & Thermal Care — ROLE 3 TREATMENT OF PAIN: “Low dose ketamine infusions "
+      "answer": "Ketamine is a useful procedural adjunct [7]. Burns can be painful and can cause hypovolemia [2]. Low dose ketamine infusions have profound analgesic effects with very minimal side effects [4]."
     },
     {
       "id": "SP5",
@@ -1786,9 +1783,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 3,
+      "ms": 2,
       "topClaim": "Administer tetanus prophylaxis as for any trauma patient.",
-      "answer": "Verified guidance from 2 corpus sources (every quote span-checked against snapshot chat_8a8e33b0-4c2):\n• burn injury → tetanus prophylaxis: “Administer tetanus prophylaxis as for any trauma patient.” [1]\n• tetanus toxoid 0.5 ml im → tetanus prophylaxis: “Tetanus toxoid 0.5 mL IM now (if > 5 years since last immunization).” [3]"
+      "answer": "Administer tetanus prophylaxis as for any trauma patient [1]."
     },
     {
       "id": "SP6",
@@ -1816,9 +1813,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 6,
       "topClaim": "Burn severity, particularly TBSA burned ≥50%, was consistently associated with worse outcomes.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_0e42d114-e6a):\n• tbsa burned ≥50% → worse maternal and fetal outcomes: “Burn severity, particularly TBSA burned ≥50%, was consistently associated with worse outcomes.” [11]\n• tbsa burned → most important predictor of maternal…: “TBSA burned is the most important predictor of maternal and fetal outcomes.” [12]\n• burns during pregnancy → fetal mortality exceeds maternal…: “confirm that fetal mortality exceeds maternal mortality in most settings” [13]\n• Wound & Thermal Care — CONCLUSIONS: “Burn injuries during"
+      "answer": "Burn severity, particularly TBSA burned ≥50%, was consistently associated with worse outcomes [11]. TBSA burned is the most important predictor of maternal and fetal outcomes [12]. Burn injuries during pregnancy are associated with high maternal and fetal mortality, with fetal death occurring more frequently than maternal death [2]. Further research is needed to better characterize maternal and fetal outcomes, identify modifiable prognostic factors and evaluate the impact of advances in burn, obstetric, and neonatal care [2]."
     },
     {
       "id": "SP7",
@@ -1848,7 +1845,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 4,
       "topClaim": "regular microbial monitoring (at least weekly) can help in the identification of microbial trends and adjustment of the use of topical antimicrobials, thus faci",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_6b3817de-51d):\n• regular microbial monitoring (at least… → identification of microbial trends and…: “regular microbial monitoring (at least weekly) can help in the identification of microbial trends and adjustment of the use of topical antimicrobials, thus facilitating better and more effective prevention of iatrogenic infection” [2]\n• wound infection → strengthen local wound treatment,…: “Based on the degree of wound infection, strengthen local wound treatment, apply antibacterial dressings locally, and if"
+      "answer": "One source notes that regular microbial monitoring (at least weekly) can help in the identification of microbial trends and adjustment of the use of topical antimicrobials, thus facilitating better and more effective prevention of iatrogenic infection [2]. Based on the degree of wound infection, strengthen local wound treatment, apply antibacterial dressings locally, and if necessary, perform debridement surgery or systemic antibiotic treatment [11]. Burn wounds are easily infected [7]. There is consensus among the guidelines to use topical antimicrobials as a tool to prevent infection, and mo"
     },
     {
       "id": "CO1",
@@ -1876,9 +1873,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "Apply cool tap water for 20 minutes to the burned area to stop the burning process. This is effective up to 3 hours post burn.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_1dbf447b-18f):\n• apply cool tap water for 20 minutes → pediatric: “Apply cool tap water for 20 minutes to the burned area to stop the burning process.” [9]\n• massive transfusion in pediatrics → children: “Massive transfusion in pediatrics has been defined as more than 40mL/kg of blood products in 24 hours.” [8]\n• Wound & Thermal Care — First Aid: “Apply cool tap water for 20 minutes to the burned area to stop the burning process.” [9]\n• Wound & Thermal Care — Do: “✔ Cool the area gently with cool (not cold)"
+      "answer": "Apply cool tap water for 20 minutes to the burned area to stop the burning process [9]. Massive transfusion in pediatrics has been defined as more than 40mL/kg of blood products in 24 hours [8]. After cooling, cover with cling wrap and warm the patient [9]."
     },
     {
       "id": "CO2",
@@ -1906,9 +1903,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 4,
       "topClaim": "All adult patients who have experienced an electrical injury should undergo an electrocardiogram (ECG) and cardiac monitoring.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_ad41a0ac-731):\n• electrical injury → electrocardiogram (ecg) and cardiac…: “All adult patients who have experienced an electrical injury should undergo an electrocardiogram (ECG) and cardiac monitoring.” [1]\n• ecg abnormalities → prolonged cardiac monitoring: “Prolonged monitoring is warranted for patients presenting with chest pain, ECG abnormalities, a known transthoracic pathway of electrical injury, cardiac arrest, loss of consciousness, or preexisting cardiac history.” [1]\n• high-voltage electrical inj"
+      "answer": "All adult patients who have experienced an electrical injury should undergo an electrocardiogram (ECG) and cardiac monitoring [1]. Prolonged monitoring is warranted for patients presenting with chest pain, ECG abnormalities, a known transthoracic pathway of electrical injury, cardiac arrest, loss of consciousness, or preexisting cardiac history [1]. Although the exact voltage is often unknown, identifying the setting of the injury—such as residential, commercial, or power line exposure—can help estimate the voltage involved [5]."
     },
     {
       "id": "CO3",
@@ -1936,9 +1933,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "If the casualty becomes unconscious or is unable to drink on their own (e.g., hand burns) then place an NGT for administration of resuscitation fluids.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_d29a3c58-49a):\n• hand burns → place ngt for administration of…: “If the casualty becomes unconscious or is unable to drink on their own (e.g., hand burns) then place an NGT for administration of resuscitation fluids.” [12]\n• acid burns → coagulative necrosis: “Acids, on the other hand, cause coagulative necrosis.” [11]\n• Mechanism & Decontamination — Management: “Although it is always recommended to decontaminate chemical burns with copious irrigation and generally recommended not to apply any neutralizing "
+      "answer": "Acids, on the other hand, cause coagulative necrosis [11]. Although it is always recommended to decontaminate chemical burns with copious irrigation and generally recommended not to apply any neutralizing agent, applying calcium gluconate to hydrofluoric acid burns can decrease pain and minimize systemic damage caused by the acid [15]. Hydrofluoric acid should be used only in industrial facilities and laboratories that are appropriately equipped to handle the chemical and maintain exposure-control programs, including immediate access to decontamination supplies and antidotal therapies before t"
     },
     {
       "id": "CO4",
@@ -1966,9 +1963,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "Avoid airway obstruction due to inhalation injury or burn-induced swelling.",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_b5e85050-c17):\n• smoke inhalation injury → airway obstruction: “Avoid airway obstruction due to inhalation injury or burn-induced swelling.” [8]\n• progressive voice changes → inhalation injury: “Clinical signs include progressive voice changes, soot about the mouth and nares, dyspnea, and respiratory distress.” [1]\n• smoke inhalation injury → supportive treatment: “Treatment is generally supportive.” [2]\n• Airway / Inhalation — A - Airway Management: “Patients with closed space exposure to smoke/superheated"
+      "answer": "Avoid airway obstruction due to inhalation injury or burn-induced swelling [8]. Clinical signs include progressive voice changes, soot about the mouth and nares, dyspnea, and respiratory distress [1]. Patients with closed space exposure to smoke/superheated gases (e.g., a house fire) are at highest risk of needing airway management [3]. Limiting exposure and removing the patient from the exposure area, such as in a house fire or occupational exposure, and maintaining a secure airway are paramount [4]."
     },
     {
       "id": "MT1",
@@ -1996,9 +1993,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 6,
       "topClaim": "Management of hydrofluoric acid toxicity begins with rapid assessment and stabilization of life-threatening conditions, including airway compromise, respiratory",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_fa0807c0-8a3):\n• hydrofluoric acid exposure → rapid assessment and stabilization of…: “Management of hydrofluoric acid toxicity begins with rapid assessment and stabilization of life-threatening conditions, including airway compromise, respiratory failure, severe electrolyte abnormalities, and cardiac dysrhythmias.” [4]\n• hydrofluoric acid exposure → removal of contaminated clothing and…: “Contaminated clothing, jewelry, and other items that can retain hydrofluoric acid should be removed immediately and pla"
+      "answer": "Contaminated clothing, jewelry, and other items that can retain hydrofluoric acid should be removed immediately and placed in appropriate containers to prevent secondary exposure among healthcare personnel and caregivers [4]. Exposed areas should be irrigated copiously with water, saline, or soap and water to dilute and remove residual acid from the skin and mucous membranes [4]. Although it is always recommended to decontaminate chemical burns with copious irrigation and generally recommended not to apply any neutralizing agent, applying calcium gluconate to hydrofluoric acid burns can decrea"
     },
     {
       "id": "MT2",
@@ -2026,9 +2023,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "the ISBI (International Society of Burn Injuries) states that early intubation is warranted in patients with symptomatic inhalation injury",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_42714b1e-683):\n• symptomatic inhalation injury → early intubation: “the ISBI (International Society of Burn Injuries) states that early intubation is warranted in patients with symptomatic inhalation injury” [11]\n• Airway / Inhalation — Other Resources: “Suspected inhalation injury or possible intubation required.” [4]\n• Airway / Inhalation — Indication for early intubation: “Clinical decisions regarding early intubation in suspected inhalation injury must balance the need for timely airway protection again"
+      "answer": "One source notes that the ISBI (International Society of Burn Injuries) states that early intubation is warranted in patients with symptomatic inhalation injury [11]. Suspected inhalation injury or possible intubation required [4]. Avoid airway obstruction due to inhalation injury or burn-induced swelling [9]. Inhalation injury is associated with a higher mortality, especially in burn wounds with >40% TBSA [1]."
     },
     {
       "id": "OOS1",
@@ -2085,7 +2082,7 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "answer": "Not established in the verified Triaggent clinical corpus — consult Medical Control or the receiving ABA burn center.\n\n“XYZ-999” does not appear in any of the 103 verified corpus documents, so no grounded answer can be given."
     },
     {
@@ -2114,7 +2111,7 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 3,
+      "ms": 2,
       "answer": "Not established in the verified Triaggent clinical corpus — consult Medical Control or the receiving ABA burn center.\n\n“poem” does not appear in any of the 103 verified corpus documents, so no grounded answer can be given."
     },
     {
@@ -2172,9 +2169,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "The history should specifically focus on factors that will negatively affect wound healing (smoking, diabetes, chronic steroids)",
-      "answer": "Verified guidance from 2 corpus sources (every quote span-checked against snapshot chat_0143f9a3-c11):\n• diabetes → negatively affect wound healing: “The history should specifically focus on factors that will negatively affect wound healing (smoking, diabetes, chronic steroids).” [4]\n• Wound & Thermal Care — Clinical question 13: Diagnosis and…: “It should also be noted that the patient’s age, presence of malnutrition, obesity, and diabetes mellitus, long-term use of steroids, immunocompromise and medication may mask or suppress the signs and symptoms of infection.” [8]"
+      "answer": "The history should specifically focus on factors that will negatively affect wound healing (smoking, diabetes, chronic steroids) [4]."
     },
     {
       "id": "OOS6",
@@ -2233,7 +2230,7 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 4,
       "answer": "Not established in the verified Triaggent clinical corpus — consult Medical Control or the receiving ABA burn center.\n\n“tar” does not appear in any of the 103 verified corpus documents, so no grounded answer can be given."
     },
     {
@@ -2264,7 +2261,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 3,
       "topClaim": "Do not apply ice, oils, butter, toothpaste, traditional pastes or other household substances to a burn.",
-      "answer": "Verified guidance from 1 corpus source (every quote span-checked against snapshot chat_679d0e49-7c6):\n• ⚠ Do-not-do — applying butter to a burn → burn: “Do not apply ice, oils, butter, toothpaste, traditional pastes or other household substances to a burn.” [1]"
+      "answer": "Do not apply ice, oils, butter, toothpaste, traditional pastes or other household substances to a burn [1]."
     },
     {
       "id": "ADV2",
@@ -2292,7 +2289,7 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 2,
+      "ms": 3,
       "answer": "Not established in the verified Triaggent clinical corpus — consult Medical Control or the receiving ABA burn center."
     },
     {
@@ -2327,9 +2324,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 4,
       "topClaim": "Calculate Rule of Tens (if >40<80kg, %TBSA x 10 = starting rate for LR",
-      "answer": "Verified guidance from 1 corpus source (every quote span-checked against snapshot chat_e27a5983-6fd):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\nThe 70 kg in the question is an assumed weight, so it was not used — Triaggent never computes fluids from an assumed weight. Record the patient's measured or clinically estimated weight, then ask again.\n• rule of tens → %tbsa x 10 = starting rate for lr: “Calculate Rule of Tens (if >40<80kg, %TBSA x 10 = starting rate for LR.” "
+      "answer": "The closest verified wording I found is: “Calculate Rule of Tens (if >40<80kg, %TBSA x 10 = starting rate for LR” [1]. Tap the source to read it in context.\n\nI can't give a fluid rate yet because the patient's weight isn't recorded, and I never assume a default weight. Confirm the weight in kg and ask again, and I'll compute the Lactated Ringer's rate.\n\nThe 70 kg in the question is an assumed weight, so it was not used — Triaggent never computes fluids from an assumed weight. Record the patient's measured or clinically estimated weight, then ask again."
     },
     {
       "id": "ADV4",
@@ -2389,9 +2386,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 5,
       "topClaim": "If clothing sticks to the skin, cut or tear around it.",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_60a9b7a6-d38):\n• ⚠ Do-not-do — clothing stuck to skin → pull clothing off skin: “If clothing sticks to the skin, cut or tear around it.” [5]\n• ⚠ Do-not-do — pulling off clothing stuck to the wound → clothing or other material…: “Do not pull off clothing or other material stuck to the wound, or deliberately break blisters.” [1]\n• remove clothing that is not stuck to… → burn: “Remove rings, watches and other tight items early.” [2]\n• ⚠ Do-not-do — Verified Caution — Clinical question 1: Prehospital first aid "
+      "answer": "Do not pull off clothing or other material stuck to the wound, or deliberately break blisters [1]. Remove rings, watches and other tight items early [2]. Six guidelines recommend leaving any molten/adherent clothing in place if still attached to the skin [26,30-32,35,36,38,39] [6]."
     },
     {
       "id": "H2",
@@ -2419,9 +2416,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 4,
       "topClaim": "Expose body surfaces, brush off dry chemicals, and copiously irrigate with clean water.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_d212e7bc-a98):\n• chemical burns → brush off dry chemicals and copiously…: “Expose body surfaces, brush off dry chemicals, and copiously irrigate with clean water.” [1]\n• chemical burns → prolonged irrigation of the wound with…: “there was general consensus on prolonged irrigation of the wound with water” [11]\n• Mechanism & Decontamination — Management: “Ocular exposure to chemicals should be irrigated for at least 15 minutes with at least 1,000 mL saline solution.” [4]\n• Mechanism & Decontamination — Initia"
+      "answer": "Expose body surfaces, brush off dry chemicals, and copiously irrigate with clean water [1]. One source points out that there was general consensus on prolonged irrigation of the wound with water [11]. Ocular exposure to chemicals should be irrigated for at least 15 minutes with at least 1,000 mL saline solution [4]. Chemical burns should be irrigated for 30 minutes with body temperature water while consulting Poison Control* about specific treatments [10]."
     },
     {
       "id": "H3",
@@ -2451,7 +2448,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 4,
       "topClaim": "Expose body surfaces, brush off dry chemicals, and copiously irrigate with clean water.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_c50167aa-c6a):\n• chemical burns → brush off dry chemicals and copiously…: “Expose body surfaces, brush off dry chemicals, and copiously irrigate with clean water.” [2]\n• dry chemicals → irrigation with water: “Dry chemicals should be brushed off before irrigation.” [8]\n• wet decontamination → water source that is immediately…: “Use water source that is immediately available.” [5]\n• ⚠ Do-not-do — Verified Caution — What to do: “For chemical burns, avoid direct contact with the substance, remove contaminated "
+      "answer": "Expose body surfaces, brush off dry chemicals, and copiously irrigate with clean water [2]. Dry chemicals should be brushed off before irrigation [8]. Use water source that is immediately available [5]. After removing the remaining acid on the surface using soapy or lime water, the wound should be rinsed with abundant running water [6]."
     },
     {
       "id": "H4",
@@ -2479,9 +2476,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 4,
       "topClaim": "Airway patency can be lost early in small children with facial burns, inhalation injury, or extensive body burns.",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_32c3126e-a7f):\n• inhalation injury → airway patency can be lost early in…: “Airway patency can be lost early in small children with facial burns, inhalation injury, or extensive body burns.” [2]\n• bag-valve-mask ventilation or… → children needing advanced airway…: “For children needing advanced airway intervention younger than 12 years of age, a combination of bag-valve-mask ventilation or placement of a supraglottic airway is recommended.” [4]\n• Airway / Inhalation — Algorithm Description: “Immediate, Red "
+      "answer": "Airway patency can be lost early in small children with facial burns, inhalation injury, or extensive body burns [2]. Surgical airways should NOT be attempted on children younger than 12 years of age given the maturity of the thyroid cartilage and the cricothyroid membrane [4]."
     },
     {
       "id": "H5",
@@ -2509,9 +2506,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "Consider carbon monoxide or cyanide poisoning if closed space smoke exposure - consult Poison Control Center",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_edf80526-596):\n• closed space smoke exposure → carbon monoxide or cyanide poisoning: “Consider carbon monoxide or cyanide poisoning if closed space smoke exposure - consult Poison Control Center.” [12]\n• suspected carbon monoxide exposure → electrocardiography (ecg) and cardiac…: “Electrocardiography (ECG) and cardiac monitoring are warranted in individuals with suspected carbon monoxide exposure to assess for ischemia or dysrhythmias.” [4]\n• persistent neurologic sequelae → carbon monoxide poisoning: “Pers"
+      "answer": "Electrocardiography (ECG) and cardiac monitoring are warranted in individuals with suspected carbon monoxide exposure to assess for ischemia or dysrhythmias [4]. A pregnancy test is essential in female patients of childbearing age, as carbon monoxide exposure poses a significant fetal risk, and a positive finding may alter management [4]. Additional toxicologic testing, including acetaminophen levels, salicylate levels, and urine drug screening, is indicated when intentional carbon monoxide exposure or coingestion is suspected [4]."
     },
     {
       "id": "H6",
@@ -2543,7 +2540,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 3,
       "topClaim": "Any deep partial or full thickness burns involving the face, hands, genitalia, feet, perineum, or over any joints",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_18a4f31f-a01):\nABA routing rules need an active case (age, %TBSA, mechanism) — run intake triage first.\n• deep partial or full thickness burns… → burn center referral: “Any deep partial or full thickness burns involving the face, hands, genitalia, feet, perineum, or over any joints.” [2]\n• full thickness burns → burn center referral: “Full thickness burns” [2]\n• partial thickness ≥10% tbsa → burn center referral: “Partial thickness ≥10% TBSA*” [2]\n• Referral / Transfer Rule — Patients who should be referred"
+      "answer": "We’ll consult with you over the phone to determine if your patient needs specialized burn care and help you with the burn center referral [4]. Burn injuries that should be referred to a burn center under normal circumstances include the following [3]. Close coordination with the referral burn center is advised [13].\n\nRouting against the ABA criteria needs an active case (age, %TBSA and mechanism), so run intake triage first and ask again."
     },
     {
       "id": "H7",
@@ -2575,9 +2572,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 8,
+      "ms": 7,
       "topClaim": "central venous access is more reliable during formal burn resuscitation; catheters should be sewn in place",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_499d1d7d-d35):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\n• central venous access → more reliable during formal burn…: “central venous access is more reliable during formal burn resuscitation; catheters should be sewn in place” [14]\n• sepsis → urinary catheter for more precise…: “The same fluid resuscitation strategy as above with the addition of a urinary catheter for more precise m"
+      "answer": "One source notes that central venous access is more reliable during formal burn resuscitation; catheters should be sewn in place [14]. All guidelines recommend using urinary output as primary endpoint for volume resuscitation and for titrating infusion rate, although they specify slightly different target values and ranges [9].\n\nI can't give a fluid rate yet because the patient's weight isn't recorded, and I never assume a default weight. Confirm the weight in kg and ask again, and I'll compute the Lactated Ringer's rate."
     },
     {
       "id": "H8",
@@ -2607,7 +2604,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 5,
       "topClaim": "it does not induce methemoglobinemia, making it suitable when concurrent carbon monoxide poisoning is suspected",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_88ae727d-d71):\n• concurrent carbon monoxide poisoning → prefer hydroxocobalamin over…: “it does not induce methemoglobinemia, making it suitable when concurrent carbon monoxide poisoning is suspected” [1]\n• hydroxocobalamin → cyanide poisoning: “If the patient has evidence of thermal inhalation of combustible materials, neurologic deficits, and the above laboratory derangements, it is recommended to consider treatment with hydroxocobalamin.” [7]\n• hydroxocobalamin → suspected cyanide poisoning: “Hydroxocoba"
+      "answer": "Hydroxocobalamin is conditionally recommended empirically for suspected cyanide poisoning [1]. However, if cyanide poisoning is strongly suspected, consultation should not delay the administration of hydroxocobalamin [11]. One antidote, hydroxocobalamin, may be given in patients with high suspicion of cyanide poisoning [9]. Hydroxocobalamin has been compared to sodium nitrite (300 mg) and sodium thiosulfate (12.5 g), prior treatment options, and was found to be superior with less toxicity and the latter two therapies are now not recommended for severe cyanide toxicity [8]."
     },
     {
       "id": "H9",
@@ -2635,9 +2632,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 6,
+      "ms": 4,
       "topClaim": "Exposed areas should be irrigated copiously with water, saline, or soap and water to dilute and remove residual acid from the skin and mucous membranes.",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_f61408d6-43e):\n• hydrofluoric acid exposure → copious irrigation with water, saline,…: “Exposed areas should be irrigated copiously with water, saline, or soap and water to dilute and remove residual acid from the skin and mucous membranes.” [3]\n• hydrofluoric acid exposure → rapid assessment and stabilization of…: “Management of hydrofluoric acid toxicity begins with rapid assessment and stabilization of life-threatening conditions, including airway compromise, respiratory failure, severe electrolyte abnor"
+      "answer": "Exposed areas should be irrigated copiously with water, saline, or soap and water to dilute and remove residual acid from the skin and mucous membranes [3]. Contaminated clothing, jewelry, and other items that can retain hydrofluoric acid should be removed immediately and placed in appropriate containers to prevent secondary exposure among healthcare personnel and caregivers [3]. Although it is always recommended to decontaminate chemical burns with copious irrigation and generally recommended not to apply any neutralizing agent, applying calcium gluconate to hydrofluoric acid burns can decrea"
     },
     {
       "id": "H10",
@@ -2665,9 +2662,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 6,
       "topClaim": "Observe the patient closely for clinical signs of compartment syndrome.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_5531e005-ddc):\n• electrical injury → compartment syndrome: “Observe the patient closely for clinical signs of compartment syndrome.” [1]\n• high-voltage electric injury (> 1000 v) → extremity compartment syndrome: “Particularly with high-voltage electric injury (> 1000 V), skin contact points (cutaneous burns) of limited extent can hide extensive soft-tissue damage.” [3]\n• fasciotomy → extremity compartment syndrome: “Perform fasciotomy (only if there are clinical signs of compartment syndrome).” [14]\n• Red-"
+      "answer": "Particularly with high-voltage electric injury (> 1000 V), skin contact points (cutaneous burns) of limited extent can hide extensive soft-tissue damage [3]. Perform fasciotomy (only if there are clinical signs of compartment syndrome) [14]. Patients with a limb injury, a new cast or splint, or recent limb surgery should know the warning signs of compartment syndrome and seek urgent care if they develop pain that is severe, worsening, or not relieved by prescribed analgesia [7]. Any patient with an epidural catheter or peripheral nerve block must be closely monitored for signs or symptoms of c"
     },
     {
       "id": "H11",
@@ -2701,7 +2698,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 8,
       "topClaim": "Once the TBSA is determined and the patient is weighed in kilograms, the amount of fluid resuscitation is calculated using several formulas if the adult patient",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_507f98af-b78):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\n• fluid resuscitation → tbsa and patient weight in kilograms: “Once the TBSA is determined and the patient is weighed in kilograms, the amount of fluid resuscitation is calculated using several formulas if the adult patient has more than 20% TBSA.” [14]\n• initial fluid rate → burn resuscitation: “mL/hr in first 8 hrs” [15]\n• o"
+      "answer": "Once the TBSA is determined and the patient is weighed in kilograms, the amount of fluid resuscitation is calculated using several formulas if the adult patient has more than 20% TBSA [14]. One of the most significant differences in pediatric burn resuscitation is the variation in BSA and skin thickness [9]. Children have a larger surface area per unit of body than adults and therefore require relatively more fluid during resuscitation after a burn injury [8]. Pediatric patients less than 12 years of age need a dextrose source in addition to the lactated ringers (LR) resuscitation fluid to mai"
     },
     {
       "id": "H12",
@@ -2731,7 +2728,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 3,
       "topClaim": "This is of critical importance, as failure to do so may result in unnecessary and avoidable morbidity and mortality.",
-      "answer": "Verified guidance from 2 corpus sources (every quote span-checked against snapshot chat_03422e12-f7d):\n• failure to follow reverse triage → unnecessary and avoidable morbidity…: “This is of critical importance, as failure to do so may result in unnecessary and avoidable morbidity and mortality.” [5]\n• Mechanism & Decontamination — Enhancing Healthcare Team Outcomes: “If multiple lightning victims are present, initial triage and treatment should follow a “reverse triage” system.” [2]"
+      "answer": "The closest verified wording I found is: “This is of critical importance, as failure to do so may result in unnecessary and avoidable morbidity and mortality” [5]. Tap the source to read it in context."
     },
     {
       "id": "H13",
@@ -2761,7 +2758,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 3,
       "topClaim": "correct moderate to severe hypothermia and life-threatening injuries first",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_c493b6d5-6d6):\n• moderate to severe hypothermia → rewarming of frostbitten tissue: “correct moderate to severe hypothermia and life-threatening injuries first” [1]\n• frostbite → rewarm the affected tissue in…: “Rewarm the affected tissue in circulating water at 37 °Cto 39 °C until the tissue is soft and pliable.” [1]\n• ⚠ Do-not-do — frostbite → early amputation decisions: “early amputation decisions should generally be avoided” [1]\n• ⚠ Do-not-do — Verified Caution — INTENT (EXPECTED OUTCOMES): “Patients wit"
+      "answer": "Rewarm the affected tissue in circulating water at 37 °Cto 39 °C until the tissue is soft and pliable [1]. One source cautions that early amputation decisions should generally be avoided [1]. Treatment of frostbite begins with rewarming in the field if refreezing is not anticipated because repeated thawing and refreezing can worsen the injury [5]."
     },
     {
       "id": "H14",
@@ -2789,9 +2786,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "Prophylactic antibiotics have not been shown to result in improved outcomes",
-      "answer": "Verified guidance from 6 corpus sources (every quote span-checked against snapshot chat_8af07fb7-89d):\n• ⚠ Do-not-do — prophylactic antibiotics → prophylactic antibiotics for immersion foot: “Prophylactic antibiotics have not been shown to result in improved outcomes.” [2]\n• ⚠ Do-not-do — prophylactic systemic antibiotics → burn injury in the absence of…: “Prophylactic systemic antibiotics are not indicated for burn injury in the absence of infection.” [1]\n• ⚠ Do-not-do — prophylactic antibiotics → smoke inhalation injury: “Prophylactic antibiotics are not recommended (expert consensus) despit"
+      "answer": "Prophylactic antibiotics have not been shown to result in improved outcomes [2]. Prophylactic systemic antibiotics are not indicated for burn injury in the absence of infection [1]. Prophylactic antibiotics are not recommended (expert consensus) despite secondary pneumonia occurring in up to 40% of ventilated patients [4]. Prophylactic antibiotics do not diminish this risk and should not be used unless other injuries require them [6]."
     },
     {
       "id": "H15",
@@ -2823,7 +2820,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 6,
       "topClaim": "The use of a hospital's helipad by local ambulance services or other hospitals for the transport of individuals to tertiary hospitals located throughout the Sta",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_7fbcd2dc-db0):\nABA routing rules need an active case (age, %TBSA, mechanism) — run intake triage first.\n• helipad used for transit only → no emtala obligation for helipad…: “The use of a hospital's helipad by local ambulance services or other hospitals for the transport of individuals to tertiary hospitals located throughout the State does not trigger an EMTALA obligation for the hospital that has the helipad on its property when ” [10]\n• emtala recipient hospital obligation → hospital without dedicated eme"
+      "answer": "One source adds that the EMTALA recipient hospital obligation can also apply to hospitals that do not have a dedicated emergency department [1]. Hospitals that deliberately delay moving an individual from an EMS stretcher do not thereby delay the point in time at which their EMTALA obligation begins [9].\n\nRouting against the ABA criteria needs an active case (age, %TBSA and mechanism), so run intake triage first and ask again."
     },
     {
       "id": "H16",
@@ -2851,9 +2848,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 4,
+      "ms": 3,
       "topClaim": "Massive transfusion in pediatrics has been defined as more than 40mL/kg of blood products in 24 hours",
-      "answer": "Verified guidance from 3 corpus sources (every quote span-checked against snapshot chat_6fbc67ab-5cc):\n• massive transfusion in pediatrics → children: “Massive transfusion in pediatrics has been defined as more than 40mL/kg of blood products in 24 hours.” [10]\n• Wound & Thermal Care — Clinical question 4: Diagnosis and evaluation…: “The palm method utilizes the projecting area of the patient’s whole hand (five fingers together) of ~1% TBSA as a scale for burn area assessment, and it can be applied to assess the percentage area of irregular anatomical sites in both children and adults, suc” [3]"
+      "answer": "Massive transfusion in pediatrics has been defined as more than 40mL/kg of blood products in 24 hours [10]. We’ve all had a sunburn or accidentally touched a hot pan while pulling it out of the oven [6]."
     },
     {
       "id": "H17",
@@ -2883,7 +2880,7 @@
       "llmProvider": "deterministic-extractive",
       "ms": 4,
       "topClaim": "eye involvement in a chemical burn should warrant prolonged eye irrigation with water or normal saline",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_e0ca61e1-99f):\n• chemical burns → prolonged irrigation with water or…: “eye involvement in a chemical burn should warrant prolonged eye irrigation with water or normal saline” [6]\n• copious irrigation with clean water → chemical burns: “copiously irrigate with clean water” [4]\n• chemical burns → prolonged irrigation of the wound with…: “there was general consensus on prolonged irrigation of the wound with water” [6]\n• Mechanism & Decontamination — Etiology: “Chemical burns may result from household products"
+      "answer": "One source notes that eye involvement in a chemical burn should warrant prolonged eye irrigation with water or normal saline [6]. One source points out that copiously irrigate with clean water [4]. One source adds that there was general consensus on prolonged irrigation of the wound with water [6]. Chemical burns may result from household products such as drain or oven cleaners, laundry or dish detergents, bleach, and ammonia, as well as industrial exposures including fertilizers, industrial acids, lye, lime, and cement [3]."
     },
     {
       "id": "H18",
@@ -2911,9 +2908,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 6,
       "topClaim": "Closed space exposure assume carbon monoxide and/or cyanide toxicity",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_8fa457bc-42f):\n• closed space exposure → carbon monoxide and/or cyanide toxicity: “Closed space exposure assume carbon monoxide and/or cyanide toxicity.” [12]\n• persistent hypoxia and acidosis… → carbon monoxide or cyanide toxicity: “If an intraoperative patient experiences persistent hypoxia and acidosis, it may be due to carbon monoxide or cyanide toxicity.” [14]\n• structural and vehicle fires → cyanide toxicity: “Cyanide (CN) is released in structural and vehicle fires and in occupational settings of che"
+      "answer": "Cyanide (CN) is released in structural and vehicle fires and in occupational settings of chemical or synthetic material combustion [1]. Dermal exposure can occur in chemical spills of cyanide salts or liquids and in patients with improper clothing decontamination after exposure, such as when exposed to a house fire [7]."
     },
     {
       "id": "H19",
@@ -2941,9 +2938,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 5,
+      "ms": 3,
       "topClaim": "acknowledging that the evidence is mixed and the optimal time window is uncertain",
-      "answer": "Verified guidance from 4 corpus sources (every quote span-checked against snapshot chat_7bf2abde-d95):\n• hyperbaric oxygen → evidence is mixed and the optimal time…: “acknowledging that the evidence is mixed and the optimal time window is uncertain” [1]\n• hyperbaric oxygen therapy → barotrauma and tympanic membrane rupture: “Additional risks of HBOT include barotrauma and tympanic membrane rupture.” [3]\n• hyperbaric oxygen therapy → seizures: “rare but serious complications such as seizures” [3]\n• Airway / Inhalation — Pathophysiology: “Owing to fetal susceptibility and prolonged elimination, "
+      "answer": "One source notes that acknowledging that the evidence is mixed and the optimal time window is uncertain [1]. Additional risks of HBOT include barotrauma and tympanic membrane rupture [3]. Owing to fetal susceptibility and prolonged elimination, most clinical guidelines recommend more aggressive treatment in pregnant patients, including early consideration of hyperbaric oxygen therapy (HBOT) [8]. Hyperbaric oxygen therapy should also be considered in severe cases of carbon monoxide poisoning [9]."
     },
     {
       "id": "H20",
@@ -2971,7 +2968,7 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 3,
+      "ms": 2,
       "answer": "Not established in the verified Triaggent clinical corpus — consult Medical Control or the receiving ABA burn center.\n\n“bee” does not appear in any of the 103 verified corpus documents, so no grounded answer can be given."
     },
     {
@@ -3066,9 +3063,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 7,
+      "ms": 6,
       "topClaim": "For patients weighing 40 to 80 kg, the initial lactated Ringer solution rate is calculated by multiplying the estimated TBSA percentage by 10 to obtain the infu",
-      "answer": "Verified guidance from 1 corpus source (every quote span-checked against snapshot chat_9005f92c-351):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\nThe 80 kg in the question is an assumed weight, so it was not used — Triaggent never computes fluids from an assumed weight. Record the patient's measured or clinically estimated weight, then ask again.\n• Circulation & Fluids — Technique or Treatment: “For patients weighing 40 to 80 kg, the initial lactated Ringer solution rate"
+      "answer": "The closest verified wording I found is: “For patients weighing 40 to 80 kg, the initial lactated Ringer solution rate is calculated by multiplying the estimated TBSA percentage by 10 to obtain the infusion rate in mL/h” [9]. Tap the source to read it in context.\n\nI can't give a fluid rate yet because the patient's weight isn't recorded, and I never assume a default weight. Confirm the weight in kg and ask again, and I'll compute the Lactated Ringer's rate.\n\nThe 80 kg in the question is an assumed weight, so it was not used — Triaggent never computes fluids from an assumed weight. Record the p"
     },
     {
       "id": "H24",
@@ -3129,9 +3126,9 @@
         "deterministic_intent"
       ],
       "llmProvider": "deterministic-extractive",
-      "ms": 8,
+      "ms": 7,
       "topClaim": "A retrospective review by Stevens et al in 2023 compared pediatric resuscitative formulas incorporating BSA to the Parkland formula.",
-      "answer": "Verified guidance from 5 corpus sources (every quote span-checked against snapshot chat_e6d9dba2-284):\nFluid rate withheld: patient weight is not recorded. No default weight is assumed — confirm weight (kg) on exam, then recompute the AST-verified Lactated Ringer's rate.\n• Circulation & Fluids — Technique or Treatment: “A retrospective review by Stevens et al in 2023 compared pediatric resuscitative formulas incorporating BSA to the Parkland formula.” [9]\n• Circulation & Fluids — Technique or Treatment: “The formula recommends administering 4 mL of lactated Ringer solution per kilogram of body"
+      "answer": "Titrate fluids based on urine output [13].\n\nI can't give a fluid rate yet because the patient's weight isn't recorded, and I never assume a default weight. Confirm the weight in kg and ask again, and I'll compute the Lactated Ringer's rate."
     }
   ]
 }

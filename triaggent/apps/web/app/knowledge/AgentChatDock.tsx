@@ -16,6 +16,7 @@ import type { CaseInput, Mechanism } from "@triaggent/shared";
 import { speak, stopSpeaking } from "../components/speech";
 import { AlertIcon, ChevronDownIcon, CloseIcon, PlayIcon, QuoteIcon, SparklesIcon } from "../components/ui";
 import { STARTER_AGENT_QUERIES, getNodeMeta } from "./knowledge-theme";
+import { ChatAnswerText } from "../intake/ChatAnswerText";
 
 interface UserTurn {
   id: string;
@@ -563,7 +564,9 @@ function AssistantCard({
       </div>
 
       {/* Answer prose */}
-      <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-900 dark:text-[#e9ecf0]">{r.answer}</div>
+      <div className="text-[13px] leading-relaxed text-ink-900 dark:text-[#e9ecf0]">
+        <ChatAnswerText text={r.answer} passages={r.snapshot.passages} onOpenSource={(n) => openByNum(n)} />
+      </div>
 
       {/* Matched Graph Concepts (click to locate/inspect on canvas) */}
       {matchedNodes.length > 0 && (

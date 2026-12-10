@@ -240,3 +240,62 @@ export function verifyRetellSignature(rawBody: string, signature: string | null,
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
 }
+
+// ---------------------------------------------------------------------------
+// Chat voice mode: low-latency streamed TTS and speech-to-text (ElevenLabs).
+// Audio is proxied straight through: never logged, stored or audited.
+// ---------------------------------------------------------------------------
+
+const STREAM_TTS_MODEL = () => process.env.ELEVENLABS_TTS_MODEL?.trim() || "eleven_flash_v2_5";
+const STT_MODEL = () => process.env.ELEVENLABS_STT_MODEL?.trim() || "scribe_v1";
+
+/** ElevenLabs streaming MP3 for one chunk of speech, or null to fall back to browser speech. */
+export async function streamSpeech(text: string, signal?: AbortSignal): Promise<ReadableStream<Uint8Array> | null> {
+  if (!hasElevenLabs() || !text.trim()) return null;
+  try {
+    const res = await fetch(
+      `${ELEVENLABS_BASE}/text-to-speech/${encodeURIComponent(process.env.ELEVENLABS_VOICE_ID!.trim())}/stream?output_format=mp3_44100_128`,
+      {
+        method: "POST",
+        headers: {
+          "xi-api-key": process.env.ELEVENLABS_API_KEY!.trim(),
+          "content-type": "application/json",
+          accept: "audio/mpeg",
+        },
+        body: JSON.stringify({
+          text,
+          model_id: STREAM_TTS_MODEL(),
+          voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.1, use_speaker_boost: true },
+        }),
+        signal: signal ?? AbortSignal.timeout(20_000),
+      },
+    );
+    if (!res.ok || !res.body) return null;
+    return res.body;
+  } catch {
+    return null;
+  }
+}
+
+/** ElevenLabs Scribe transcription of a short clip; null when unavailable or failed. */
+export async function transcribeSpeech(audio: Blob, filename: string): Promise<string | null> {
+  if (!process.env.ELEVENLABS_API_KEY?.trim()) return null;
+  try {
+    const form = new FormData();
+    form.append("model_id", STT_MODEL());
+    form.append("language_code", "en");
+    form.append("tag_audio_events", "false");
+    form.append("file", audio, filename);
+    const res = await fetch(`${ELEVENLABS_BASE}/speech-to-text`, {
+      method: "POST",
+      headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY.trim() },
+      body: form,
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { text?: unknown };
+    return typeof json.text === "string" ? json.text.trim() : null;
+  } catch {
+    return null;
+  }
+}
