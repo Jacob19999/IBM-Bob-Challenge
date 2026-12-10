@@ -61,6 +61,7 @@ import {
   HandIcon,
   LungsIcon,
   MoreIcon,
+  MapPinIcon,
 } from "../components/ui";
 import type { SVGProps, ComponentType } from "react";
 
@@ -1337,20 +1338,15 @@ export function IntakeForm() {
     mechanism === "chemical" || additionalMechanisms.includes("chemical");
 
   return (
-    <div className="space-y-6 pb-28 md:pb-0">
+    <div className="space-y-5 pb-32 md:pb-0">
       <DemoPresetStrip activePresetId={activePresetId} onSelect={applyDemoPreset} />
       <form onSubmit={onSubmit}>
-        <Card padding="lg" className="grid gap-7">
-          {/* Section 1 — Location
-              Strategy: the map is supporting evidence, not filler. Before a
-              pin resolves, the section is just the mode toggle + input
-              row(s), full-width, no dead space. Once we have coords, a
-              full-width "pinned" HUD strip slides in below with the map,
-              a glass-card coords chip on the left, and a Change action on
-              the right. This matches the design spec's "decision-first"
-              layout — user sees fields, commits, then gets visual proof. */}
-          <section className="grid gap-3">
-            <SectionLabel>Location</SectionLabel>
+        <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <section aria-labelledby="intake-location" className="grid min-w-0 content-start gap-3 rounded-clinical border border-nav-100 border-l-4 border-l-nav-600 bg-nav-50/70 p-3.5 sm:p-5">
+            <h2 id="intake-location" className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-nav-900">
+              <MapPinIcon aria-hidden className="h-5 w-5 shrink-0" />
+              Location
+            </h2>
             <SegmentedControl
               options={[
                 { v: "zip", label: "By postal code" },
@@ -1482,11 +1478,11 @@ export function IntakeForm() {
             )}
           </section>
 
-          <Divider />
-
-          {/* Section 2 — Clinical */}
-          <section className="grid gap-4">
-            <SectionLabel>Injury</SectionLabel>
+          <section aria-labelledby="intake-injury" className="grid min-w-0 content-start gap-4 rounded-clinical border border-ink-200 border-l-4 border-l-ink-500 bg-white p-3.5 sm:p-5">
+            <h2 id="intake-injury" className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-ink-900">
+              <FlameIcon aria-hidden className="h-5 w-5 shrink-0 text-ink-600" />
+              Injury
+            </h2>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Field label="Age" hint="years">
                 <input
@@ -1560,19 +1556,21 @@ export function IntakeForm() {
               )}
             </div>
 
-            <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-clinical border border-ink-100 bg-canvas-50 px-4 py-3 text-[14px] transition hover:border-emergency-200 hover:bg-emergency-50/40">
+            <label className={`flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-[14px] transition sm:px-4 ${
+              inhalation ? "border-warn-500 bg-warn-50" : "border-ink-200 bg-canvas-50 hover:bg-white"
+            }`}>
               <input
                 type="checkbox"
                 checked={inhalation}
                 onChange={(e) => setInhalationSynced(e.target.checked)}
                 className="h-5 w-5 rounded border-ink-300 accent-emergency-600"
               />
-              <span className="font-semibold text-ink-900">Inhalation injury</span>
-              <span className="text-[12px] text-ink-500">suspected or confirmed</span>
+              <span className="min-w-0">
+                <span className="block font-semibold text-ink-900">Inhalation injury</span>
+                <span className="block text-[12px] text-ink-500">Suspected or confirmed</span>
+              </span>
             </label>
           </section>
-
-          <Divider />
 
           <ExtendedClinicalFields
             weightKg={weightKg}
@@ -1609,20 +1607,17 @@ export function IntakeForm() {
             showChemical={showChemical}
           />
 
-          <Divider />
-
           {/* Patient 1 comorbidities — stays grouped with the rest of
               patient 1's clinical fields above, so the additional-patient
               blocks below read as self-contained per-patient units rather
               than sandwiching a trailing cohort-wide section. */}
-          <section className="grid gap-3">
-            <div className="flex items-center gap-2">
-              <SectionLabel>
-                {Number(patientCount) > 1 ? "Patient 1 · high-risk flags" : "High-risk flags"}
-              </SectionLabel>
-              <span className="text-[11px] font-normal normal-case tracking-normal text-ink-400">
-                check all that apply
-              </span>
+          <section aria-labelledby="intake-flags" className="grid min-w-0 gap-3 rounded-clinical border border-warn-100 border-l-4 border-l-warn-600 bg-warn-50/60 p-3.5 sm:p-5 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="intake-flags" className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-warn-800">
+                <AlertIcon aria-hidden className="h-5 w-5 shrink-0" />
+                {Number(patientCount) > 1 ? "Patient 1 · High-risk flags" : "High-risk flags"}
+              </h2>
+              {comorbidities.size > 0 && <Badge tone="warn" size="sm">{comorbidities.size} selected</Badge>}
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {COMORBIDITIES.map((c) => {
@@ -1631,8 +1626,8 @@ export function IntakeForm() {
                   <label
                     key={c.value}
                     className={`flex min-h-[48px] cursor-pointer items-center gap-2 rounded-clinical border px-3 py-2 transition ${checked
-                      ? "border-emergency-300 bg-emergency-50 text-ink-900"
-                      : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
+                      ? "border-warn-500 bg-warn-100 text-warn-800"
+                      : "border-ink-200 bg-white text-ink-700 hover:border-warn-500 hover:bg-warn-50"
                       }`}
                   >
                     <input
@@ -1654,29 +1649,27 @@ export function IntakeForm() {
           </section>
 
           {additionalPatients.length > 0 && (
-            <>
-              <Divider />
-              <section className="grid gap-3">
-                {additionalPatients.map((p, i) => (
-                  <AdditionalPatientBlock
-                    key={i}
-                    index={i + 1}
-                    patient={p}
-                    onChange={(patch) => updateAdditionalPatient(i, patch)}
-                  />
-                ))}
-              </section>
-            </>
+            <section aria-labelledby="intake-cohort" className="grid gap-3 rounded-clinical border border-ink-200 border-l-4 border-l-ink-500 bg-white p-3.5 sm:p-5 lg:col-span-2">
+              <h2 id="intake-cohort" className="font-display text-lg font-semibold tracking-tight text-ink-900">Additional patients</h2>
+              {additionalPatients.map((p, i) => (
+                <AdditionalPatientBlock
+                  key={i}
+                  index={i + 1}
+                  patient={p}
+                  onChange={(patch) => updateAdditionalPatient(i, patch)}
+                />
+              ))}
+            </section>
           )}
 
           {/* Desktop submit row */}
-          <div className="hidden items-center justify-between border-t border-ink-100 pt-5 md:flex">
-            <p className="text-[12px] text-ink-400">
+          <div className="hidden items-center justify-between gap-4 rounded-clinical border border-ink-200 bg-white p-4 md:flex lg:col-span-2">
+            <p className="text-[12px] text-ink-600">
               {result
                 ? "Showing cached recommendation — edit inputs and re-run, or start a new patient."
                 : "No patient identifiers required · Tab to navigate · Enter to submit"}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {result && (
                 <Button
                   type="button"
@@ -1702,11 +1695,11 @@ export function IntakeForm() {
               </Button>
             </div>
           </div>
-        </Card>
+        </div>
 
         {/* Mobile sticky CTA */}
         <div
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-ink-100 bg-white/95 px-4 pt-3 backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-ink-300 bg-white/95 px-3 pt-2.5 shadow-card backdrop-blur sm:px-4 md:hidden"
           style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}
         >
           <div className="mb-2 flex items-center justify-between text-[11px] text-ink-500">
@@ -1752,7 +1745,7 @@ export function IntakeForm() {
       </form>
 
       {error && (
-        <Card className="border-stop-200 bg-stop-50">
+        <Card variant="flush" role="alert" className="border border-stop-100 border-l-4 border-l-stop-600 !bg-stop-50">
           <div className="flex items-start gap-3">
             <AlertIcon className="mt-0.5 h-5 w-5 shrink-0 text-stop-700" />
             <div>
@@ -1908,10 +1901,6 @@ interface CaseSnapshot {
     inhalationInjury: boolean;
     comorbidities: string[];
   }>;
-}
-
-function Divider() {
-  return <div aria-hidden className="h-px w-full bg-ink-100" />;
 }
 
 // Compact relative-time label for the cached-at timestamp shown next to
@@ -2703,7 +2692,7 @@ function Results({
   const routingContent = (
     <div className="space-y-5">
       {banner && (
-        <Card className={`border ${banner.className}`} padding="md">
+        <Card variant="flush" className={banner.className} padding="md">
           <div className="flex items-start gap-3">
             <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
@@ -2864,11 +2853,11 @@ function Results({
   );
 
   return (
-    <div id="burnroute-results" className="space-y-5 scroll-mt-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section id="burnroute-results" aria-labelledby="results-title" className="scroll-mt-20 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-clinical border border-nav-100 border-l-4 border-l-nav-700 bg-nav-50/70 p-3.5 sm:p-5">
         <div>
           <SectionLabel tone="accent">Recommendation</SectionLabel>
-          <h2 className="mt-1 font-display text-[22px] font-semibold tracking-tight text-ink-900 md:text-[26px]">
+          <h2 id="results-title" className="mt-1 font-display text-[22px] font-semibold tracking-tight text-ink-900 md:text-[26px]">
             {abaNotMet ? "Ranked burn centers — courtesy" : "Ranked burn centers"}
           </h2>
           {abaMet && aba && aba.triggers.length > 0 && (
@@ -2945,11 +2934,11 @@ function Results({
         </Card>
       )}
       {confirmError && (
-        <Card className="border-stop-200 bg-stop-50" padding="sm">
+        <Card variant="flush" role="alert" className="border border-stop-100 border-l-4 border-l-stop-600 !bg-stop-50" padding="sm">
           <div className="text-[12px] text-stop-700">{confirmError}</div>
         </Card>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -4352,21 +4341,21 @@ function tierBanner(tier: string): { title: string; body: string; className: str
     return {
       title: "No ideal match",
       body: "Closest capable facilities shown — call to confirm capacity before transfer.",
-      className: "border-warn-200 bg-warn-50 text-warn-800",
+      className: "border border-warn-100 border-l-4 border-l-warn-600 !bg-warn-50 text-warn-800",
     };
   }
   if (letter === "C") {
     return {
       title: "Location only",
       body: "No clinical parameters provided. Ranked by proximity. Complete clinical fields to get a criteria-based match.",
-      className: "border-nav-200 bg-nav-50 text-nav-800",
+      className: "border border-nav-100 border-l-4 border-l-nav-600 !bg-nav-50 text-nav-800",
     };
   }
   if (letter === "D") {
     return {
       title: "System degraded",
       body: "These are national reference centers — confirm capacity by phone before transfer.",
-      className: "border-stop-200 bg-stop-50 text-stop-800",
+      className: "border border-stop-100 border-l-4 border-l-stop-600 !bg-stop-50 text-stop-800",
     };
   }
   return null;

@@ -29,6 +29,28 @@ import { SourceReaderDrawer, type SourceReaderSelection } from "./SourceReaderDr
 type TabId = "routing" | "stabilization" | "evidence" | "chat";
 type CopilotFilter = "all" | "dnd" | "red_flags" | "stabilization" | "fluid" | "transfer";
 
+const urgencyStyle = {
+  critical: {
+    label: "Critical transport",
+    tone: "stop",
+    panel: "border-stop-100 border-l-stop-700 !bg-stop-50",
+  },
+  urgent: {
+    label: "Urgent transport",
+    tone: "warn",
+    panel: "border-warn-100 border-l-warn-600 !bg-warn-50",
+  },
+  routine: {
+    label: "Routine transport",
+    tone: "info",
+    panel: "border-nav-100 border-l-nav-600 !bg-nav-50",
+  },
+} as const satisfies Record<BurnDecision["transportUrgency"], {
+  label: string;
+  tone: "stop" | "warn" | "info";
+  panel: string;
+}>;
+
 export function TriageCommandTabs({
   caseId,
   triage,
@@ -125,6 +147,7 @@ export function TriageCommandTabs({
   }
 
   const effectiveDecision = triage?.burnDecision ?? burnDecision;
+  const urgency = effectiveDecision ? urgencyStyle[effectiveDecision.transportUrgency] : undefined;
 
   // Deduplicated passages cited anywhere across the Copilot claims, fluid math, rationales, or transfer audit
   const citedPassages = useMemo(() => {
@@ -178,37 +201,23 @@ export function TriageCommandTabs({
   return (
     <div className="space-y-4">
       {/* Route Policy Decision Banner — includes ABA rule basis + clickable source citations */}
-      {effectiveDecision && (
+      {effectiveDecision && urgency && (
         <Card
+          variant="flush"
           padding="md"
-          className={`border ${
-            effectiveDecision.routePolicy === "trauma_first_then_burn_center"
-              ? "border-stop-200 bg-stop-50/70"
-              : effectiveDecision.referralLevel === "transfer_now"
-                ? "border-emergency-200 bg-emergency-50/60"
-                : "border-nav-200 bg-nav-50/60"
-          }`}
+          className={`border border-l-4 shadow-card ${urgency.panel}`}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <Badge
-                  tone={
-                    effectiveDecision.routePolicy === "trauma_first_then_burn_center"
-                      ? "stop"
-                      : effectiveDecision.referralLevel === "transfer_now"
-                        ? "emergency"
-                        : "info"
-                  }
-                  size="sm"
-                >
+                <Badge tone={urgency.tone} icon={urgency.tone === "info" ? undefined : <AlertIcon className="h-3.5 w-3.5" />}>
+                  {urgency.label}
+                </Badge>
+                <Badge tone="neutral" size="sm" className="capitalize">
                   {effectiveDecision.routePolicy.replaceAll("_", " ")}
                 </Badge>
-                <Badge tone="neutral" size="sm">
-                  Urgency: {effectiveDecision.transportUrgency}
-                </Badge>
-                <Badge tone="neutral" size="sm">
-                  Level: {effectiveDecision.referralLevel.replaceAll("_", " ")}
+                <Badge tone="neutral" size="sm" className="capitalize">
+                  {effectiveDecision.referralLevel.replaceAll("_", " ")}
                 </Badge>
               </div>
               <div className="font-display text-[15px] font-semibold text-ink-900 sm:text-[16px]">
@@ -300,74 +309,37 @@ export function TriageCommandTabs({
         )}
       </div>
 
-      {/* 3-Tab Workspace Switcher — Mobile-adaptive pills */}
       <div
         data-tour="triage-tabs"
-        className="grid grid-cols-2 gap-1.5 rounded-clinical border border-ink-100 bg-canvas-100 p-1.5 sm:grid-cols-4"
+        role="group"
+        aria-label="Recommendation views"
+        className="grid grid-cols-2 gap-1.5 rounded-clinical border border-ink-200 bg-canvas-100 p-1.5 sm:grid-cols-4"
       >
-        <button
-          type="button"
-          onClick={() => setActiveTab("routing")}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-semibold transition sm:px-4 sm:text-[13px] ${
-            activeTab === "routing"
-              ? "bg-white text-ink-900 shadow-sm"
-              : "text-ink-600 hover:text-ink-900"
-          }`}
-        >
-          <MapPinIcon className="hidden h-4 w-4 shrink-0 text-emergency-600 sm:inline" />
-          <span className="sm:hidden">1. Routing</span>
-          <span className="hidden sm:inline">1. Routing &amp; Transport</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("stabilization")}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-semibold transition sm:px-4 sm:text-[13px] ${
-            activeTab === "stabilization"
-              ? "bg-white text-ink-900 shadow-sm"
-              : "text-ink-600 hover:text-ink-900"
-          }`}
-        >
-          <ActivityIcon className="hidden h-4 w-4 shrink-0 text-go-600 sm:inline" />
-          <span className="sm:hidden">
-            2. Copilot{triage ? ` (${copilotCount})` : ""}
-          </span>
-          <span className="hidden sm:inline">
-            2. Clinical Copilot{triage ? ` (${copilotCount} cited)` : ""}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("evidence")}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-semibold transition sm:px-4 sm:text-[13px] ${
-            activeTab === "evidence"
-              ? "bg-white text-ink-900 shadow-sm"
-              : "text-ink-600 hover:text-ink-900"
-          }`}
-        >
-          <LayersIcon className="hidden h-4 w-4 shrink-0 text-nav-700 sm:inline" />
-          <span className="sm:hidden">
-            3. Graph{triage ? ` (${triage.verificationReceipt.admittedCount})` : ""}
-          </span>
-          <span className="hidden sm:inline">
-            3. Evidence &amp; Graph{triage ? ` (${triage.verificationReceipt.admittedCount} ✓)` : ""}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("chat")}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-semibold transition sm:px-4 sm:text-[13px] ${
-            activeTab === "chat"
-              ? "bg-white text-ink-900 shadow-sm"
-              : "text-ink-600 hover:text-ink-900"
-          }`}
-        >
-          <QuoteIcon className="hidden h-4 w-4 shrink-0 text-emergency-600 sm:inline" />
-          <span className="sm:hidden">4. Chat</span>
-          <span className="hidden sm:inline">4. Clinical Copilot Chat</span>
-        </button>
+        {([
+          { id: "routing", label: "Routing & transport", shortLabel: "Routing", icon: MapPinIcon },
+          { id: "stabilization", label: "Clinical copilot", shortLabel: "Copilot", icon: ActivityIcon, count: triage ? copilotCount : undefined },
+          { id: "evidence", label: "Evidence & graph", shortLabel: "Evidence", icon: LayersIcon, count: triage?.verificationReceipt.admittedCount },
+          { id: "chat", label: "Clinical chat", shortLabel: "Chat", icon: QuoteIcon },
+        ] as const).map(({ id, label, shortLabel, icon: Icon, ...details }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={activeTab === id}
+            onClick={() => setActiveTab(id)}
+            className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[13px] font-semibold leading-tight transition ${
+              activeTab === id
+                ? "border-nav-600 bg-white text-nav-900 shadow-sm"
+                : "border-transparent text-ink-700 hover:bg-white hover:text-ink-900"
+            }`}
+          >
+            <Icon aria-hidden className="h-4 w-4 shrink-0" />
+            <span className="sm:hidden">{shortLabel}</span>
+            <span className="hidden sm:inline">{label}</span>
+            {"count" in details && details.count != null && (
+              <span className="rounded-md bg-nav-100 px-1.5 py-0.5 text-[11px] font-bold text-nav-900">{details.count}</span>
+            )}
+          </button>
+        ))}
       </div>
 
       {/* TAB 1: Routing & Transport */}
@@ -590,9 +562,9 @@ export function TriageCommandTabs({
               {/* Do-Not-Do Contraindications — surfaced high for first-responder safety */}
               {(copilotFilter === "all" || copilotFilter === "dnd") &&
                 triage.contraindications.length > 0 && (
-                  <Card padding="md" className="border border-stop-200">
-                    <div className="flex items-center justify-between gap-2">
-                      <SectionLabel>Do-Not-Do Contraindications &amp; Safety Warnings</SectionLabel>
+                  <Card variant="flush" padding="md" className="border border-stop-100 border-l-4 border-l-stop-700 !bg-stop-50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-display text-base font-semibold text-stop-800">Contraindications &amp; safety warnings</h3>
                       <Badge tone="stop" size="sm">{triage.contraindications.length} cited</Badge>
                     </div>
                     <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -606,9 +578,9 @@ export function TriageCommandTabs({
               {/* Red-Flag Assessment Prompts + Unresolved Exam Gaps */}
               {(copilotFilter === "all" || copilotFilter === "red_flags") && (
                 <div className="grid gap-4 lg:grid-cols-2">
-                  <Card padding="md">
-                    <div className="flex items-center justify-between gap-2">
-                      <SectionLabel tone="accent">Sourced Red-Flag &amp; ABA Rule Prompts</SectionLabel>
+                  <Card variant="flush" padding="md" className="border border-emergency-100 border-l-4 border-l-emergency-700 !bg-emergency-50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-display text-base font-semibold text-emergency-800">Red flags &amp; ABA rule prompts</h3>
                       <Badge tone="emergency" size="sm">{triage.redFlagPrompts.length} cited</Badge>
                     </div>
                     <div className="mt-3 space-y-3">
@@ -624,9 +596,9 @@ export function TriageCommandTabs({
                     </div>
                   </Card>
 
-                  <Card padding="md">
-                    <div className="flex items-center justify-between gap-2">
-                      <SectionLabel>Unresolved / Confirm on Physical Exam</SectionLabel>
+                  <Card variant="flush" padding="md" className="border border-warn-100 border-l-4 border-l-warn-600 !bg-warn-50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-display text-base font-semibold text-warn-800">Unresolved exam findings</h3>
                       <Badge tone="warn" size="sm">{triage.unresolvedGaps.length} gaps</Badge>
                     </div>
                     <div className="mt-3 space-y-2.5">
@@ -635,7 +607,7 @@ export function TriageCommandTabs({
                         return (
                           <div
                             key={i}
-                            className="rounded-clinical border border-warn-200 bg-warn-50/60 p-3 text-[12px] text-ink-800"
+                            className="rounded-clinical border border-warn-100 bg-white p-3 text-[12px] text-ink-800"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-1.5">
                               <Badge tone="warn" size="sm">Unresolved Input Audit</Badge>
@@ -660,9 +632,9 @@ export function TriageCommandTabs({
 
               {/* Ordered Stabilization Procedures */}
               {(copilotFilter === "all" || copilotFilter === "stabilization") && (
-                <Card padding="md">
-                  <div className="flex items-center justify-between gap-2">
-                    <SectionLabel>Verified Pre-Transfer Stabilization Reference</SectionLabel>
+                <Card variant="flush" padding="md" className="border border-go-100 border-l-4 border-l-go-700 !bg-go-50">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display text-base font-semibold text-go-800">Verified stabilization reference</h3>
                     <Badge tone="go" size="sm">{triage.stabilizationProcedures.length} cited</Badge>
                   </div>
                   <div className="mt-3 grid gap-3 md:grid-cols-2">

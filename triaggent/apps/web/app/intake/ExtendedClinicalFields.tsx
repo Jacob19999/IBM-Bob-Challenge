@@ -8,7 +8,7 @@ import type {
   InhalationSign,
   TransferOriginType,
 } from "@triaggent/shared";
-import { Badge, ChevronDownIcon, SectionLabel, SlidersIcon } from "../components/ui";
+import { ChevronDownIcon, SlidersIcon } from "../components/ui";
 import { DEMO_PRESETS, type DemoPreset } from "./demoPresets";
 
 const DEPTH_OPTIONS: Array<{ value: BurnDepth; label: string }> = [
@@ -57,19 +57,10 @@ export function DemoPresetStrip({
   return (
     <div
       data-tour="demo-presets"
-      className="mb-5 rounded-card border border-ink-100 bg-white p-3.5 shadow-card sm:p-4"
+      className="rounded-card border border-ink-200 bg-white p-3.5 shadow-card sm:p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <SectionLabel tone="accent">Quick clinical scenarios (Minnesota network)</SectionLabel>
-            <Badge tone="info" size="sm">1-tap fill</Badge>
-          </div>
-          <p className="mt-0.5 text-[12px] text-ink-500">
-            Load a pre-built case to test ABA staging, hydrofluoric decontamination, trauma-first routing, or fail-closed weight abstention.
-          </p>
-        </div>
-      </div>
+      <h2 className="font-display text-sm font-semibold text-ink-900">Demo cases</h2>
+      <p className="mt-0.5 text-[12px] text-ink-600">Load a sample case from the Minnesota network.</p>
       <div className="no-scrollbar mt-3 flex snap-x gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 lg:grid-cols-5">
         {DEMO_PRESETS.map((preset) => {
           const active = activePresetId === preset.id;
@@ -78,11 +69,12 @@ export function DemoPresetStrip({
               key={preset.id}
               type="button"
               onClick={() => onSelect(preset)}
+              aria-pressed={active}
               title={preset.description}
               className={`group flex min-w-[205px] shrink-0 snap-start flex-col items-start rounded-xl border px-3 py-2.5 text-left transition sm:min-w-0 ${
                 active
-                  ? "border-emergency-400 bg-emergency-50 text-ink-900 shadow-sm ring-1 ring-emergency-200"
-                  : "border-ink-100 bg-canvas-50 text-ink-700 hover:border-emergency-200 hover:bg-white"
+                  ? "border-nav-600 bg-nav-50 text-nav-900 shadow-sm ring-1 ring-nav-100"
+                  : "border-ink-200 bg-canvas-50 text-ink-700 hover:border-nav-500 hover:bg-white"
               }`}
             >
               <span className="text-[12px] font-semibold leading-tight">{preset.label}</span>
@@ -144,17 +136,19 @@ export function ExtendedClinicalFields(props: {
   }, [hasExtendedData]);
 
   return (
-    <section className="grid gap-4">
+    <section aria-label="Stabilization and staging" className="grid min-w-0 gap-4 rounded-clinical border border-violet-200 border-l-4 border-l-violet-600 bg-violet-50/60 p-3.5 sm:p-5 lg:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-2 rounded-xl border border-ink-100 bg-canvas-50 px-3 py-2.5 text-left sm:hidden"
+          aria-expanded={mobileOpen}
+          aria-controls="intake-staging-fields"
+          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl text-left sm:hidden"
         >
           <div className="flex items-center gap-2">
-            <SlidersIcon className="h-4 w-4 text-emergency-600" />
+            <SlidersIcon aria-hidden className="h-5 w-5 shrink-0 text-violet-800" />
             <div>
-              <div className="text-[12px] font-bold uppercase tracking-eyebrow text-ink-700">
+              <div className="font-display text-[17px] font-semibold leading-tight tracking-tight text-violet-950">
                 Stabilization, weight &amp; staging
               </div>
               <div className="text-[11px] text-ink-500">
@@ -172,15 +166,15 @@ export function ExtendedClinicalFields(props: {
         </button>
 
         <div className="hidden items-center gap-2 sm:flex">
-          <SectionLabel>Stabilization, depth &amp; staging details</SectionLabel>
-          <Badge tone="neutral" size="sm">ABA &amp; AST Math</Badge>
+          <SlidersIcon aria-hidden className="h-5 w-5 shrink-0 text-violet-800" />
+          <h2 className="font-display text-lg font-semibold tracking-tight text-violet-950">Stabilization, depth &amp; staging</h2>
         </div>
         <span className="hidden text-[11px] text-ink-400 sm:inline">
           Weight is never assumed — leave blank to inspect fail-closed math abstention
         </span>
       </div>
 
-      <div className={`${mobileOpen ? "grid" : "hidden"} gap-4 sm:grid`}>
+      <div id="intake-staging-fields" className={`${mobileOpen ? "grid" : "hidden"} gap-4 sm:grid`}>
 
       {/* Row 1: Weight kg, Depth, Origin */}
       <div className="grid gap-3 md:grid-cols-3">
