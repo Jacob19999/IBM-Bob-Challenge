@@ -14,6 +14,7 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { beiColor, pillarColor, scoreColor } from "./bei-colors";
+import { getBasemapConfig } from "../../components/map-tiles";
 import { CAP_LABEL, primaryTierFor, TIER_META } from "../nationwide/tiers";
 import type {
   LiveFacility,
@@ -179,6 +180,8 @@ export function MinnesotaMap({ layer, facilities, physicians, activePatients, fo
     return items;
   }, [facilities]);
 
+  const basemap = getBasemapConfig("dark");
+
   return (
     <MapContainer
       center={[46.2, -94.5]}
@@ -187,8 +190,10 @@ export function MinnesotaMap({ layer, facilities, physicians, activePatients, fo
       style={{ height: "100%", width: "100%", background: "#0F1923" }}
     >
       <TileLayer
-        attribution="&copy; OpenStreetMap &middot; &copy; CARTO"
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        attribution={basemap.attribution}
+        url={basemap.url}
+        subdomains={basemap.subdomains}
+        maxZoom={basemap.maxZoom}
       />
       <FitInitialBounds center={[46.2, -94.5]} />
       <FitFocus focused={focusedCase} />

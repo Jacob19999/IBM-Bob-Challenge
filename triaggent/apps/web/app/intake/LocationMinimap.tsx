@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { getBasemapConfig } from "../components/map-tiles";
 
 // Match RouteMap's icon override so the default marker actually renders under
 // Next's bundler (leaflet's built-in paths don't resolve).
@@ -46,6 +47,8 @@ function RecenterOnChange({
 // component stays reusable and the empty-state "awkward space" problem
 // is solved by not rendering it at all until a pin exists.
 export default function LocationMinimap({ patient, zoom = 11 }: Props) {
+  const basemap = getBasemapConfig("light");
+
   return (
     <MapContainer
       center={[patient.lat, patient.lng]}
@@ -59,8 +62,10 @@ export default function LocationMinimap({ patient, zoom = 11 }: Props) {
       style={{ height: "100%", width: "100%" }}
     >
       <TileLayer
-        attribution="&copy; OpenStreetMap"
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution={basemap.attribution}
+        url={basemap.url}
+        subdomains={basemap.subdomains}
+        maxZoom={basemap.maxZoom}
       />
       <RecenterOnChange patient={patient} zoom={zoom} />
       <ZoomButtons />

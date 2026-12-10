@@ -30,6 +30,7 @@ const VARS: Array<{ key: string; value: string; type: "plain" | "encrypted" }> =
   { key: "AWS_LOCATION_REGION", value: process.env.AWS_LOCATION_REGION ?? "", type: "plain" },
   { key: "AWS_LOCATION_API_KEY", value: process.env.AWS_LOCATION_API_KEY ?? "", type: "encrypted" },
   { key: "ANTHROPIC_API_KEY", value: process.env.ANTHROPIC_API_KEY ?? "", type: "encrypted" },
+  { key: "NEXT_PUBLIC_CARTO_API_KEY", value: process.env.NEXT_PUBLIC_CARTO_API_KEY ?? "", type: "plain" },
 ];
 
 const API = `https://api.vercel.com/v10/projects/${projectId}/env?teamId=${orgId}`;

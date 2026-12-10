@@ -13,6 +13,7 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { beiColor, scoreColor } from "../minnesota/bei-colors";
+import { getBasemapConfig } from "../../components/map-tiles";
 import type { MapLayerKey } from "../minnesota/MinnesotaMap";
 import type { LivePatient } from "../minnesota/types";
 import { CAP_LABEL, primaryTierFor, TIER_META } from "./tiers";
@@ -264,6 +265,8 @@ export function NationwideMap({
     return m;
   }, [allFacilities]);
 
+  const basemap = getBasemapConfig("dark");
+
   return (
     <div className="relative h-full w-full">
       <MapContainer
@@ -274,8 +277,10 @@ export function NationwideMap({
         style={{ height: "100%", width: "100%", background: "#0F1923" }}
       >
         <TileLayer
-          attribution="&copy; OpenStreetMap &middot; &copy; CARTO"
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          attribution={basemap.attribution}
+          url={basemap.url}
+          subdomains={basemap.subdomains}
+          maxZoom={basemap.maxZoom}
         />
 
         <FitStateBounds selectedState={selectedState} allFacilities={allFacilities} />

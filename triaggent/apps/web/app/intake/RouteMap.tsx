@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { getBasemapConfig } from "../components/map-tiles";
 
 // Leaflet's default marker icons rely on file paths that Next can't resolve out of the box.
 // Override with the CDN URLs that ship with leaflet 1.9 so markers actually render.
@@ -161,6 +162,8 @@ export function RouteMap({ patient, candidates, stagedTransfer }: Props) {
     return "#fdba74"; // 4+
   };
 
+  const basemap = getBasemapConfig("light");
+
   return (
     <div className="h-80 w-full overflow-hidden">
       <MapContainer
@@ -173,8 +176,10 @@ export function RouteMap({ patient, candidates, stagedTransfer }: Props) {
         style={{ height: "100%", width: "100%" }}
       >
         <TileLayer
-          attribution="&copy; OpenStreetMap"
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution={basemap.attribution}
+          url={basemap.url}
+          subdomains={basemap.subdomains}
+          maxZoom={basemap.maxZoom}
         />
         <FitBounds points={points} />
         <Marker position={[patient.lat, patient.lng]} icon={patientIcon}>
