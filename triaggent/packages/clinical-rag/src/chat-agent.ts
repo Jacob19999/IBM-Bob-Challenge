@@ -96,6 +96,8 @@ const TOOL_NAMES: ChatToolName[] = [
 
 const FLUID_RX = /fluid|parkland|brooke|ringer|\bml\b|\brate\b|bolus|resuscitat|urine|\buop\b|\blr\b/i;
 const ROUTING_RX = /\baba\b|transfer|hospital|\bcenter\b|centre|trauma|\broute\b|routing|emtala|\bbeds?\b|\bair\b|\bground\b|\bhems\b|helicopter|destination/i;
+const ABA_CRITERIA_QUESTION_RX =
+  /\baba\b[^.?!]{0,40}\b(?:criteri\w*|guidelines?|rules?|requirements?)|\b(?:referral|transfer|burn cent(?:er|re))\s+(?:criteri\w*|guidelines?|requirements?)|\bmeets?\b[^.?!]{0,30}\b(?:aba|referral|transfer)\b/i;
 const PASSAGE_ID_RX = /\b([a-z0-9][a-z0-9_.-]*::p\d{2,5})\b/i;
 
 interface PlannedTool {
@@ -170,6 +172,34 @@ function parseCaseOverridesFromText(text: string): Partial<Pick<CaseInput, "ageY
     if (n >= 0 && n <= 120) out.ageYears = n;
   }
   return out;
+}
+
+/**
+ * The question minus the patient facts it states ("14 years old", "tbsa of
+ * 60%", "70 kg"). Those facts feed the rules engine; as ranking terms they
+ * would favour any passage that mentions an age or a weight.
+ */
+function topicOfQuestion(text: string): string {
+  return text
+    .replace(WEIGHT_RX, " ")
+    .replace(/\b\d{1,3}(?:\.\d)?\s*(?:%|percent)(?:\s*(?:of\s+)?(?:tbsa|body\s+surface(?:\s+area)?))?/gi, " ")
+    .replace(/\btbsa\s*(?:of|is|=|:|at|around|about)?\s*\d{1,3}(?:\.\d)?\s*%?/gi, " ")
+    .replace(/\b\d{1,3}\s*(?:-|\s)?(?:years?|yrs?|y\/o|yo|year-old)(?:\s*-?\s*old)?\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const SPOKEN_LEAD_IN_RX =
+  /^(?:(?:hey|hi|hello|hiya|yo|ok(?:ay)?|so|um+|uh+|erm|hmm+|well|alright|right|agent|burn ?route)[\s,.!:;-]+)*(?:(?:(?:can|could|would|will) you|please)[\s,]+(?:please[\s,]+)?)?(?:(?:quickly|briefly|just|really)\s+)?(?:(?:talk to me|tell me|walk me through|explain|remind me|give me(?: an? (?:overview|rundown|summary))?)(?:\s+(?:a\s+)?(?:bit|little))?(?:\s+more)?(?:\s+(?:about|of|on))?\s+)?/i;
+
+/**
+ * Drop a spoken lead-in ("hey, can you talk to me more about …") so greetings
+ * and "talk to me more" never steer retrieval or read as unknown terms. The
+ * question itself is kept verbatim; a lead-in with nothing after it is kept.
+ */
+export function stripSpokenLeadIn(text: string): string {
+  const rest = text.replace(SPOKEN_LEAD_IN_RX, "").trim();
+  return /[a-z0-9]{3,}/i.test(rest) ? rest : text;
 }
 
 const FOLLOW_UP_RX = /^\s*(?:and|also|what about|how about|what if|same|then|ok(?:ay)?|so)\b|\b(?:it|that|this|those|these|them|there)\b/i;
@@ -285,7 +315,7 @@ function deterministicPlan(ctx: TurnContext): PlannedTool[] {
     { tool: "search_clinical_corpus", args: { query: m }, plannedBy: "deterministic_intent" },
     {
       tool: "traverse_knowledge_graph",
-      args: { concept: queryContentTokens(m).join(" ") || m, hops: 1 },
+      args: { concept: queryContentTokens(topicOfQuestion(m)).join(" ") || queryContentTokens(m).join(" ") || m, hops: 1 },
       plannedBy: "deterministic_intent",
     },
   ];
@@ -442,9 +472,20 @@ function runFluidTool(ctx: TurnContext, args: Record<string, unknown>): ToolOutp
   };
 }
 
+/** The ABA referral criteria text itself, so the rules-engine result is shown with its source. */
+function abaCriteriaPassages(): SnapshotPassage[] {
+  return buildQueryEvidenceSnapshot({
+    query: "patients who should be referred to a burn center referral criteria",
+    maxPassages: 4,
+  }).snapshot.passages;
+}
+
 function runAbaTool(ctx: TurnContext): ToolOutput {
   if (!ctx.hasClinicalCase) {
-    return { summary: "No active case — age, %TBSA and mechanism are needed to evaluate ABA referral criteria." };
+    return {
+      summary: "No active case — age, %TBSA and mechanism are needed to evaluate ABA referral criteria.",
+      passages: abaCriteriaPassages(),
+    };
   }
   const aba = classifyAbaCriteria(ctx.caseInput);
   const burnDecision = evaluateBurnDecision(ctx.caseInput);
@@ -452,6 +493,7 @@ function runAbaTool(ctx: TurnContext): ToolOutput {
   return {
     summary: `ABA criteria ${aba.met ? "met" : "not met"} · ${burnDecision.routePolicy.replaceAll("_", " ")} · ${burnDecision.transportUrgency}`,
     routing: { burnDecision, abaMet: aba.met, abaTriggers: aba.triggers },
+    passages: abaCriteriaPassages(),
     context: `ABA referral: ${aba.met ? `met (${aba.triggers.join(", ")})` : `not met — ${aba.reason}`}. Burn decision: ${burnDecision.summary}`,
   };
 }
@@ -534,8 +576,14 @@ function freezeTurnSnapshot(
     }
   };
 
+  // A question about the referral criteria themselves leads with the ABA
+  // criteria text; patient facts in it ("a 14 year old") would otherwise steer
+  // the case-aware search toward pediatric treatment passages.
+  const abaPassages = outputs.get("evaluate_aba_routing_rules")?.passages;
+  if (ABA_CRITERIA_QUESTION_RX.test(ctx.message)) push(abaPassages, "authority_anchor", 4);
   push(search?.passages, "bm25", 10);
   push(outputs.get("compute_fluid_resuscitation")?.passages, "bm25", 3);
+  push(abaPassages, "authority_anchor", 3);
   push(outputs.get("traverse_knowledge_graph")?.passages, "gv100_graph", 3);
   push(outputs.get("inspect_passage_context")?.passages, "authority_anchor", 2);
   // Intake-time triage evidence the question is actually about.
@@ -902,7 +950,7 @@ function followUpsFor(ctx: TurnContext, subEdges: ClinicalGraphEdge[], receipt?:
  */
 export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<AgenticChatResponse> {
   const start = Date.now();
-  const message = (req.message ?? "").trim().slice(0, 2000);
+  const message = stripSpokenLeadIn((req.message ?? "").trim().slice(0, 2000));
   const responseStyle = req.responseStyle ?? "chat";
   const overrides = parseCaseOverridesFromText(message);
   // A posited weight ("assume 70 kg") is neither an override nor a trusted number.
@@ -1012,9 +1060,13 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   const vis = ctx.req.visualObservation?.status === "analyzed" ? ctx.req.visualObservation : undefined;
   const photoTerms =
     vis && (PHOTO_REF_RX.test(ctx.message) || queryContentTokens(ctx.message).length <= 2) ? vis.ragQueryTerms.join(" ") : "";
+  // Stated patient facts (age, %TBSA, weight) reach the claims through the case
+  // (population, tbsaPercent, scenario); as query words they only match any
+  // passage that mentions an age ("<12 years old").
+  const topic = queryContentTokens(topicOfQuestion(ctx.message)).length ? topicOfQuestion(ctx.message) : ctx.message;
   const baseQuery = scenario
-    ? ctx.message.replace(/\b(?:estimated|estimate|approx(?:imately)?)\b/gi, " ").replace(/\s+/g, " ").trim()
-    : ctx.message;
+    ? topic.replace(/\b(?:estimated|estimate|approx(?:imately)?)\b/gi, " ").replace(/\s+/g, " ").trim()
+    : topic;
   const claimQuery = [baseQuery, lay, scenario, photoTerms].filter(Boolean).join(" ");
   const deterministicClaims = buildQueryCandidateClaims(snapshot, claimQuery, {
     maxExtractive: 4,
@@ -1085,6 +1137,34 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   // query-anchored deterministic claims so paraphrases cannot crowd them out.
   const graniteAdmitted = admitted.filter((c) => c.origin === "granite");
   let anchoredAdmitted = admitted.filter((c) => c.origin !== "granite");
+  // Rank deterministic support by how much of the question it covers. Terms
+  // every candidate shares ("carbon monoxide") say little; a term only one
+  // candidate carries ("laboratory", "carboxyhemoglobin") says a lot. Stable,
+  // so equal scores keep the graph-before-extractive order.
+  const questionTerms = new Set(
+    queryContentTokens(`${topicOfQuestion(ctx.message)} ${colloquialClinicalTerms(ctx.message)}`)
+      .map(stemToken)
+      .filter((t) => t.length >= 3),
+  );
+  if (questionTerms.size && anchoredAdmitted.length > 1) {
+    const termsOf = (c: VerifiedClaim) =>
+      new Set(tokenizeClinical(`${c.text} ${c.verifiedSpans.map((sp) => sp.quote).join(" ")}`).map(stemToken));
+    const claimTerms = new Map(anchoredAdmitted.map((c) => [c, termsOf(c)]));
+    const df = new Map<string, number>();
+    for (const t of questionTerms) df.set(t, anchoredAdmitted.filter((c) => claimTerms.get(c)!.has(t)).length);
+    const score = (c: VerifiedClaim) =>
+      [...questionTerms].reduce((sum, t) => sum + (claimTerms.get(c)!.has(t) ? 1 / df.get(t)! : 0), 0);
+    const scores = new Map(anchoredAdmitted.map((c) => [c, score(c)]));
+    anchoredAdmitted = [...anchoredAdmitted].sort((a, b) => scores.get(b)! - scores.get(a)!);
+  }
+  // A question about the referral criteria: claims quoting the ABA criteria
+  // passages (fetched by the routing tool) come first.
+  if (ABA_CRITERIA_QUESTION_RX.test(ctx.message)) {
+    const criteriaIds = new Set((outputs.get("evaluate_aba_routing_rules")?.passages ?? []).map((p) => p.passage_id));
+    const bySource = new Map(snapshot.passages.map((p) => [p.sourceNum, p.passage_id]));
+    const fromCriteria = (c: VerifiedClaim) => c.verifiedSpans.some((sp) => criteriaIds.has(bySource.get(sp.sourceNum) ?? ""));
+    anchoredAdmitted = [...anchoredAdmitted.filter(fromCriteria), ...anchoredAdmitted.filter((c) => !fromCriteria(c))];
+  }
   if (ctx.message !== message) {
     // Resolved follow-up ("what about for kids?"): claims on the follow-up's own
     // new concept lead, ahead of claims that only answer the previous question.
@@ -1106,7 +1186,33 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   let abstained = false;
   let abstentionReason: string | undefined;
   let claims = display;
-  if (unknownEntities.length > 0 || synthesis?.insufficientEvidence === true) {
+  // Granite sometimes flags "insufficient evidence" while a claim (its own or a
+  // deterministic one) passed the exact-span gate with a quote containing every
+  // key term of the question ("What is reverse triage?" → a verified span with
+  // "reverse triage"). That contradiction is resolved in favour of the span. Questions
+  // with fewer than two key terms never qualify, so the veto still protects
+  // out-of-corpus questions.
+  const quotesWholeQuestion = (c: VerifiedClaim) =>
+    c.verifiedSpans.some((sp) => {
+      const quoteTerms = new Set(tokenizeClinical(sp.quote).map(stemToken));
+      return [...questionTerms].every((t) => quoteTerms.has(t));
+    });
+  const synthesisContradicted =
+    synthesis?.insufficientEvidence === true && questionTerms.size >= 2 && display.some(quotesWholeQuestion);
+  if (synthesisContradicted) {
+    // Only the spans that settle the contradiction are shown; the rest stays
+    // withheld, as the synthesizer judged it off-question.
+    for (const c of display.filter((d) => !quotesWholeQuestion(d))) {
+      withheld.push({
+        ...c,
+        status: "withheld",
+        auditMethod: "safety_guard_rejected",
+        withholdReason: "Withheld: the grounded synthesizer reported insufficient evidence, and this quote does not contain the question's key terms.",
+      });
+    }
+    claims = display.filter(quotesWholeQuestion);
+  }
+  if (unknownEntities.length > 0 || (synthesis?.insufficientEvidence === true && !synthesisContradicted)) {
     abstained = true;
     for (const c of claims) {
       withheld.push({

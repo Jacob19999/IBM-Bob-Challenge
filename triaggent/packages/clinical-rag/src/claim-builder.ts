@@ -30,6 +30,11 @@ const GENERIC_QUERY_TOKENS = new Set([
   "okay", "thanks", "hi", "hello", "know", "want", "like", "just", "now", "here", "will",
   "guy", "guys", "dude", "man", "woman", "lady", "person", "someone", "somebody", "friend", "buddy", "user",
   "kid", "kids", "pt", "put", "got", "happened", "happen", "right", "true", "confirm", "type", "types", "kind",
+  // Spoken filler (voice mode): greetings, hedges and "talk to me about" framing.
+  "hey", "hiya", "yo", "um", "umm", "uh", "uhh", "erm", "hmm", "please", "pls", "thank", "thx", "cheers",
+  "talk", "tell", "explain", "walk", "through", "more", "bit", "little", "quick", "quickly", "again",
+  "me", "us", "you", "could", "would", "mind", "wondering", "curious", "wanted", "need", "needs",
+  "actually", "basically", "maybe", "really", "so", "well", "anyway", "agent", "assistant", "burnroute",
 ]);
 
 /**

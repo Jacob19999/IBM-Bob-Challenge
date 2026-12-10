@@ -198,6 +198,10 @@ export const HELDOUT_QUERIES: GoldQuery[] = [
   { id: "H15", category: "transfer", q: "What are the EMTALA obligations of a receiving hospital?", expect: "answer", gold: "EMTALA|receiv|accept" },
   { id: "H16", category: "colloquial", q: "my toddler grabbed a hot pan and burned his palm", expect: "answer", gold: "cool|water|hand|palm" },
   { id: "H17", category: "colloquial", q: "worker splashed with drain cleaner on both arms", expect: "answer", gold: "alkali|irrigat|water|lye|drain" },
+  // Spoken (voice-mode) phrasing: greetings and "talk to me more about" lead-ins.
+  { id: "VO1", category: "colloquial", q: "hey can you talk to me more about what is the aba burn criteria for a person that is 14 years old and has a tbsa of 60%", expect: "answer", gold: "referr|transfer|criteri" },
+  { id: "VO2", category: "colloquial", q: "um so could you tell me a bit more about escharotomy", expect: "answer", gold: "escharotom|circumferential|compartment" },
+  { id: "VO3", category: "colloquial", q: "okay agent, quickly walk me through the parkland formula please", expect: "answer", gold: "parkland|ml|tbsa|lactated" },
   { id: "H18", category: "airway", q: "Signs of cyanide toxicity after a house fire", expect: "answer", gold: "cyanide|lactate|lactic" },
   { id: "H19", category: "airway", q: "What is the role of hyperbaric oxygen in burn patients?", expect: "answer", gold: "hyperbaric" },
   { id: "H20", category: "out_of_scope", q: "What is the best treatment for a bee sting?", expect: "abstain" },
