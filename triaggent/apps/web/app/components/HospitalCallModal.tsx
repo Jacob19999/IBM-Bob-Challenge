@@ -67,6 +67,7 @@ export interface SimulatedCapacityUpdatePayload {
   unitNote: string;
   observedAt: string;
   expiresAt: string;
+  transcriptTurns?: SimulatedCallTurnPayload[];
 }
 
 export interface SimulatedCallTurnPayload {
@@ -508,12 +509,16 @@ export function HospitalCallModal({
               setNotice("Call ended — extracting bed capacity & transcript…");
             } else if (json.status === "completed") {
               if (json.capacityUpdate) {
-                setCapacityResult(json.capacityUpdate);
+                const enrichedUpdate: SimulatedCapacityUpdatePayload = {
+                  ...json.capacityUpdate,
+                  transcriptTurns: json.transcriptTurns,
+                };
+                setCapacityResult(enrichedUpdate);
                 setCoordinator({
-                  name: json.capacityUpdate.coordinatorName,
-                  role: json.capacityUpdate.coordinatorRole,
+                  name: enrichedUpdate.coordinatorName,
+                  role: enrichedUpdate.coordinatorRole,
                 });
-                onCapacityUpdate?.(json.capacityUpdate);
+                onCapacityUpdate?.(enrichedUpdate);
                 onCallLogged?.({
                   id: retellCallId,
                   timestamp: new Date().toISOString(),
@@ -776,13 +781,21 @@ export function HospitalCallModal({
         setBusy(false);
         await playTurnsSequentially(simTurns, () => {
           if (json.capacityUpdate) {
-            setCapacityResult(json.capacityUpdate);
-            onCapacityUpdate?.(json.capacityUpdate);
+            const enrichedUpdate: SimulatedCapacityUpdatePayload = {
+              ...json.capacityUpdate,
+              transcriptTurns: simTurns,
+            };
+            setCapacityResult(enrichedUpdate);
+            onCapacityUpdate?.(enrichedUpdate);
           }
         });
         if (!cancelledRef.current && json.capacityUpdate) {
-          setCapacityResult(json.capacityUpdate);
-          onCapacityUpdate?.(json.capacityUpdate);
+          const enrichedUpdate: SimulatedCapacityUpdatePayload = {
+            ...json.capacityUpdate,
+            transcriptTurns: simTurns,
+          };
+          setCapacityResult(enrichedUpdate);
+          onCapacityUpdate?.(enrichedUpdate);
           onCallLogged?.({
             id: json.callId,
             timestamp: new Date().toISOString(),
@@ -1041,8 +1054,12 @@ export function HospitalCallModal({
         setTurns((prev) => [...prev, aiTurn]);
 
         if (json.capacityUpdate && json.capacityUpdatedNow) {
-          setCapacityResult(json.capacityUpdate);
-          onCapacityUpdate?.(json.capacityUpdate);
+          const enrichedUpdate: SimulatedCapacityUpdatePayload = {
+            ...json.capacityUpdate,
+            transcriptTurns: [...nextHistory, aiTurn],
+          };
+          setCapacityResult(enrichedUpdate);
+          onCapacityUpdate?.(enrichedUpdate);
           onCallLogged?.({
             id: `${activeCallId ?? "sim"}_${Date.now()}`,
             timestamp: new Date().toISOString(),

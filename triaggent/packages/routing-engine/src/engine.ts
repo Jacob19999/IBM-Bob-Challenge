@@ -110,6 +110,7 @@ export function createRoutingEngine<TCase extends CaseInput = CaseInput>(
       city: c.city,
       state: c.state,
       capabilityScore: packScore,
+      scoreBreakdown: pack.scoreBreakdown?.(validated, c),
       capacityConfidence: 0, // wired Hour 9-13
       transportMinutes: minutes,
       transportMode: estimate?.recommendedMode ?? "ground",

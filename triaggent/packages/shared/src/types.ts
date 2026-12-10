@@ -246,6 +246,29 @@ export interface TransportBreakdown {
   coverageGated?: boolean;
 }
 
+export interface ScoreBreakdownItem {
+  label: string;
+  tag?: CapabilityTag;
+  points: number;
+  category: "clinical_rule" | "facility_capability" | "penalty";
+  matched: boolean;
+  rationale?: string;
+}
+
+export interface ScoreBreakdown {
+  total: number;
+  rulePoints: number;
+  capabilityPoints: number;
+  penaltyPoints: number;
+  items: ScoreBreakdownItem[];
+}
+
+export interface CapacityTranscriptTurn {
+  speaker: "hospital" | "agent" | "clinician";
+  speakerLabel: string;
+  text: string;
+}
+
 export interface RankedCandidate {
   hospitalId: string;
   name: string;
@@ -253,6 +276,7 @@ export interface RankedCandidate {
   city?: string;
   state?: string;
   capabilityScore: number;
+  scoreBreakdown?: ScoreBreakdown;
   capacityConfidence: number;
   transportMinutes: number;
   transportMode: "ground" | "air";
@@ -270,6 +294,10 @@ export interface RankedCandidate {
   // can tell at a glance whether a TinyFish / Retell signal is fresh or
   // going stale inside its 30-min TTL window.
   capacityObservedAt?: string;
+  capacityEtaMinutes?: number | null;
+  capacityUnitNote?: string | null;
+  capacityCoordinator?: string | null;
+  capacityTranscript?: CapacityTranscriptTurn[];
   // Per-hospital transfer protocol, read from hospitals.metadata. Populated
   // by scripts/scrape-regions-burn.ts (TinyFish) or the seed fallback. Only
   // present for hospitals we've scraped. Drives the prenotification call

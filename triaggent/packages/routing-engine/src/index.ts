@@ -1,4 +1,15 @@
-import type { CaseInput, ResolvedCase, CapabilityTag, DegradationTier, RankedCandidate, RoutingRecommendation, LatLng } from "@triaggent/shared";
+import type {
+  CaseInput,
+  ResolvedCase,
+  CapabilityTag,
+  DegradationTier,
+  RankedCandidate,
+  RoutingRecommendation,
+  LatLng,
+  ScoreBreakdown,
+  ScoreBreakdownItem,
+  CapacityTranscriptTurn,
+} from "@triaggent/shared";
 
 export interface CriteriaPack<TCase = unknown> {
   readonly specialty: string;
@@ -6,6 +17,7 @@ export interface CriteriaPack<TCase = unknown> {
   validate(input: unknown): TCase;
   requiredCapabilities(caseInput: TCase): CapabilityTag[];
   score(caseInput: TCase, candidate: CandidateContext): number;
+  scoreBreakdown?(caseInput: TCase, candidate: CandidateContext): ScoreBreakdown;
   reasoning(caseInput: TCase, candidate: CandidateContext): string;
   enrichReasoning?(caseInput: TCase, candidates: CandidateContext[]): Promise<Record<string, string>>;
 }
@@ -85,6 +97,17 @@ export interface RoutingEngine {
   fallbackTier(reason: string): DegradationTier;
 }
 
-export type { CaseInput, ResolvedCase, CapabilityTag, DegradationTier, RankedCandidate, RoutingRecommendation, LatLng };
+export type {
+  CaseInput,
+  ResolvedCase,
+  CapabilityTag,
+  DegradationTier,
+  RankedCandidate,
+  RoutingRecommendation,
+  LatLng,
+  ScoreBreakdown,
+  ScoreBreakdownItem,
+  CapacityTranscriptTurn,
+};
 export { createRoutingEngine } from "./engine.js";
 export { assignDegradationTier, fallbackReasonFromString, type DegradationReason } from "./degradation-tier.js";

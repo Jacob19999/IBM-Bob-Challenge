@@ -22,6 +22,7 @@ import {
   getOfflineHospitalMetadata,
 } from "@triaggent/capability-registry";
 import { dualModeTransport } from "@triaggent/transport";
+import { extractCapacityCallDetails } from "../_lib/capacity-sim";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -139,7 +140,14 @@ export async function POST(req: Request) {
     type CapSource = "cache" | "tinyfish" | "retell" | "manual" | "stale";
     let caps = new Map<
       string,
-      { available: string; confidence: number; bedsAvailable: number | null; source: CapSource; observedAt: string }
+      {
+        available: string;
+        confidence: number;
+        bedsAvailable: number | null;
+        source: CapSource;
+        observedAt: string;
+        rawPayload: Record<string, unknown> | null;
+      }
     >();
     // Per-hospital transfer protocol pulled from hospitals.metadata.
     const transferProtocols = new Map<
@@ -151,7 +159,7 @@ export async function POST(req: Request) {
         const [capsRes, hospRes] = await Promise.all([
           supabaseService()
             .from("capacity_signals")
-            .select("hospital_id, available, confidence, beds_available, source, expires_at, observed_at")
+            .select("hospital_id, available, confidence, beds_available, source, expires_at, observed_at, raw_payload")
             .in("hospital_id", uuidIds)
             .gt("expires_at", new Date().toISOString())
             .order("observed_at", { ascending: false }),
@@ -168,6 +176,7 @@ export async function POST(req: Request) {
             bedsAvailable: row.beds_available == null ? null : Number(row.beds_available),
             source: ((row.source as string) ?? "cache") as CapSource,
             observedAt: row.observed_at as string,
+            rawPayload: (row.raw_payload as Record<string, unknown> | null) ?? null,
           });
         }
         for (const row of hospRes.data ?? []) {
@@ -190,8 +199,16 @@ export async function POST(req: Request) {
         // Fall back gracefully to offline metadata below if DB query errors
       }
     }
+    const callDetails = await extractCapacityCallDetails(
+      Array.from(caps.entries()).map(([hospitalId, hit]) => ({
+        hospitalId,
+        hospitalName: unionCandidates.find((c) => c.hospitalId === hospitalId)?.name,
+        rawPayload: hit.rawPayload,
+      })),
+    );
     const enriched = unionCandidates.map((c) => {
       const hit = caps.get(c.hospitalId);
+      const detail = callDetails.get(c.hospitalId);
       const offline = getOfflineHospitalMetadata(c.hospitalId);
       const beds = hit ? (hit.bedsAvailable ?? null) : (offline?.bedsAvailable ?? null);
       const bedsSufficient = beds == null ? null : beds >= patientCount;
@@ -205,6 +222,10 @@ export async function POST(req: Request) {
         callToConfirm: hit ? bedsSufficient === false : !offline,
         capacitySource: hit?.source ?? (offline ? "cache" : "unknown"),
         capacityObservedAt: hit?.observedAt ?? (offline ? new Date().toISOString() : undefined),
+        capacityEtaMinutes: detail?.etaMinutes ?? null,
+        capacityUnitNote: detail?.unitNote ?? null,
+        capacityCoordinator: detail?.coordinator ?? null,
+        capacityTranscript: detail?.transcriptTurns ?? [],
         ...(transferProtocol ? { transferProtocol } : {}),
       };
     });

@@ -145,6 +145,7 @@ export async function POST(req: Request) {
           deliveryMode: "dial_phone",
           maskedPhone,
           resolvedUuid: ctx.resolvedUuid,
+          turns: dialogue.turns,
         });
         return NextResponse.json({
           mode: "phone_unavailable_fallback",
@@ -182,6 +183,7 @@ export async function POST(req: Request) {
       deliveryMode: "dial_phone",
       maskedPhone,
       resolvedUuid: ctx.resolvedUuid,
+      turns: dialogue.turns,
     });
     return NextResponse.json({
       mode: "phone_unavailable_fallback",
@@ -238,6 +240,7 @@ export async function POST(req: Request) {
     simulated: true,
     deliveryMode: "simulate_web",
     resolvedUuid: ctx.resolvedUuid,
+    turns: dialogue.turns,
   });
 
   return NextResponse.json({

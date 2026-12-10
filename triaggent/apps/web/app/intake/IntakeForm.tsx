@@ -10,10 +10,12 @@ import {
   type BurnDecision,
   type BurnDepth,
   type BurnRegion,
+  type CapacityTranscriptTurn,
   type ElectricalVoltage,
   type InhalationSign,
   type CaseInput,
   type Mechanism,
+  type ScoreBreakdown,
   type StagedTransferPlan,
   type TransferOriginType,
 } from "@triaggent/shared";
@@ -105,6 +107,7 @@ interface RankedCandidate {
   city?: string;
   state?: string;
   capabilityScore: number;
+  scoreBreakdown?: ScoreBreakdown;
   transportMinutes: number;
   transportMode: "ground" | "air";
   reasoning: string;
@@ -118,6 +121,10 @@ interface RankedCandidate {
   capacitySource?: string;       // "cache" | "tinyfish" | "retell" | "stale"
   capacityObservedAt?: string;   // ISO; drives the "refreshed N min ago" subline.
   capacityCallState?: "idle" | "calling" | "resolved";
+  capacityEtaMinutes?: number | null;
+  capacityUnitNote?: string | null;
+  capacityCoordinator?: string | null;
+  capacityTranscript?: CapacityTranscriptTurn[];
   // Per-hospital transfer protocol read from hospitals.metadata via /rank.
   // Present only for scraped hospitals (see scripts/scrape-regions-burn.ts);
   // when populated, drives the prenotif preview readback.
@@ -881,6 +888,18 @@ export function IntakeForm() {
           capacityObservedAt: update.observedAt,
           capacityCallState: "resolved" as const,
           callToConfirm: false,
+          capacityEtaMinutes: update.etaMinutes ?? c.capacityEtaMinutes ?? null,
+          capacityUnitNote: update.unitNote || c.capacityUnitNote || null,
+          capacityCoordinator: update.coordinatorName || c.capacityCoordinator || null,
+          ...(update.transcriptTurns && update.transcriptTurns.length > 0
+            ? {
+                capacityTranscript: update.transcriptTurns.map((t) => ({
+                  speaker: t.speaker,
+                  speakerLabel: t.speakerLabel,
+                  text: t.text,
+                })),
+              }
+            : {}),
         };
       });
       const top3Beds = nextCandidates
@@ -948,7 +967,10 @@ export function IntakeForm() {
             };
             if (json.status === "completed") {
               if (json.capacityUpdate) {
-                handleCapacityUpdate(json.capacityUpdate);
+                handleCapacityUpdate({
+                  ...json.capacityUpdate,
+                  transcriptTurns: json.transcriptTurns,
+                });
               }
               if (json.prenotifOutcome) {
                 setPrenotifByHospitalId((prev) => ({
@@ -991,8 +1013,23 @@ export function IntakeForm() {
       if (stopHandle.stop) return;
       if (Date.now() - started > DEADLINE_MS) return;
       try {
-        const res = await fetch(`${capacityEndpoint}?hospitalIds=${encodeURIComponent(hospitalIds.join(","))}`);
-        const json = (await res.json()) as { signals?: Array<{ hospital_id: string; available?: string; source?: string; beds_available?: number | null; confidence?: number; observed_at?: string }> };
+        const res = await fetch(`${capacityEndpoint}?hospitalIds=${encodeURIComponent(hospitalIds.join(","))}`, {
+          cache: "no-store",
+        });
+        const json = (await res.json()) as {
+          signals?: Array<{
+            hospital_id: string;
+            available?: string;
+            source?: string;
+            beds_available?: number | null;
+            confidence?: number;
+            observed_at?: string;
+            eta_minutes?: number | null;
+            unit_note?: string | null;
+            coordinator?: string | null;
+            transcript_turns?: CapacityTranscriptTurn[];
+          }>;
+        };
         if (stopHandle.stop) return;
         const byHid = new Map((json.signals ?? []).map((s) => [s.hospital_id, s]));
         setResult((prev) => {
@@ -1019,6 +1056,13 @@ export function IntakeForm() {
               bedsSufficient: newSufficient,
               capacitySource: s.source ?? c.capacitySource,
               capacityObservedAt: s.observed_at ?? c.capacityObservedAt,
+              capacityEtaMinutes: s.eta_minutes ?? c.capacityEtaMinutes ?? null,
+              capacityUnitNote: s.unit_note ?? c.capacityUnitNote ?? null,
+              capacityCoordinator: s.coordinator ?? c.capacityCoordinator ?? null,
+              capacityTranscript:
+                s.transcript_turns && s.transcript_turns.length > 0
+                  ? s.transcript_turns
+                  : c.capacityTranscript,
               capacityCallState: "resolved" as const,
               callToConfirm: false,
             };
@@ -3347,7 +3391,7 @@ function PrimaryRecommendation({
           patientCount={patientCount}
           onCheckCapacity={() => onOpenCallModal("capacity", c)}
         />
-        <CapabilityScoreStat score={c.capabilityScore} />
+        <CapabilityScoreStat candidate={c} />
       </div>
 
       {/* Spec §4 state chip + required air caveat. Only render the caveat
@@ -3899,14 +3943,32 @@ function CapacityStat({
     </button>
   ) : null;
 
+  const etaBadge =
+    typeof c.capacityEtaMinutes === "number" ? (
+      <div className="text-[11px] font-medium text-ink-600">
+        Est. intake wait: <span className="font-semibold tabular-nums">~{c.capacityEtaMinutes} min</span>
+      </div>
+    ) : null;
+
+  const popover = (
+    <CapacityDetailsTooltip
+      candidate={c}
+      sourceLabel={sourceLabel}
+      confidencePct={confidencePct}
+    />
+  );
+
   if (c.capacityCallState === "calling") {
     return (
-      <div className="flex flex-col gap-1">
-        <div className="text-[11px] font-bold uppercase tracking-eyebrow text-warn-700">Capacity</div>
+      <div className="group relative flex flex-col gap-1" tabIndex={0}>
+        <div className="text-[11px] font-bold uppercase tracking-eyebrow text-warn-700 underline decoration-dotted underline-offset-4">
+          Capacity
+        </div>
         <div className="font-display text-[18px] font-semibold text-warn-700">Calling…</div>
         <span className="text-[11px] text-warn-700">via Retell AI</span>
         <SignalSourceRow source="Retell call-back" sourceKey="retell" confidencePct={confidencePct} tone="warn" />
         {checkBtn}
+        {popover}
       </div>
     );
   }
@@ -3914,8 +3976,12 @@ function CapacityStat({
   if (typeof beds === "number") {
     const sufficient = c.bedsSufficient !== false;
     return (
-      <div className="flex flex-col gap-1">
-        <div className={`text-[11px] font-bold uppercase tracking-eyebrow ${sufficient ? "text-go-700" : "text-stop-700"}`}>
+      <div className="group relative flex flex-col gap-1" tabIndex={0}>
+        <div
+          className={`text-[11px] font-bold uppercase tracking-eyebrow underline decoration-dotted underline-offset-4 ${
+            sufficient ? "text-go-700" : "text-stop-700"
+          }`}
+        >
           Capacity
         </div>
         <Stat
@@ -3926,6 +3992,7 @@ function CapacityStat({
         <span className={`text-[11px] ${sufficient ? "text-go-700" : "text-stop-700"}`}>
           {sufficient ? (patientCount > 1 ? `${patientCount} needed` : "available") : `${patientCount} needed — short`}
         </span>
+        {etaBadge}
         <SignalSourceRow
           source={sourceLabel}
           sourceKey={sourceKey}
@@ -3934,25 +4001,33 @@ function CapacityStat({
           tone={sufficient ? "go" : "stop"}
         />
         {checkBtn}
+        {popover}
       </div>
     );
   }
   if (c.capacityAvailable === "available") {
     return (
-      <div className="flex flex-col gap-1">
-        <div className="text-[11px] font-bold uppercase tracking-eyebrow text-go-700">Confidence</div>
+      <div className="group relative flex flex-col gap-1" tabIndex={0}>
+        <div className="text-[11px] font-bold uppercase tracking-eyebrow text-go-700 underline decoration-dotted underline-offset-4">
+          Confidence
+        </div>
         <Stat value={confidencePct} unit="%" tone="go" />
         <span className="text-[11px] text-go-700">beds available</span>
+        {etaBadge}
         <SignalSourceRow source={sourceLabel} sourceKey={sourceKey} observedAt={observedAt} tone="go" />
         {checkBtn}
+        {popover}
       </div>
     );
   }
   if (c.capacityAvailable === "full") {
     return (
-      <div className="flex flex-col gap-1">
-        <div className="text-[11px] font-bold uppercase tracking-eyebrow text-stop-700">Capacity</div>
+      <div className="group relative flex flex-col gap-1" tabIndex={0}>
+        <div className="text-[11px] font-bold uppercase tracking-eyebrow text-stop-700 underline decoration-dotted underline-offset-4">
+          Capacity
+        </div>
         <div className="font-display text-[18px] font-semibold text-stop-700">No beds</div>
+        {etaBadge}
         <SignalSourceRow
           source={sourceLabel}
           sourceKey={sourceKey}
@@ -3961,14 +4036,18 @@ function CapacityStat({
           tone="stop"
         />
         {checkBtn}
+        {popover}
       </div>
     );
   }
   return (
-    <div className="flex flex-col gap-1">
-      <div className="text-[11px] font-bold uppercase tracking-eyebrow text-warn-700">Capacity</div>
+    <div className="group relative flex flex-col gap-1" tabIndex={0}>
+      <div className="text-[11px] font-bold uppercase tracking-eyebrow text-warn-700 underline decoration-dotted underline-offset-4">
+        Capacity
+      </div>
       <div className="font-display text-[18px] font-semibold text-warn-700">Confirm</div>
       <span className="text-[11px] text-warn-700">call to confirm</span>
+      {etaBadge}
       <SignalSourceRow
         source={sourceLabel}
         sourceKey={sourceKey}
@@ -3977,16 +4056,232 @@ function CapacityStat({
         tone="warn"
       />
       {checkBtn}
+      {popover}
     </div>
   );
 }
 
-function CapabilityScoreStat({ score }: { score: number }) {
+function CapacityDetailsTooltip({
+  candidate: c,
+  sourceLabel,
+  confidencePct,
+}: {
+  candidate: RankedCandidate;
+  sourceLabel: string;
+  confidencePct: number;
+}) {
+  const turns = c.capacityTranscript ?? [];
+  const freshness = c.capacityObservedAt ? formatRelativeFreshness(c.capacityObservedAt) : null;
+  const waitText =
+    typeof c.capacityEtaMinutes === "number"
+      ? `~${c.capacityEtaMinutes} min`
+      : c.capacityAvailable === "full"
+        ? "Diversion / no ETA"
+        : "Not reported";
+
   return (
-    <div className="flex flex-col gap-1">
-      <div className="text-[11px] font-bold uppercase tracking-eyebrow text-ink-400">Score</div>
-      <Stat value={score} />
+    <div
+      role="tooltip"
+      className="pointer-events-auto absolute left-0 top-full z-40 hidden w-80 max-w-[calc(100vw-2rem)] pt-2 opacity-0 transition-opacity duration-150 group-hover:block group-hover:opacity-100 group-focus-within:block group-focus-within:opacity-100 sm:w-96"
+    >
+      <div className="rounded-xl border border-ink-200 bg-white p-3.5 text-left shadow-xl">
+        <div className="flex items-center justify-between gap-2 border-b border-ink-100 pb-2">
+          <span className="text-[11px] font-bold uppercase tracking-eyebrow text-ink-500">
+            Capacity &amp; Call Details
+          </span>
+          <span className="rounded-full bg-nav-50 px-2 py-0.5 text-[11px] font-semibold text-nav-800">
+            Intake wait: {waitText}
+          </span>
+        </div>
+
+        <dl className="mt-2.5 space-y-1 text-[11px] text-ink-600">
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-ink-400">Estimated intake wait</dt>
+            <dd className="font-semibold text-ink-900 tabular-nums">{waitText}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-ink-400">Signal source</dt>
+            <dd className="font-medium text-ink-800">
+              {sourceLabel} ({confidencePct}%){freshness ? ` · ${freshness}` : ""}
+            </dd>
+          </div>
+          {c.capacityCoordinator && (
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-ink-400">Answered by</dt>
+              <dd className="font-medium text-ink-800">{c.capacityCoordinator}</dd>
+            </div>
+          )}
+        </dl>
+
+        {c.capacityUnitNote && (
+          <div className="mt-2 rounded-lg border border-ink-100 bg-canvas-50 px-2.5 py-2 text-[11px] leading-relaxed text-ink-700">
+            {c.capacityUnitNote}
+          </div>
+        )}
+
+        <div className="mt-2.5 border-t border-ink-100 pt-2">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-eyebrow text-ink-400">
+              Call Transcript ({turns.length})
+            </span>
+          </div>
+          {turns.length > 0 ? (
+            <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+              {turns.map((turn, idx) => {
+                const isAgent = turn.speaker === "agent";
+                return (
+                  <div
+                    key={`${turn.speaker}-${idx}`}
+                    className={`rounded-lg px-2.5 py-1.5 text-[11px] leading-snug ${
+                      isAgent
+                        ? "border border-ink-100 bg-canvas-50 text-ink-700"
+                        : "border border-go-200 bg-go-50/70 text-ink-900"
+                    }`}
+                  >
+                    <div className="text-[9px] font-bold uppercase tracking-eyebrow text-ink-500">
+                      {turn.speakerLabel}
+                    </div>
+                    <div className="mt-0.5">{turn.text}</div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-[11px] text-ink-400">
+              No call transcript recorded yet. Click <span className="font-semibold">Re-check beds (Call)</span> to run a check and view the full transcript.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CapabilityScoreStat({ candidate: c }: { candidate: RankedCandidate }) {
+  const breakdown = c.scoreBreakdown;
+  const matchedRules = breakdown?.items.filter((i) => i.category === "clinical_rule" && i.matched) ?? [];
+  const unmetRules = breakdown?.items.filter((i) => i.category === "clinical_rule" && !i.matched) ?? [];
+  const capItems = breakdown?.items.filter((i) => i.category === "facility_capability") ?? [];
+  const penaltyItems = breakdown?.items.filter((i) => i.category === "penalty") ?? [];
+  const compositeScore = c.capabilityScore * 100 - c.transportMinutes;
+
+  return (
+    <div className="group relative flex flex-col gap-1" tabIndex={0}>
+      <div className="text-[11px] font-bold uppercase tracking-eyebrow text-ink-400 underline decoration-dotted underline-offset-4">
+        Score
+      </div>
+      <Stat value={c.capabilityScore} />
       <span className="text-[11px] text-ink-400">ABA + capability</span>
+
+      <div
+        role="tooltip"
+        className="pointer-events-auto absolute right-0 top-full z-40 hidden w-80 max-w-[calc(100vw-2rem)] pt-2 opacity-0 transition-opacity duration-150 group-hover:block group-hover:opacity-100 group-focus-within:block group-focus-within:opacity-100 sm:w-96"
+      >
+        <div className="rounded-xl border border-ink-200 bg-white p-3.5 text-left shadow-xl">
+          <div className="flex items-center justify-between gap-2 border-b border-ink-100 pb-2">
+            <span className="text-[11px] font-bold uppercase tracking-eyebrow text-ink-500">
+              Score Breakdown
+            </span>
+            <span className="font-display text-[13px] font-semibold tabular-nums text-ink-900">
+              {c.capabilityScore} pts
+            </span>
+          </div>
+
+          {breakdown ? (
+            <div className="mt-2.5 max-h-64 space-y-2.5 overflow-y-auto pr-1 text-[11px]">
+              <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-ink-100 bg-canvas-50 p-2 text-center">
+                <div>
+                  <div className="text-[9px] font-bold uppercase tracking-eyebrow text-ink-400">Clinical Rules</div>
+                  <div className="font-semibold tabular-nums text-ink-900">+{breakdown.rulePoints}</div>
+                </div>
+                <div>
+                  <div className="text-[9px] font-bold uppercase tracking-eyebrow text-ink-400">Facility Tags</div>
+                  <div className="font-semibold tabular-nums text-ink-900">+{breakdown.capabilityPoints}</div>
+                </div>
+                <div>
+                  <div className="text-[9px] font-bold uppercase tracking-eyebrow text-ink-400">Penalty</div>
+                  <div className="font-semibold tabular-nums text-ink-900">{breakdown.penaltyPoints}</div>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1 text-[10px] font-bold uppercase tracking-eyebrow text-ink-400">
+                  Clinical &amp; ABA Rule Hits ({matchedRules.length})
+                </div>
+                {matchedRules.length > 0 ? (
+                  <div className="space-y-1">
+                    {matchedRules.map((item, i) => (
+                      <div key={`rule-${i}`} className="flex items-start justify-between gap-2 text-ink-700">
+                        <span>{item.label}</span>
+                        <span className="shrink-0 font-semibold tabular-nums text-go-700">+{item.points}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-ink-400">No case-specific rule bonuses matched.</div>
+                )}
+                {unmetRules.length > 0 && (
+                  <div className="mt-1.5 space-y-1 border-t border-ink-100/70 pt-1.5">
+                    {unmetRules.map((item, i) => (
+                      <div key={`unmet-${i}`} className="flex items-start justify-between gap-2 text-ink-400">
+                        <span>{item.label} (lacks {item.tag?.replace(/_/g, " ")})</span>
+                        <span className="shrink-0 tabular-nums">+0</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-ink-100 pt-2">
+                <div className="mb-1 text-[10px] font-bold uppercase tracking-eyebrow text-ink-400">
+                  Hospital Capability Weighting
+                </div>
+                <div className="space-y-1">
+                  {capItems.map((item, i) => (
+                    <div
+                      key={`cap-${i}`}
+                      className={`flex items-center justify-between gap-2 ${
+                        item.matched ? "text-ink-700" : "text-ink-400"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      <span
+                        className={`shrink-0 font-semibold tabular-nums ${
+                          item.matched ? "text-go-700" : "text-ink-400"
+                        }`}
+                      >
+                        {item.matched ? `+${item.points}` : "+0"}
+                      </span>
+                    </div>
+                  ))}
+                  {penaltyItems.map((item, i) => (
+                    <div key={`pen-${i}`} className="flex items-center justify-between gap-2 text-stop-700">
+                      <span>{item.label}</span>
+                      <span className="shrink-0 font-semibold tabular-nums">{item.points}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2.5 space-y-1.5 text-[11px] text-ink-600">
+              <p>
+                Sum of matched ABA referral rule weights plus hospital capability bonuses (ABA Burn +10, Pediatric Burn +6, Level 1 Trauma +4, HEMS +2).
+              </p>
+              {c.reasoning && (
+                <div className="rounded-lg border border-ink-100 bg-canvas-50 px-2.5 py-2 text-ink-700">
+                  {c.reasoning}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-ink-100 pt-2 text-[10px] text-ink-500">
+            <span>Rank composite: ({c.capabilityScore} × 100) − {c.transportMinutes} min</span>
+            <span className="font-semibold tabular-nums text-ink-800">{compositeScore.toLocaleString()}</span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

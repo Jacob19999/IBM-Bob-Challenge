@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseService } from "@triaggent/shared";
 import { hasSupabaseServiceConfig } from "@triaggent/capability-registry";
-import { UUID_RE } from "../_lib/capacity-sim";
+import { extractCapacityCallDetails, UUID_RE } from "../_lib/capacity-sim";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,9 +52,27 @@ export async function GET(req: Request) {
       if (!byHid.has(hid)) byHid.set(hid, row as Record<string, unknown>);
     }
 
+    const details = await extractCapacityCallDetails(
+      Array.from(byHid.entries()).map(([hospitalId, row]) => ({
+        hospitalId,
+        rawPayload: (row.raw_payload as Record<string, unknown> | null) ?? null,
+      })),
+    );
+
     return NextResponse.json(
       {
-        signals: ids.map((hid) => byHid.get(hid) ?? { hospital_id: hid, available: null, source: null }),
+        signals: ids.map((hid) => {
+          const row = byHid.get(hid);
+          if (!row) return { hospital_id: hid, available: null, source: null };
+          const d = details.get(hid);
+          return {
+            ...row,
+            eta_minutes: d?.etaMinutes ?? null,
+            unit_note: d?.unitNote ?? null,
+            coordinator: d?.coordinator ?? null,
+            transcript_turns: d?.transcriptTurns ?? [],
+          };
+        }),
       },
       { headers: NO_STORE_HEADERS },
     );

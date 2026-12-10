@@ -867,6 +867,103 @@ export async function parseHospitalCapacityReply(text: string): Promise<{
   };
 }
 
+export interface CapacityCallDetail {
+  etaMinutes: number | null;
+  unitNote: string | null;
+  coordinator: string | null;
+  transcriptTurns: SimulatedCallTurn[];
+}
+
+/**
+ * Extracts ETA, unit summary note, coordinator, and call transcript turns from
+ * `capacity_signals.raw_payload`, falling back to `call_log.raw_webhook` in a
+ * single batched query for live Retell calls whose transcript lives in webhook logs.
+ */
+export async function extractCapacityCallDetails(
+  rows: Array<{
+    hospitalId: string;
+    hospitalName?: string;
+    rawPayload?: Record<string, unknown> | null;
+  }>,
+): Promise<Map<string, CapacityCallDetail>> {
+  const details = new Map<string, CapacityCallDetail>();
+  const pendingCallIds = new Map<string, { hospitalId: string; hospitalName: string }>();
+
+  for (const row of rows) {
+    const rp = row.rawPayload ?? {};
+    const etaRaw = rp.eta_minutes;
+    const etaMinutes =
+      typeof etaRaw === "number" && Number.isFinite(etaRaw)
+        ? Math.max(0, Math.round(etaRaw))
+        : null;
+    const unitNote = typeof rp.unit_note === "string" && rp.unit_note.trim() ? rp.unit_note.trim() : null;
+    const coordinator =
+      typeof rp.coordinator === "string" && rp.coordinator.trim() ? rp.coordinator.trim() : null;
+
+    const rawTurns = Array.isArray(rp.transcript_turns) ? rp.transcript_turns : [];
+    const transcriptTurns: SimulatedCallTurn[] = rawTurns
+      .filter(
+        (t): t is SimulatedCallTurn =>
+          Boolean(t) &&
+          typeof t === "object" &&
+          typeof (t as SimulatedCallTurn).text === "string" &&
+          typeof (t as SimulatedCallTurn).speakerLabel === "string",
+      )
+      .map((t) => ({
+        speaker:
+          t.speaker === "hospital" || t.speaker === "clinician" ? t.speaker : "agent",
+        speakerLabel: t.speakerLabel,
+        text: t.text,
+      }));
+
+    details.set(row.hospitalId, { etaMinutes, unitNote, coordinator, transcriptTurns });
+
+    const callId = typeof rp.call_id === "string" ? rp.call_id.trim() : "";
+    if (callId && transcriptTurns.length === 0) {
+      pendingCallIds.set(callId, {
+        hospitalId: row.hospitalId,
+        hospitalName: row.hospitalName ?? "Receiving Hospital",
+      });
+    }
+  }
+
+  if (pendingCallIds.size > 0 && hasSupabaseServiceConfig()) {
+    try {
+      const { data: logs } = await supabaseService()
+        .from("call_log")
+        .select("retell_call_id, raw_webhook")
+        .in("retell_call_id", Array.from(pendingCallIds.keys()));
+      for (const log of logs ?? []) {
+        const callId = log.retell_call_id as string | null;
+        if (!callId) continue;
+        const target = pendingCallIds.get(callId);
+        if (!target) continue;
+        const existing = details.get(target.hospitalId);
+        if (!existing) continue;
+        const callObj = (log.raw_webhook as { call?: Record<string, unknown> } | null)?.call;
+        if (!callObj) continue;
+        const transcriptStr = typeof callObj.transcript === "string" ? callObj.transcript : null;
+        const parsedTurns = parseRetellTranscript(transcriptStr, target.hospitalName);
+        if (parsedTurns.length > 0) {
+          existing.transcriptTurns = parsedTurns;
+        }
+        const analysis = callObj.call_analysis as Record<string, unknown> | undefined;
+        if (!existing.unitNote && typeof analysis?.call_summary === "string" && analysis.call_summary.trim()) {
+          existing.unitNote = analysis.call_summary.trim();
+        }
+        const custom = analysis?.custom_analysis_data as Record<string, unknown> | undefined;
+        if (existing.etaMinutes === null && typeof custom?.eta_minutes === "number") {
+          existing.etaMinutes = Math.max(0, Math.round(custom.eta_minutes));
+        }
+      }
+    } catch {
+      /* non-blocking: return what we extracted from raw_payload */
+    }
+  }
+
+  return details;
+}
+
 async function resolveSafeCaseId(caseId?: string | null): Promise<string | null> {
   if (!caseId || !UUID_RE.test(caseId) || !hasSupabaseServiceConfig()) return null;
   try {
@@ -888,6 +985,7 @@ export async function persistCapacityUpdate(
     maskedPhone?: string | null;
     durationSeconds?: number;
     resolvedUuid?: string | null;
+    turns?: SimulatedCallTurn[];
   },
 ): Promise<{ persistedSignal: boolean; persistedCallLog: boolean }> {
   let persistedSignal = false;
@@ -922,6 +1020,7 @@ export async function persistCapacityUpdate(
           tier_label: update.tierLabel ?? null,
           bed_type: update.bedTypeLabel ?? null,
           judge_phone_masked: meta.maskedPhone ?? null,
+          transcript_turns: meta.turns ? meta.turns.slice(0, 30) : null,
         },
       });
       persistedSignal = !sigErr;
