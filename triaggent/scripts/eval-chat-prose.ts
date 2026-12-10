@@ -105,6 +105,31 @@ function check(name: string, ok: boolean, detail: string) {
   check("no duplicated citation", s === "Initial triage should follow a reverse triage system [2].", s);
 }
 
+// 5c. Referral-criteria lists: the lead-in never stands alone; a bare item is quoted as a criterion.
+{
+  const section = "American Burn Association — Burn Center Referral Criteria > Patients who should be referred to a burn center";
+  const lead = claim({ quote: "A burn center transfer is appropriate when any one of the following applies:", category: "transfer_rule", title: "Referral / Transfer Rule" });
+  lead.verifiedSpans[0]!.sectionPath = section;
+  check("list lead-in omitted", claimSentence(lead) === null, String(claimSentence(lead)));
+  const item = claim({ quote: "**Partial-thickness burns greater than 10% total body surface area (TBSA).**", sourceNum: 4, title: "Wound & Thermal Care — Patients who should be referred to a burn center" });
+  item.verifiedSpans[0]!.sectionPath = section;
+  const s = claimSentence(item) ?? "";
+  check("criterion item quoted", s === "One listed referral criterion is “Partial-thickness burns greater than 10% total body surface area (TBSA)” [4].", s);
+}
+
+// 5d. Spoken lead-ins are dropped before retrieval; plain questions are untouched.
+{
+  const { stripSpokenLeadIn } = await import("../packages/clinical-rag/src/chat-agent.js");
+  const cases: Array<[string, string]> = [
+    ["hey can you talk to me more about what is the aba burn criteria", "what is the aba burn criteria"],
+    ["um so could you tell me a bit more about escharotomy", "escharotomy"],
+    ["Can I put butter on this burn?", "Can I put butter on this burn?"],
+    ["What should we NOT apply to this burn?", "What should we NOT apply to this burn?"],
+    ["hey", "hey"],
+  ];
+  for (const [input, want] of cases) check(`lead-in: ${input}`, stripSpokenLeadIn(input) === want, stripSpokenLeadIn(input));
+}
+
 // 6. Composer: guard callback removes unsafe sentences; rates dropped without weight.
 {
   const ice = claim({ quote: "Apply ice to the burn for ten minutes.", origin: "granite", category: "wound_thermal", text: "Apply ice to the burn for ten minutes." });

@@ -22,7 +22,24 @@ const BAD_FRAGMENT_START_RX =
 const LIST_MARK_RX = /\s[-–—]\s|\s\/\s.*\s\/\s|:\s|\b(?:systematic review|meta-analysis|et al)\b/i;
 
 function readsAsStatement(text: string): boolean {
+  // A list lead-in ("…when any one of the following applies:") is not a statement.
+  if (/:\s*$/.test(text.trim())) return false;
   return VERB_RX.test(text) && !BAD_FRAGMENT_START_RX.test(text) && !LIST_MARK_RX.test(text);
+}
+
+/** Markdown list/emphasis markup around a verbatim item ("- **Partial-thickness…**"). */
+function stripListMarkup(text: string): string {
+  return text
+    .replace(/^\s*(?:[-*•]|\d{1,2}[.)])\s+/, "")
+    .replace(/\*\*|__/g, "")
+    .trim();
+}
+
+/** The span sits in a referral/transfer criteria list. */
+function isCriteriaListItem(c: VerifiedClaim): boolean {
+  const span = c.verifiedSpans[0];
+  const where = `${span?.sectionPath ?? ""} ${c.title}`;
+  return /\b(?:refer(?:ral|red)?|transfer)\b/i.test(where) && /\b(?:criteri\w*|should be referred|referred to|transfer is appropriate|referral)\b/i.test(where);
 }
 
 const MAX_EXTRA_SENTENCES = 3;
@@ -129,8 +146,16 @@ export function claimSentence(c: VerifiedClaim, index = 0): string | null {
   }
   const span = c.verifiedSpans[0];
   if (!span) return null;
-  const sentence = speakableQuoteSentence(span.quote, 40);
+  // A list lead-in ("…when any one of the following applies:") never stands alone.
+  if (/:\s*$/.test(span.quote.trim())) return null;
+  const raw = speakableQuoteSentence(stripListMarkup(span.quote), 40);
+  const sentence = raw ? stripListMarkup(raw) : null;
   if (sentence) {
+    // A bare item from a referral-criteria list ("Partial-thickness burns
+    // greater than 10% TBSA") is quoted as a listed criterion, verbatim.
+    if (!VERB_RX.test(sentence) && isCriteriaListItem(c) && countWords(sentence) <= 25 && !/:\s*$/.test(sentence)) {
+      return withRefs(`One listed referral criterion is “${sentence.replace(/[.;:,\s]+$/, "")}”`, refs);
+    }
     if (DANGLING_START_RX.test(sentence) || !readsAsStatement(sentence)) return null;
     return render(cautionPhrasing(c, sentence));
   }
