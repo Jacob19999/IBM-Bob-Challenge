@@ -112,18 +112,19 @@ export function AppExperienceProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppExperienceContext.Provider value={{ openArchitecture, openTour, theme, toggleTheme }}>
-      {children}
-      <MobileBottomNav />
-      <ArchitectureModal
-        open={archOpen}
-        initialTab={archTab}
-        onClose={() => setArchOpen(false)}
-      />
       <GuidedTour
         open={tourOpen}
         onClose={() => setTourOpen(false)}
         onOpenArchitecture={() => openArchitecture("system")}
-      />
+      >
+        {children}
+        <MobileBottomNav />
+        <ArchitectureModal
+          open={archOpen}
+          initialTab={archTab}
+          onClose={() => setArchOpen(false)}
+        />
+      </GuidedTour>
     </AppExperienceContext.Provider>
   );
 }

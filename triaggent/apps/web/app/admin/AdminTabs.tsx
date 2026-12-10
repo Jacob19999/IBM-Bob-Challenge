@@ -70,6 +70,7 @@ export function AdminTabs({
     <div>
       <div
         role="tablist"
+        data-tour="ops-views"
         className="mb-6 inline-flex rounded-clinical border border-ink-100 bg-white p-1 shadow-sm"
       >
         <TabButton active={tab === "cases"} onClick={() => selectTab("cases")}>

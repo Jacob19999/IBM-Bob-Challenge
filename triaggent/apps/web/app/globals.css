@@ -124,6 +124,12 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
+[data-tour-current] {
+  outline: 2px solid #e35a30;
+  outline-offset: 3px;
+  scroll-margin-top: 6rem;
+}
+
 @layer components {
 
   /* ------------------------------------------------------------------

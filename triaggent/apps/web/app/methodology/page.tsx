@@ -301,7 +301,7 @@ export default function MethodologyPage() {
       </section>
 
       {/* 4. End-to-End Decision Pipeline */}
-      <section id="pipeline" className="mx-auto mt-16 max-w-5xl scroll-mt-20 px-4 md:px-8">
+      <section id="pipeline" data-tour="pipeline" className="mx-auto mt-16 max-w-5xl scroll-mt-20 px-4 md:px-8">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <SectionLabel>04 — Workflow &amp; Architecture</SectionLabel>

@@ -1,109 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { Route } from "next";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  ArrowRightIcon,
-  Badge,
-  BrandLogo,
-  CloseIcon,
-  CompassIcon,
-  LayersIcon,
-} from "./ui";
+import { TOUR_STEPS, type TourResultView } from "./guided-tour-steps";
+import { ArrowRightIcon, CloseIcon, CompassIcon } from "./ui";
 
-const TOUR_STORAGE_KEY = "burnroute:tour:v1:completed";
+const TOUR_STORAGE_KEY = "burnroute:tour:v2:completed";
+const resultViewContext = createContext<TourResultView | undefined>(undefined);
+const focusable = 'button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex="0"]';
 
-interface TourStep {
-  id: string;
-  eyebrow: string;
-  title: string;
-  audienceTag: string;
-  description: string;
-  highlights: string[];
-  targetSelector?: string;
-  routeHint?: string;
+type RunState = "idle" | "running" | "failed" | "ready";
+interface PageState {
+  targetVisible: boolean;
+  presetSelected: boolean;
+  run: RunState;
 }
 
-const TOUR_STEPS: TourStep[] = [
-  {
-    id: "welcome",
-    eyebrow: "Step 1 of 5 · Welcome",
-    title: "Burn transfer routing + verified clinical copilot",
-    audienceTag: "First Responders & Judges",
-    description:
-      "BurnRoute ranks regional burn & Level 1 trauma centers in seconds using ABA B01–B17 rules, live bed signals, and OSRM/HEMS transport times — paired with a fail-closed, source-cited stabilization copilot.",
-    highlights: [
-      "Zero patient names, MRNs, or SSNs required at intake",
-      "Works on ambulance-bay phones, iPads, and desktop consoles",
-      "Urgent call? Tap 'Skip to Triage' anytime to jump straight in",
-    ],
-    targetSelector: '[data-tour="hero-cta"]',
-  },
-  {
-    id: "intake",
-    eyebrow: "Step 2 of 5 · Rapid Intake",
-    title: "30-second field intake & 1-tap judge scenarios",
-    audienceTag: "EMS / Rural ED",
-    description:
-      "Enter a 5-digit ZIP (or tap Use My Location), age, TBSA%, and burn mechanism. Judges can also load 5 pre-built Minnesota scenarios — including HF chemical decon, 2-leg trauma staging, and missing-weight safety tests.",
-    highlights: [
-      "Optional clinical depth, airway, and trauma fields collapse neatly on mobile",
-      "Saves locally so accidental refreshes never lose an active patient",
-    ],
-    targetSelector: '[data-tour="demo-presets"]',
-  },
-  {
-    id: "routing",
-    eyebrow: "Step 3 of 5 · Routing & Pre-Notif",
-    title: "Ground vs. HEMS air & 2-leg trauma staging",
-    audienceTag: "Transfer Dispatch",
-    description:
-      "Every candidate hospital shows road-routed OSRM time alongside weather-gated HEMS air time (135 kts + 37 min overhead). When concomitant trauma dominates, BurnRoute stages Leg 1 (Level 1 Trauma) before Leg 2 (Burn Center).",
-    highlights: [
-      "Auditable capability score + live bed confidence badges",
-      "1-tap voice briefing & automated hospital pre-notification preview",
-    ],
-    targetSelector: '[data-tour="triage-tabs"]',
-  },
-  {
-    id: "copilot",
-    eyebrow: "Step 4 of 5 · Source-Cited Copilot",
-    title: "Every agent response cites verbatim corpus spans",
-    audienceTag: "FDA §3060 CDS Safety",
-    description:
-      "Powered by 103 authoritative guidelines (4,616 passages) and a 6,896-node GV100 knowledge graph, every copilot answer carries clickable [n] citations, inline verbatim quotes, and replayable AST fluid math.",
-    highlights: [
-      "Weight missing? Fluid calculator safely abstains — never guesses 70 kg",
-      "Claims without exact character-offset spans fail closed & are withheld",
-    ],
-  },
-  {
-    id: "arch",
-    eyebrow: "Step 5 of 5 · Architecture & Ops",
-    title: "Explore the technical stack & live MN network",
-    audienceTag: "Judges & Reviewers",
-    description:
-      "Open the interactive Technical Architecture drawer anytime from the header, read the full Methodology & Security documentation, or inspect active regional cases in the Minnesota Operations view.",
-    highlights: [
-      "Header 'Architecture' button opens the 4-tab system diagram anywhere",
-      "Launch a pre-filled emergency case right now to test the full pipeline",
-    ],
-    targetSelector: '[data-tour="arch-button"]',
-  },
-];
+const emptyPageState: PageState = { targetVisible: false, presetSelected: false, run: "idle" };
 
-export function markTourCompleted() {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(TOUR_STORAGE_KEY, "1");
-  } catch {
-    /* noop */
-  }
+export function useTourResultView() {
+  return useContext(resultViewContext);
 }
 
-export function isTourCompleted(): boolean {
-  if (typeof window === "undefined") return true;
+export function isTourCompleted() {
   try {
     return window.localStorage.getItem(TOUR_STORAGE_KEY) === "1";
   } catch {
@@ -111,275 +30,236 @@ export function isTourCompleted(): boolean {
   }
 }
 
+function findTarget(name: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`))
+    .find((element) => element.getClientRects().length > 0);
+}
+
+function showTarget(target: HTMLElement, focus: boolean) {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({ block: "start", behavior: reducedMotion ? "instant" : "smooth" });
+  if (focus) {
+    const control = target.matches(focusable) ? target : target.querySelector<HTMLElement>(focusable);
+    control?.focus({ preventScroll: true });
+  }
+}
+
 export function GuidedTour({
   open,
+  children,
   onClose,
   onOpenArchitecture,
 }: {
   open: boolean;
+  children: ReactNode;
   onClose: () => void;
   onOpenArchitecture: () => void;
 }) {
-  const [stepIdx, setStepIdx] = useState(0);
-  const [spotlightRect, setSpotlightRect] = useState<DOMRect | null>(null);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [minimized, setMinimized] = useState(false);
+  const [page, setPage] = useState<PageState>(emptyPageState);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const pathname = usePathname();
   const router = useRouter();
+  const step = TOUR_STEPS[stepIndex]!;
+  const onStepPage = !step.route || pathname === step.route;
+  const isLast = stepIndex === TOUR_STEPS.length - 1;
 
-  const step = TOUR_STEPS[stepIdx] ?? TOUR_STEPS[0]!;
-  const isLast = stepIdx === TOUR_STEPS.length - 1;
-
-  // Reset to step 0 each time the tour is opened
-  useEffect(() => {
-    if (open) setStepIdx(0);
-  }, [open]);
-
-  // Spotlight target element if visible on current page
-  useEffect(() => {
-    if (!open) {
-      setSpotlightRect(null);
-      return;
-    }
-
-    const selector = step.targetSelector;
-    function updateRect() {
-      if (!selector) {
-        setSpotlightRect(null);
-        return;
-      }
-      const el = document.querySelector(selector);
-      if (!el) {
-        setSpotlightRect(null);
-        return;
-      }
-      const rect = el.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) {
-        setSpotlightRect(null);
-        return;
-      }
-      setSpotlightRect(rect);
-    }
-
-    if (selector) {
-      const el = document.querySelector(selector);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-    }
-
-    const timer = window.setTimeout(updateRect, 180);
-    window.addEventListener("resize", updateRect);
-    window.addEventListener("scroll", updateRect, { passive: true });
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("resize", updateRect);
-      window.removeEventListener("scroll", updateRect);
-    };
-  }, [open, stepIdx, step.targetSelector, pathname]);
-
-  // Keyboard navigation
   useEffect(() => {
     if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        markTourCompleted();
-        onClose();
-      } else if (e.key === "ArrowRight") {
-        setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1));
-      } else if (e.key === "ArrowLeft") {
-        setStepIdx((i) => Math.max(0, i - 1));
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && !minimized) titleRef.current?.focus({ preventScroll: true });
+  }, [open, stepIndex, minimized]);
+
+  useEffect(() => {
+    if (!open || !onStepPage) return;
+    let frame = 0;
+    let currentTarget: HTMLElement | undefined;
+    let lastScrolledTarget: HTMLElement | undefined;
+
+    function syncPage() {
+      const target = findTarget(step.target);
+      const presetSelected = Boolean(document.querySelector('[data-tour="demo-presets"] [aria-pressed="true"]'));
+      const run = document.querySelector<HTMLElement>("[data-tour-run-state]")?.dataset.tourRunState as RunState | undefined;
+      setPage((previous) => {
+        const next = { targetVisible: Boolean(target), presetSelected, run: run ?? "idle" };
+        return previous.targetVisible === next.targetVisible && previous.presetSelected === next.presetSelected && previous.run === next.run
+          ? previous
+          : next;
+      });
+      if (target !== currentTarget) {
+        currentTarget?.removeAttribute("data-tour-current");
+        currentTarget = target;
+      }
+      if (minimized) return;
+      target?.setAttribute("data-tour-current", "");
+      if (target && target !== lastScrolledTarget) {
+        lastScrolledTarget = target;
+        showTarget(target, false);
       }
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
 
-  if (!open) return null;
+    function scheduleSync() {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(syncPage);
+    }
 
-  function finishAndClose() {
-    markTourCompleted();
-    onClose();
+    const observer = new MutationObserver(scheduleSync);
+    observer.observe(document.querySelector("main") ?? document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["aria-pressed", "data-tour-run-state"],
+    });
+    window.addEventListener("resize", scheduleSync);
+    scheduleSync();
+    return () => {
+      observer.disconnect();
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", scheduleSync);
+      currentTarget?.removeAttribute("data-tour-current");
+    };
+  }, [open, onStepPage, pathname, step.target, minimized]);
+
+  function goTo(nextIndex: number) {
+    const next = TOUR_STEPS[nextIndex];
+    if (!next) return;
+    setStepIndex(nextIndex);
+    if (next.route && pathname !== next.route) router.push(next.route, { scroll: false });
   }
 
-  function jumpToDemoCase() {
-    markTourCompleted();
+  function finish() {
+    try {
+      window.localStorage.setItem(TOUR_STORAGE_KEY, "1");
+    } catch {
+      // The tour can still close if storage is unavailable.
+    }
     onClose();
-    router.push("/intake?preset=rural-flame-inhalation" as Route);
+    setStepIndex(0);
+    setMinimized(false);
+    setPage(emptyPageState);
   }
 
-  function jumpToTriage() {
-    markTourCompleted();
-    onClose();
-    router.push("/intake");
-  }
+  const missingCase = Boolean(step.view) && page.run !== "ready";
+  const waitingForPreset = step.waitFor === "preset" && !page.presetSelected;
+  const waitingForRank = step.waitFor === "rank" && page.run !== "ready";
+  const status = !onStepPage
+    ? "Open this step’s page to continue."
+    : missingCase
+      ? "Run a demo case to view these results."
+      : waitingForPreset
+        ? "Choose a demo case on the page."
+        : waitingForRank
+          ? page.run === "running"
+            ? "Ranking receiving hospitals…"
+            : page.run === "failed"
+              ? "Ranking failed. Check the message on the intake form and try again."
+              : "Run the recommendation on the page to continue."
+          : null;
+  const mobileOffset = pathname === "/intake"
+    ? "bottom-[calc(6rem+env(safe-area-inset-bottom))]"
+    : "bottom-[calc(4rem+env(safe-area-inset-bottom))]";
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="BurnRoute Guided Tour"
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
-    >
-      {/* Dimmed backdrop */}
-      <div
-        className="fixed inset-0 bg-ink-900/60 backdrop-blur-[2px]"
-        onClick={finishAndClose}
-      />
-
-      {/* Desktop spotlight highlight ring */}
-      {spotlightRect && (
-        <div
-          aria-hidden
-          className="pointer-events-none fixed z-50 hidden rounded-2xl ring-4 ring-emergency-500/80 ring-offset-4 ring-offset-white/30 transition-all duration-200 md:block"
-          style={{
-            top: Math.max(4, spotlightRect.top - 6),
-            left: Math.max(4, spotlightRect.left - 6),
-            width: spotlightRect.width + 12,
-            height: spotlightRect.height + 12,
-          }}
-        />
-      )}
-
-      {/* Tour Card — mobile bottom sheet, desktop centered dialog */}
-      <div
-        className="relative z-50 w-full max-w-lg overflow-hidden rounded-t-3xl border border-ink-100 bg-white shadow-2xl sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
+    <resultViewContext.Provider value={open && onStepPage ? step.view : undefined}>
+      {children}
+      {open && <aside
+        aria-label="BurnRoute guided tour"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") finish();
+        }}
+        className={`fixed inset-x-3 ${mobileOffset} z-40 ml-auto w-auto max-w-sm overflow-hidden rounded-card border border-ink-200 bg-white shadow-2xl dark:border-[#354253] dark:bg-[#131820] md:bottom-5 md:left-auto md:right-5 md:w-[368px]`}
       >
-        {/* Progress bar */}
-        <div className="h-1.5 w-full bg-ink-100">
-          <div
-            className="h-full bg-emergency-600 transition-all duration-300"
-            style={{ width: `${((stepIdx + 1) / TOUR_STEPS.length) * 100}%` }}
-          />
+        <div
+          role="progressbar"
+          aria-label="Guided tour progress"
+          aria-valuemin={0}
+          aria-valuemax={TOUR_STEPS.length}
+          aria-valuenow={stepIndex + 1}
+          className="h-1 bg-ink-100 dark:bg-[#26303d]"
+        >
+          <div className="h-full bg-emergency-600 motion-safe:transition-[width]" style={{ width: `${((stepIndex + 1) / TOUR_STEPS.length) * 100}%` }} />
         </div>
-
-        <div className="p-5 sm:p-6">
-          {/* Header */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emergency-50 text-emergency-600">
-                <CompassIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-eyebrow text-emergency-700">
-                  {step.eyebrow}
-                </div>
-                <div className="mt-0.5 flex items-center gap-2">
-                  <BrandLogo compact subtitle={false} />
-                  <Badge tone="info" size="sm">{step.audienceTag}</Badge>
-                </div>
-              </div>
-            </div>
+        <div className="flex items-center gap-2 px-3 py-2.5">
+          <CompassIcon aria-hidden className="h-4 w-4 shrink-0 text-emergency-600" />
+          <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink-700 dark:text-[#cbd5e1]">
+            Tour · {stepIndex + 1}/{TOUR_STEPS.length} · {step.section}
+          </p>
+          <button
+            type="button"
+            aria-expanded={!minimized}
+            aria-controls="burnroute-tour-step"
+            onClick={() => setMinimized((current) => !current)}
+            className="min-h-9 px-2 text-xs font-semibold text-nav-800 hover:underline dark:text-[#b7d2f0]"
+          >
+            {minimized ? "Show guide" : "Minimize"}
+          </button>
+          <button
+            type="button"
+            aria-label="Close guided tour"
+            onClick={finish}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-600 hover:bg-canvas-100 dark:text-[#cbd5e1] dark:hover:bg-[#26303d]"
+          >
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        </div>
+        <div id="burnroute-tour-step" hidden={minimized}>
+          <div key={stepIndex} className="max-h-[32dvh] overflow-y-auto px-4 pb-3 md:max-h-[45dvh]">
+            <h2 ref={titleRef} tabIndex={-1} className="font-display text-lg font-bold leading-tight text-ink-900 outline-none dark:text-[#eef2f6]">{step.title}</h2>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-ink-700 dark:text-[#cbd5e1]">{step.description}</p>
+            {step.details?.map((detail) => (
+              <p key={detail} className="mt-2 text-xs leading-relaxed text-ink-600 dark:text-[#9eadbf]">{detail}</p>
+            ))}
+            {status && (
+              <p role="status" className="mt-2 rounded-lg bg-nav-50 px-2.5 py-1.5 text-xs font-semibold text-nav-800 dark:bg-[#1c2939] dark:text-[#c2d9f5]">{status}</p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink-100 px-3 py-2 dark:border-[#26303d]">
+            {stepIndex === 0 ? (
+              <button type="button" onClick={() => { finish(); router.push("/intake"); }} className="min-h-10 px-1 text-xs font-semibold text-ink-600 hover:underline dark:text-[#cbd5e1]">Skip to triage</button>
+            ) : (
+              <button type="button" onClick={() => goTo(stepIndex - 1)} className="min-h-10 px-1 text-xs font-semibold text-ink-600 hover:underline dark:text-[#cbd5e1]">Back</button>
+            )}
+            {onStepPage && page.targetVisible && stepIndex > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = findTarget(step.target);
+                  if (target) showTarget(target, true);
+                }}
+                className="min-h-10 px-1 text-xs font-semibold text-nav-800 hover:underline dark:text-[#b7d2f0]"
+              >
+                Show on page
+              </button>
+            )}
+            {isLast && onStepPage && (
+              <button type="button" onClick={onOpenArchitecture} className="min-h-10 px-1 text-xs font-semibold text-nav-800 hover:underline dark:text-[#b7d2f0]">Architecture</button>
+            )}
             <button
               type="button"
-              onClick={finishAndClose}
-              aria-label="Skip guided tour"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-ink-100 text-ink-400 transition hover:bg-ink-50 hover:text-ink-900"
+              onClick={() => {
+                if (!onStepPage && step.route) router.push(step.route, { scroll: false });
+                else if (missingCase) goTo(1);
+                else if (isLast) finish();
+                else goTo(stepIndex + 1);
+              }}
+              disabled={onStepPage && (waitingForPreset || waitingForRank)}
+              className="ml-auto inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-emergency-700 px-3 text-xs font-semibold text-white hover:bg-emergency-800 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-600 dark:disabled:bg-[#26303d] dark:disabled:text-[#a9b8cb]"
             >
-              <CloseIcon className="h-4 w-4" />
+              {!onStepPage ? "Open page" : missingCase ? "Choose a demo case" : isLast ? "Finish" : stepIndex === 0 ? "Start tour" : "Next"}
+              <ArrowRightIcon aria-hidden className="h-4 w-4" />
             </button>
           </div>
-
-          {/* Content */}
-          <h3 className="mt-4 font-display text-[20px] font-bold leading-snug text-ink-900 sm:text-[22px]">
-            {step.title}
-          </h3>
-          <p className="mt-2 text-[14px] leading-relaxed text-ink-600">
-            {step.description}
-          </p>
-
-          <ul className="mt-4 space-y-2 rounded-2xl border border-ink-100 bg-canvas-50 p-3.5">
-            {step.highlights.map((h) => (
-              <li key={h} className="flex items-start gap-2 text-[13px] text-ink-700">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emergency-600" />
-                <span>{h}</span>
-              </li>
-            ))}
-          </ul>
-
-          {/* Step dots */}
-          <div className="mt-4 flex items-center justify-center gap-1.5">
-            {TOUR_STEPS.map((s, idx) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-label={`Go to step ${idx + 1}`}
-                onClick={() => setStepIdx(idx)}
-                className={`h-2 rounded-full transition-all ${
-                  idx === stepIdx ? "w-6 bg-emergency-600" : "w-2 bg-ink-200 hover:bg-ink-300"
-                }`}
-              />
-            ))}
-          </div>
-
-          {/* Actions */}
-          <div
-            className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 pt-4"
-            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-          >
-            <div className="flex items-center gap-2">
-              {stepIdx > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                  className="min-h-[40px] rounded-xl border border-ink-200 bg-white px-3.5 text-[13px] font-semibold text-ink-700 hover:bg-ink-50"
-                >
-                  Back
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={jumpToTriage}
-                  className="min-h-[40px] rounded-xl border border-ink-200 bg-white px-3 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 hover:text-ink-900"
-                >
-                  Skip to Triage
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={finishAndClose}
-                className="min-h-[40px] px-2 text-[12px] font-semibold text-ink-400 hover:text-ink-700"
-              >
-                Dismiss
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {isLast ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      finishAndClose();
-                      onOpenArchitecture();
-                    }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3 text-[12px] font-semibold text-ink-800 hover:bg-ink-50"
-                  >
-                    <LayersIcon className="h-4 w-4 text-emergency-600" />
-                    <span>Architecture</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={jumpToDemoCase}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emergency-600 px-4 text-[13px] font-semibold text-white shadow-sm hover:bg-emergency-700"
-                  >
-                    <span>Try Demo Case</span>
-                    <ArrowRightIcon className="h-4 w-4" />
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1))}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-ink-900 px-4 text-[13px] font-semibold text-white shadow-sm hover:bg-ink-700"
-                >
-                  <span>Next</span>
-                  <ArrowRightIcon className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          </div>
         </div>
-      </div>
-    </div>
+      </aside>}
+    </resultViewContext.Provider>
   );
 }

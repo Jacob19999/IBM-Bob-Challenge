@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { hasSupabaseServiceConfig } from "@triaggent/capability-registry";
 import { supabaseService } from "@triaggent/shared";
 import { ResetCase2Button } from "./ResetCase2Button";
 import { AdminTabs } from "./AdminTabs";
@@ -99,9 +100,7 @@ async function loadCases(): Promise<{
 }
 
 export default async function AdminPage() {
-  const { cases, hospitals, physicians } = await loadCases();
-  const hospitalsEntries = Array.from(hospitals.entries());
-  const physiciansEntries = Array.from(physicians.entries());
+  const operations = hasSupabaseServiceConfig() ? await loadCases() : null;
   return (
     <main className="min-h-screen bg-canvas pb-20 md:pb-0">
       {!CLERK_ENABLED && <TopBar />}
@@ -117,7 +116,7 @@ export default async function AdminPage() {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <ResetCase2Button />
+            {operations && <ResetCase2Button />}
             <Link
               href="/intake"
               className="rounded-full border border-ink-100 bg-white px-3.5 py-1.5 text-[12px] font-semibold text-ink-600 hover:border-ink-300 hover:text-ink-900"
@@ -127,11 +126,17 @@ export default async function AdminPage() {
           </div>
         </header>
 
-        <AdminTabs
-          cases={cases}
-          hospitalsEntries={hospitalsEntries}
-          physiciansEntries={physiciansEntries}
-        />
+        {operations ? (
+          <AdminTabs
+            cases={operations.cases}
+            hospitalsEntries={Array.from(operations.hospitals.entries())}
+            physiciansEntries={Array.from(operations.physicians.entries())}
+          />
+        ) : (
+          <p data-tour="ops-views" className="rounded-card border border-ink-200 bg-white px-4 py-3 text-sm text-ink-700 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1]">
+            Regional operations data is unavailable in this environment.
+          </p>
+        )}
       </div>
     </main>
   );

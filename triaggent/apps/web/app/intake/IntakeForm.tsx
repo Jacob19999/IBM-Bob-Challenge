@@ -1497,7 +1497,10 @@ export function IntakeForm() {
   return (
     <div className="space-y-5 pb-32 md:pb-0">
       <DemoPresetStrip activePresetId={activePresetId} onSelect={applyDemoPreset} />
-      <form onSubmit={onSubmit}>
+      <form
+        onSubmit={onSubmit}
+        data-tour-run-state={loading ? "running" : error ? "failed" : result && caseSnapshot ? "ready" : "idle"}
+      >
         <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <section aria-labelledby="intake-location" className="grid min-w-0 content-start gap-3 rounded-clinical border border-nav-100 border-l-4 border-l-nav-600 bg-nav-50/70 p-3.5 sm:p-5">
             <h2 id="intake-location" className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-nav-900">
@@ -1838,6 +1841,7 @@ export function IntakeForm() {
               )}
               <Button
                 type="submit"
+                data-tour="run-triage"
                 disabled={!canSubmit}
                 variant="emergency"
                 size="lg"
@@ -1884,6 +1888,7 @@ export function IntakeForm() {
             )}
             <Button
               type="submit"
+              data-tour="run-triage"
               variant="emergency"
               size="lg"
               fullWidth
@@ -3331,7 +3336,7 @@ function PrimaryRecommendation({
   const displayedMinutes = mode === "air" ? airMinutes : groundMinutes;
 
   return (
-    <Card variant="callout" padding="lg" className={isConfirmed ? "ring-2 ring-go-300" : ""}>
+    <Card data-tour="receiving-center" variant="callout" padding="lg" className={isConfirmed ? "ring-2 ring-go-300" : ""}>
       {/* Header strip — rank + capability badges */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">

@@ -755,6 +755,7 @@ export function KnowledgeExplorerClient({
 
             <input
               ref={omniInputRef}
+              data-tour="knowledge-search"
               type="search"
               value={omniText}
               onChange={(e) => {

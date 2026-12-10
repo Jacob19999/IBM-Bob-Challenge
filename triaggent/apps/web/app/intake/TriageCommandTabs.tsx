@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type {
   BurnVisualObservation,
   ClinicalTriageBundle,
@@ -21,6 +21,7 @@ import {
   SectionLabel,
   ShieldIcon,
 } from "../components/ui";
+import { useTourResultView } from "../components/GuidedTour";
 import { CitedResponseCard } from "./CitedResponseCard";
 import { ClinicalChatPanel } from "./ClinicalChatPanel";
 import { ProtocolGraphView } from "./ProtocolGraphView";
@@ -86,6 +87,13 @@ export function TriageCommandTabs({
   const [activeTab, setActiveTab] = useState<TabId>("routing");
   const [copilotFilter, setCopilotFilter] = useState<CopilotFilter>("all");
   const [drawerSel, setDrawerSel] = useState<SourceReaderSelection | null>(null);
+  const tourView = useTourResultView();
+
+  useEffect(() => {
+    if (!tourView) return;
+    setActiveTab(tourView.tab);
+    if (tourView.tab === "stabilization") setCopilotFilter(tourView.filter);
+  }, [tourView]);
 
   // Clinician CDS Sign-off state
   const [clinicianName, setClinicianName] = useState("");
@@ -203,6 +211,7 @@ export function TriageCommandTabs({
       {/* Route Policy Decision Banner — includes ABA rule basis + clickable source citations */}
       {effectiveDecision && urgency && (
         <Card
+          data-tour="referral-decision"
           variant="flush"
           padding="md"
           className={`border border-l-4 shadow-card ${urgency.panel}`}
@@ -391,7 +400,7 @@ export function TriageCommandTabs({
               </Card>
 
               {/* Quick Responder Category Filter Chips (horizontally scrollable on mobile) */}
-              <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+              <div data-tour="copilot-filters" className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
                 {(
                   [
                     ["all", "All Copilot Guidance"],
@@ -434,6 +443,7 @@ export function TriageCommandTabs({
               {/* Fluid Resuscitation Replayable AST Math Receipt */}
               {(copilotFilter === "all" || copilotFilter === "fluid") && (
                 <Card
+                  data-tour="fluid-receipt"
                   padding="md"
                   className={`border ${
                     triage.fluidReceipt.status === "abstained_missing_weight"
@@ -697,7 +707,7 @@ export function TriageCommandTabs({
                   )}
 
                   {/* EMTALA / MN MHA Transfer Gap Audit */}
-                  <Card padding="md">
+                  <Card data-tour="transfer-audit" padding="md">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <SectionLabel>Transfer Paperwork &amp; EMTALA Readiness Audit</SectionLabel>
@@ -871,10 +881,14 @@ export function TriageCommandTabs({
 
       {/* TAB 3: Evidence Trace & Protocol Graph */}
       {activeTab === "evidence" && (
-        <div className="space-y-4">
+        <div data-tour="case-evidence" className="space-y-4">
           {!triage ? (
             <Card padding="md" className="text-[13px] text-ink-500">
-              Submit a case to inspect the GV100 Protocol Graph and Flightline Verification Receipt.
+              {triageLoading
+                ? "Retrieving the evidence snapshot and verification receipt…"
+                : triageError
+                  ? "Evidence is unavailable for this run. Re-run the intake recommendation to try again."
+                  : "Submit a case to inspect the protocol graph and verification receipt."}
             </Card>
           ) : (
             <>
@@ -917,7 +931,7 @@ export function TriageCommandTabs({
       )}
 
       {/* TAB 4: Agentic Clinical Copilot Chat (kept mounted so the conversation survives tab switches) */}
-      <div className={activeTab === "chat" ? "" : "hidden"}>
+      <div data-tour="copilot-chat" className={activeTab === "chat" ? "" : "hidden"}>
         <ClinicalChatPanel
           caseId={caseId}
           caseInput={caseInput}

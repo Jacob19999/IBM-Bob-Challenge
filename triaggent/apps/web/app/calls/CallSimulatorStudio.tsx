@@ -252,7 +252,7 @@ export function CallSimulatorStudio() {
       <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         {/* Left Control Column */}
         <div className="min-w-0 space-y-4">
-          <Card padding="md" className="overflow-hidden">
+          <Card data-tour="call-scenarios" padding="md" className="overflow-hidden">
             <SectionLabel>1. Call Scenario</SectionLabel>
             <div className="mt-2.5 grid gap-1.5">
               {(
