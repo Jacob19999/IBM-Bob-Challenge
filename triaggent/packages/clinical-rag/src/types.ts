@@ -224,7 +224,7 @@ export interface VerificationReceipt {
   snapshotId: string;
   corpusSha256: string;
   graphStats: EvidenceSnapshot["graphStats"];
-  llmProvider: "ibm-bob-granite" | "anthropic-fallback" | "extractive-verified";
+  llmProvider: "ibm-bob-granite" | "ibm-watsonx-granite" | "anthropic-fallback" | "extractive-verified";
   llmModel: string;
   admittedCount: number;
   withheldCount: number;

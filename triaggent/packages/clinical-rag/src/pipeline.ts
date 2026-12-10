@@ -338,7 +338,7 @@ async function synthesizeWithGranite(
 ): Promise<{
   claims: CandidateClaim[];
   hospitalRationales: Array<{ hospitalId: string; name: string; rationale: string; refs: number[] }>;
-  provider: "ibm-bob-granite" | "anthropic-fallback" | "extractive-verified";
+  provider: "ibm-bob-granite" | "ibm-watsonx-granite" | "anthropic-fallback" | "extractive-verified";
   model: string;
 }> {
   if (!hasGraniteKey()) {
