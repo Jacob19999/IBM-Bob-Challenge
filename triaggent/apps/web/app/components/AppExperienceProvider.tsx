@@ -98,11 +98,9 @@ export function AppExperienceProvider({ children }: { children: ReactNode }) {
     setTourOpen(true);
   }, []);
 
-  // Auto-launch the guided tour on first visit (except auth routes)
+  // Launch on the main demo entry points. Direct links open their workspace.
   useEffect(() => {
-    if (pathname.startsWith("/sign-in") || pathname.startsWith("/sign-up")) {
-      return;
-    }
+    if (pathname !== "/" && pathname !== "/intake") return;
     if (isTourCompleted()) return;
     const timer = window.setTimeout(() => {
       setTourOpen(true);

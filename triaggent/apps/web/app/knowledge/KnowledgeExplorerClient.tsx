@@ -13,7 +13,7 @@ import type {
   SnapshotPassage,
 } from "@triaggent/clinical-rag/types";
 import { useAppExperience } from "../components/AppExperienceProvider";
-import { CloseIcon, CompassIcon, PhoneIcon, SparklesIcon } from "../components/ui";
+import { ChevronDownIcon, CloseIcon, CompassIcon, PhoneIcon, SparklesIcon } from "../components/ui";
 import { VoiceCallModal } from "../components/VoiceCallModal";
 import { SourceReaderDrawer, type SourceReaderSelection } from "../intake/SourceReaderDrawer";
 import { AgentChatDock } from "./AgentChatDock";
@@ -676,20 +676,14 @@ export function KnowledgeExplorerClient({
             ? "CONCEPT SEARCH"
             : "HUB OVERVIEW";
 
-  const sheetTitle = selectedNode
-    ? selectedNode.label
-    : selectedEdge
-      ? `${selectedEdge.relation}`
-      : rightTab === "chat"
-        ? "Clinical Agent Chat"
-        : "Evidence Inspector";
+  const mobilePanelOpen = mobileSheet !== "peek";
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink-900 dark:bg-[#0b0f14] dark:text-[#e9ecf0]">
       {/* ------------------------------------------------------------------ Cohesive Workspace Sub-Toolbar */}
-      <div className="relative z-20 flex flex-wrap items-center gap-2.5 border-b border-ink-100 bg-white/95 px-3 py-2 backdrop-blur-md dark:border-[#26303d] dark:bg-[#11161d]/95 sm:px-5">
+      <div className="relative z-20 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-ink-100 bg-white/95 px-3 py-2 backdrop-blur-md dark:border-[#26303d] dark:bg-[#11161d]/95 sm:gap-2.5 sm:px-5">
         {/* Workspace Identity */}
-        <div className="flex items-center gap-2.5">
+        <div className="sr-only items-center gap-2.5 sm:not-sr-only sm:flex">
           <span
             aria-hidden="true"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-ink-200 bg-canvas-50 shadow-sm dark:border-[#2a3444] dark:bg-[#181f2a]"
@@ -722,7 +716,7 @@ export function KnowledgeExplorerClient({
         </div>
 
         {/* Command Omnibar */}
-        <div className="relative order-3 min-w-0 flex-1 basis-full lg:order-2 lg:mx-auto lg:max-w-[660px] lg:basis-auto">
+        <div className="relative order-1 min-w-0 flex-1 basis-full sm:order-3 lg:order-2 lg:mx-auto lg:max-w-[660px] lg:basis-auto">
           <div
             onClick={() => omniInputRef.current?.focus()}
             className="flex min-h-[38px] flex-wrap items-center gap-1.5 rounded-xl border border-ink-200 bg-canvas-50 px-2.5 py-1 transition focus-within:border-nav-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-nav-500/15 dark:border-[#26303d] dark:bg-[#161d27] dark:focus-within:border-[#475569] dark:focus-within:bg-[#131820] dark:focus-within:ring-white/5"
@@ -757,6 +751,7 @@ export function KnowledgeExplorerClient({
               ref={omniInputRef}
               data-tour="knowledge-search"
               type="search"
+              aria-label="Search concepts or ask a question"
               value={omniText}
               onChange={(e) => {
                 setOmniText(e.target.value);
@@ -783,12 +778,8 @@ export function KnowledgeExplorerClient({
                   removeChip(activeChips[activeChips.length - 1]!);
                 }
               }}
-              placeholder={
-                activeChips.length > 0
-                  ? "Add filter, search concept, or ask Agent…"
-                  : "Ask Clinical Agent or jump to a GV100 concept (e.g. escharotomy, Parkland)…"
-              }
-              className="min-w-[150px] flex-1 bg-transparent py-1 text-[12.5px] text-ink-900 placeholder:text-ink-400 focus:outline-none dark:text-[#e9ecf0] dark:placeholder:text-[#838d97]"
+              placeholder="Search concepts or ask a question"
+              className="min-w-[120px] flex-1 bg-transparent py-1 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none dark:text-[#e9ecf0] dark:placeholder:text-[#838d97] sm:min-w-[150px] sm:text-[12.5px]"
             />
             <kbd className="hidden rounded border border-ink-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-ink-400 dark:border-[#2a3444] dark:bg-[#11161d] dark:text-[#838d97] sm:inline">
               /
@@ -800,7 +791,7 @@ export function KnowledgeExplorerClient({
             <div
               role="listbox"
               aria-label="Search and agent actions"
-              className="absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-[440px] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-1.5 shadow-card-hover dark:border-[#2a3444] dark:bg-[#131820]"
+              className="absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-[min(50dvh,440px)] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-1.5 shadow-card-hover dark:border-[#2a3444] dark:bg-[#131820]"
             >
               {paletteItems.map((it, idx) => (
                 <button
@@ -847,7 +838,7 @@ export function KnowledgeExplorerClient({
         </div>
 
         {/* Right Controls */}
-        <div className="order-2 ml-auto flex items-center gap-1.5 lg:order-3 lg:ml-0">
+        <div className="order-2 flex w-full items-center gap-2 sm:ml-auto sm:w-auto sm:gap-1.5 lg:order-3 lg:ml-0">
           <div
             className="inline-flex overflow-hidden rounded-xl border border-ink-200 bg-canvas-50 p-0.5 dark:border-[#26303d] dark:bg-[#0d1117]"
             role="group"
@@ -857,7 +848,7 @@ export function KnowledgeExplorerClient({
               type="button"
               onClick={() => setView("graph")}
               aria-pressed={view === "graph"}
-              className={`rounded-lg px-3 py-1 text-[12px] font-semibold transition ${
+              className={`min-h-9 rounded-lg px-3 py-1 text-[12px] font-semibold transition sm:min-h-0 ${
                 view === "graph"
                   ? "bg-white text-ink-900 shadow-sm dark:bg-[#1f2937] dark:text-[#eef2f6]"
                   : "text-ink-500 hover:text-ink-900 dark:text-[#b4bcc5] dark:hover:text-[#e9ecf0]"
@@ -869,7 +860,7 @@ export function KnowledgeExplorerClient({
               type="button"
               onClick={() => setView("corpus")}
               aria-pressed={view === "corpus"}
-              className={`rounded-lg px-3 py-1 text-[12px] font-semibold transition ${
+              className={`min-h-9 rounded-lg px-3 py-1 text-[12px] font-semibold transition sm:min-h-0 ${
                 view === "corpus"
                   ? "bg-white text-ink-900 shadow-sm dark:bg-[#1f2937] dark:text-[#eef2f6]"
                   : "text-ink-500 hover:text-ink-900 dark:text-[#b4bcc5] dark:hover:text-[#e9ecf0]"
@@ -882,7 +873,7 @@ export function KnowledgeExplorerClient({
               onClick={() => guideDialogRef.current?.showModal()}
               title="How to read the graph & agent verification"
               aria-label="How to read the graph"
-              className="rounded-lg px-2.5 py-1 text-[12px] text-ink-500 transition hover:bg-white hover:text-ink-900 dark:text-[#b4bcc5] dark:hover:bg-[#1f2937] dark:hover:text-[#e9ecf0]"
+              className="min-h-9 rounded-lg px-2.5 py-1 text-[12px] text-ink-500 transition hover:bg-white hover:text-ink-900 dark:text-[#b4bcc5] dark:hover:bg-[#1f2937] dark:hover:text-[#e9ecf0] sm:min-h-0"
             >
               ⓘ
             </button>
@@ -893,13 +884,14 @@ export function KnowledgeExplorerClient({
               type="button"
               onClick={() => setLeftOpen((o) => !o)}
               aria-pressed={leftOpen}
-              className={`h-8 rounded-xl border px-3 text-[12px] font-semibold transition ${
+              className={`ml-auto h-10 rounded-xl border px-3 text-[12px] font-semibold transition sm:ml-0 sm:h-8 ${
                 leftOpen
                   ? "border-nav-600 bg-nav-50 text-nav-800 dark:border-nav-500/60 dark:bg-nav-900/40 dark:text-nav-100"
                   : "border-ink-200 bg-white text-ink-700 hover:border-ink-300 hover:text-ink-900 dark:border-[#26303d] dark:bg-[#181f2a] dark:text-[#b4bcc5] dark:hover:border-[#3b4758] dark:hover:text-[#e9ecf0]"
               }`}
             >
-              Explore &amp; Filters
+              <span className="sm:hidden">Filters</span>
+              <span className="hidden sm:inline">Explore &amp; Filters</span>
             </button>
           )}
 
@@ -907,7 +899,8 @@ export function KnowledgeExplorerClient({
             type="button"
             onClick={() => setVoiceOpen(true)}
             title="Open BurnRoute Voice Agent"
-            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-emergency-200 bg-emergency-50 px-3 text-[12px] font-semibold text-emergency-700 transition hover:border-emergency-300 hover:bg-emergency-100/70 dark:border-emergency-700/60 dark:bg-emergency-800/30 dark:text-emergency-100 dark:hover:bg-emergency-800/45"
+            aria-label="Voice Copilot"
+            className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl border border-emergency-200 bg-emergency-50 px-2.5 text-[12px] font-semibold text-emergency-700 transition hover:border-emergency-300 hover:bg-emergency-100/70 dark:border-emergency-700/60 dark:bg-emergency-800/30 dark:text-emergency-100 dark:hover:bg-emergency-800/45 sm:h-8 sm:px-3"
           >
             <PhoneIcon className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Voice Copilot</span>
@@ -940,41 +933,43 @@ export function KnowledgeExplorerClient({
         ) : (
           <>
             {/* Graph Canvas */}
-            <KnowledgeGraphCanvas
-              nodes={graph.nodes}
-              edges={graph.edges}
-              focusNodeId={focusNodeId}
-              highlightNodeIds={highlightNodeIds}
-              highlightEdgeKeys={pathEdgeKeys}
-              aliasBridges={activePath?.paths.flatMap((p) => p.aliasBridges)}
-              selectedNodeId={selectedNode?.id ?? null}
-              selectedEdgeKey={selectedEdge ? edgeKeyOf(selectedEdge) : null}
-              showAllLabels={showAllLabels}
-              leftInset={leftInset}
-              rightInset={rightInset}
-              theme={theme}
-              hudSummary={graphLoading ? "updating…" : undefined}
-              onSelectNode={(n) => {
-                setSelectedNode(n);
-                setSelectedEdge(null);
-                setRightTab("inspector");
-                if (!isDesktop) setMobileSheet("split");
-              }}
-              onSelectEdge={(e) => {
-                setSelectedEdge(e);
-                setSelectedNode(null);
-                setRightTab("inspector");
-                if (!isDesktop) setMobileSheet("split");
-              }}
-              onExpandNode={(n) => {
-                void runGraphQuery({ centerNodeId: n.id, merge: true });
-                setSelectedNode(n);
-              }}
-              onClearSelection={() => {
-                setSelectedNode(null);
-                setSelectedEdge(null);
-              }}
-            />
+            <div className="absolute inset-x-0 bottom-[calc(3.25rem+env(safe-area-inset-bottom))] top-0 lg:bottom-0">
+              <KnowledgeGraphCanvas
+                nodes={graph.nodes}
+                edges={graph.edges}
+                focusNodeId={focusNodeId}
+                highlightNodeIds={highlightNodeIds}
+                highlightEdgeKeys={pathEdgeKeys}
+                aliasBridges={activePath?.paths.flatMap((p) => p.aliasBridges)}
+                selectedNodeId={selectedNode?.id ?? null}
+                selectedEdgeKey={selectedEdge ? edgeKeyOf(selectedEdge) : null}
+                showAllLabels={showAllLabels}
+                leftInset={leftInset}
+                rightInset={rightInset}
+                theme={theme}
+                hudSummary={graphLoading ? "updating…" : undefined}
+                onSelectNode={(n) => {
+                  setSelectedNode(n);
+                  setSelectedEdge(null);
+                  setRightTab("inspector");
+                  if (!isDesktop) setMobileSheet("split");
+                }}
+                onSelectEdge={(e) => {
+                  setSelectedEdge(e);
+                  setSelectedNode(null);
+                  setRightTab("inspector");
+                  if (!isDesktop) setMobileSheet("split");
+                }}
+                onExpandNode={(n) => {
+                  void runGraphQuery({ centerNodeId: n.id, merge: true });
+                  setSelectedNode(n);
+                }}
+                onClearSelection={() => {
+                  setSelectedNode(null);
+                  setSelectedEdge(null);
+                }}
+              />
+            </div>
 
             {/* Top-center Breadcrumb Trail */}
             <div
@@ -985,7 +980,7 @@ export function KnowledgeExplorerClient({
               }}
             >
               <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-ink-200 bg-white/95 px-2.5 py-1 text-[11px] shadow-card backdrop-blur-md dark:border-[#26303d] dark:bg-[#131820]/90">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emergency-600 dark:text-[#ffe9b8]">
+                <span className="hidden font-mono text-[10px] font-semibold uppercase tracking-wider text-emergency-600 dark:text-[#ffe9b8] sm:inline">
                   {sourceBadgeText}
                 </span>
                 <span className="max-w-[220px] truncate font-medium text-ink-900 dark:text-[#e9ecf0]">
@@ -1359,40 +1354,73 @@ export function KnowledgeExplorerClient({
               className={`absolute z-20 flex flex-col overflow-hidden rounded-2xl border border-ink-200 bg-white/95 shadow-card-hover backdrop-blur-md transition-[height,width] duration-150 dark:border-[#26303d] dark:bg-[#131820]/95 ${
                 isDesktop
                   ? "bottom-3 right-3 top-3"
-                  : `bottom-2 left-2 right-2 ${
+                  : `bottom-[calc(0.5rem+env(safe-area-inset-bottom))] left-2 right-2 ${
                       mobileSheet === "peek"
-                        ? "h-[54px]"
+                        ? "h-12"
                         : mobileSheet === "expanded"
-                          ? "h-[calc(100%-16px)]"
-                          : "h-[62%]"
+                          ? "h-[calc(100%-1rem-env(safe-area-inset-bottom))]"
+                          : "h-[min(51%,420px)]"
                     }`
               }`}
             >
               {/* Mobile Sheet Header Bar */}
               {!isDesktop && (
-                <div className="flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-ink-100 bg-white px-3.5 dark:border-[#26303d] dark:bg-[#131820]">
-                  <button
-                    type="button"
-                    onClick={() => setMobileSheet((s) => (s === "peek" ? "split" : "peek"))}
-                    className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-ink-900 dark:text-[#e9ecf0]"
-                  >
-                    {mobileSheet === "peek" ? `⌃ ${sheetTitle}` : `⌄ Show Map (${sheetTitle})`}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMobileSheet((s) => (s === "expanded" ? "split" : "expanded"))}
-                    className="shrink-0 rounded-lg border border-ink-200 bg-canvas-50 px-2.5 py-1 text-[11px] font-semibold text-emergency-600 dark:border-[#2a3444] dark:bg-[#181f2a] dark:text-[#ffe9b8]"
-                  >
-                    {mobileSheet === "expanded" ? "Split" : "Full"}
-                  </button>
+                <div className="flex h-[46px] shrink-0 items-center gap-1 border-b border-ink-100 bg-white px-1.5 dark:border-[#26303d] dark:bg-[#131820]">
+                  {([
+                    { tab: "inspector", label: "Inspector", Icon: CompassIcon },
+                    { tab: "chat", label: "Agent chat", Icon: SparklesIcon },
+                  ] as const).map(({ tab, label, Icon }) => {
+                    const active = mobilePanelOpen && rightTab === tab;
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        aria-controls="knowledge-mobile-panel"
+                        aria-expanded={active}
+                        onClick={() => {
+                          setRightTab(tab);
+                          setMobileSheet(active ? "peek" : mobileSheet === "expanded" ? "expanded" : "split");
+                        }}
+                        className={`flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold ${
+                          active
+                            ? "bg-nav-50 text-nav-900 dark:bg-[#1f2937] dark:text-[#eef2f6]"
+                            : "text-ink-700 hover:bg-canvas-100 dark:text-[#cbd5e1] dark:hover:bg-[#202936]"
+                        }`}
+                      >
+                        <Icon aria-hidden className="h-4 w-4 shrink-0 text-nav-700 dark:text-[#8bbded]" />
+                        <span>{label}</span>
+                        {tab === "inspector" && (selectedNode || selectedEdge) && (
+                          <span aria-label="Selection available" className="h-1.5 w-1.5 shrink-0 rounded-full bg-emergency-500" />
+                        )}
+                      </button>
+                    );
+                  })}
+                  {mobilePanelOpen && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setMobileSheet(mobileSheet === "expanded" ? "split" : "expanded")}
+                        className="min-h-10 shrink-0 px-2 text-[11px] font-semibold text-ink-700 dark:text-[#cbd5e1]"
+                      >
+                        {mobileSheet === "expanded" ? "Split view" : "Expand"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMobileSheet("peek")}
+                        aria-label="Close panel and show graph"
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-ink-700 hover:bg-canvas-100 dark:text-[#cbd5e1] dark:hover:bg-[#202936]"
+                      >
+                        <ChevronDownIcon aria-hidden className="h-4 w-4" />
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
 
               {/* Enlarged Dock Tab Header */}
+              {isDesktop && (
               <div
-                className={`flex shrink-0 items-center justify-between gap-2.5 border-b border-ink-100 bg-canvas-50/70 px-4 py-2.5 dark:border-[#26303d] dark:bg-[#11161d]/90 ${
-                  !isDesktop && mobileSheet === "peek" ? "hidden" : ""
-                }`}
+                className="flex shrink-0 items-center justify-between gap-2.5 border-b border-ink-100 bg-canvas-50/70 px-4 py-2.5 dark:border-[#26303d] dark:bg-[#11161d]/90"
               >
                 <div className="grid flex-1 grid-cols-2 gap-1.5 rounded-xl border border-ink-200 bg-canvas-100 p-1 dark:border-[#26303d] dark:bg-[#0b0f14]">
                   <button
@@ -1424,7 +1452,6 @@ export function KnowledgeExplorerClient({
                   </button>
                 </div>
 
-                {isDesktop && (
                   <button
                     type="button"
                     onClick={() => setRightDockWide((w) => !w)}
@@ -1434,11 +1461,11 @@ export function KnowledgeExplorerClient({
                   >
                     {rightDockWide ? "⇥" : "⇤"}
                   </button>
-                )}
               </div>
+              )}
 
               {/* Tab Content: keep AgentChatDock mounted to preserve conversation state */}
-              <div className={`min-h-0 flex-1 ${!isDesktop && mobileSheet === "peek" ? "hidden" : ""}`}>
+              <div id="knowledge-mobile-panel" className={`min-h-0 flex-1 ${!isDesktop && !mobilePanelOpen ? "hidden" : ""}`}>
                 <div className={rightTab === "chat" ? "h-full" : "hidden"}>
                   <AgentChatDock
                     overview={overview}
@@ -1486,15 +1513,16 @@ export function KnowledgeExplorerClient({
                       setSelectedEdge(e);
                       setSelectedNode(null);
                     }}
-                    onFocusNode={(n) =>
+                    onFocusNode={(n) => {
+                      if (!isDesktop) setMobileSheet("peek");
                       void runGraphQuery({
                         centerNodeId: n.id,
                         sourceKind: "focus",
                         label: n.label,
                         selectCenter: true,
-                        openInspector: true,
-                      })
-                    }
+                        openInspector: isDesktop,
+                      });
+                    }}
                     onMergeNodesAndEdges={mergeNodesAndEdges}
                     onAskAgent={triggerAgentPrompt}
                     onSetPathEndpoint={(which, label) => {

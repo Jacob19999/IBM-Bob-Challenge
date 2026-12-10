@@ -380,6 +380,7 @@ export function KnowledgeGraphCanvas({
 
     const pal = getGraphPalette(theme);
     const { w, h, dpr } = sizeRef.current;
+    const compactLabels = w < 640 && !showAllLabels;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.fillStyle = pal.bg;
@@ -493,7 +494,7 @@ export function KnowledgeGraphCanvas({
       };
 
       ctx.save();
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = compactLabels && !isSelectedEdge && !isHighlightedEdge ? alpha * 0.62 : alpha;
       ctx.strokeStyle = em.color;
       const baseW = 1 + Math.min(2.2, Math.log2(1 + Math.max(0, e.support_count)) * 0.65);
       ctx.lineWidth = isSelectedEdge ? baseW + 1.8 : isIncidentToActive || isHighlightedEdge ? baseW + 0.6 : baseW;
@@ -530,7 +531,7 @@ export function KnowledgeGraphCanvas({
       }
       ctx.restore();
 
-      if (isSelectedEdge || (hov?.kind === "node" && isIncidentToActive) || (selectedNodeId && isIncidentToActive && edgeMidLabels.length < 10)) {
+      if (isSelectedEdge || (!compactLabels && isIncidentToActive && (hov?.kind === "node" || (selectedNodeId && edgeMidLabels.length < 10)))) {
         const mid = Math.abs(offset) > 0.5 ? quadPoint(sa, ctrl, sb, 0.5) : { x: (sa.x + sb.x) / 2, y: (sa.y + sb.y) / 2 };
         edgeMidLabels.push({ x: mid.x, y: mid.y, text: e.relation, color: em.color });
       }
@@ -702,11 +703,13 @@ export function KnowledgeGraphCanvas({
     ctx.lineJoin = "round";
 
     for (const c of labelCandidates) {
+      if (compactLabels && placedBoxes.length >= 7) break;
       const ly = c.y + c.r + 11;
       const tw = ctx.measureText(c.text).width + 10;
       const th = 15;
       const box: [number, number, number, number] = [c.x - tw / 2, ly - th / 2, c.x + tw / 2, ly + th / 2];
-      if (!showAllLabels && c.priority < 800) {
+      if (compactLabels && (box[0] < 4 || box[1] < 4 || box[2] > w - 4 || box[3] > h - 4)) continue;
+      if (!showAllLabels && (compactLabels || c.priority < 800)) {
         const collides = placedBoxes.some(
           (b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]),
         );
@@ -1343,7 +1346,7 @@ export function KnowledgeGraphCanvas({
 
       {/* Bottom-right zoom & fit toolbar */}
       <div
-        className="absolute bottom-3 z-10 hidden gap-1 lg:flex"
+        className="absolute bottom-3 z-10 flex gap-1"
         style={{ right: rightInset + 14 }}
       >
         <button
@@ -1351,7 +1354,7 @@ export function KnowledgeGraphCanvas({
           onClick={() => zoomBy(1.25)}
           title="Zoom in"
           aria-label="Zoom in"
-          className="h-8 w-8 rounded-lg border border-ink-200 bg-white/95 text-[15px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
+          className="h-10 w-10 rounded-lg border border-ink-200 bg-white/95 text-[15px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0] lg:h-8 lg:w-8"
         >
           +
         </button>
@@ -1360,7 +1363,7 @@ export function KnowledgeGraphCanvas({
           onClick={() => zoomBy(1 / 1.25)}
           title="Zoom out"
           aria-label="Zoom out"
-          className="h-8 w-8 rounded-lg border border-ink-200 bg-white/95 text-[15px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
+          className="h-10 w-10 rounded-lg border border-ink-200 bg-white/95 text-[15px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0] lg:h-8 lg:w-8"
         >
           −
         </button>
@@ -1372,7 +1375,7 @@ export function KnowledgeGraphCanvas({
           }}
           title="Fit graph to view"
           aria-label="Fit graph to view"
-          className="h-8 rounded-lg border border-ink-200 bg-white/95 px-2.5 font-mono text-[11px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
+          className="h-10 min-w-10 rounded-lg border border-ink-200 bg-white/95 px-2.5 font-mono text-[11px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0] lg:h-8 lg:min-w-0"
         >
           Fit
         </button>
@@ -1381,7 +1384,7 @@ export function KnowledgeGraphCanvas({
           onClick={relayout}
           title="Re-run force layout"
           aria-label="Re-run force layout"
-          className="h-8 rounded-lg border border-ink-200 bg-white/95 px-2.5 font-mono text-[11px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
+          className="hidden h-8 rounded-lg border border-ink-200 bg-white/95 px-2.5 font-mono text-[11px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0] lg:block"
         >
           Layout
         </button>

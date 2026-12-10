@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { IntakeForm } from "./IntakeForm";
 import { TopBar } from "../components/ui";
 
@@ -17,24 +16,6 @@ export default async function IntakePage() {
     <main className="min-h-screen overflow-x-clip bg-canvas">
       {!CLERK_ENABLED && <TopBar />}
       <div className="mx-auto max-w-6xl px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:py-8">
-        {/* Compact mobile quick-nav strip (since MobileBottomNav hides on /intake to protect sticky Run Triage CTA) */}
-        <div className="mb-2 md:hidden">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-500">
-            <Link href="/" className="rounded-full border border-ink-200 bg-white px-2.5 py-1 hover:text-ink-900">
-              ← Home
-            </Link>
-            <Link href="/methodology" className="rounded-full border border-ink-200 bg-white px-2.5 py-1 hover:text-ink-900">
-              Docs
-            </Link>
-            <Link href="/admin" className="rounded-full border border-ink-200 bg-white px-2.5 py-1 hover:text-ink-900">
-              Ops
-            </Link>
-            <Link href="/knowledge" className="rounded-full border border-ink-200 bg-white px-2.5 py-1 hover:text-ink-900">
-              Knowledge
-            </Link>
-          </div>
-        </div>
-
         <div data-tour="intake-header" className="mb-4 rounded-card border border-ink-200 bg-white px-4 py-4 shadow-card sm:mb-5 sm:px-6 sm:py-5">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-eyebrow text-nav-800">
