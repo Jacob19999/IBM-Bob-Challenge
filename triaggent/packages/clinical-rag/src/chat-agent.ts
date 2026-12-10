@@ -23,9 +23,12 @@ import { getCorpusIndex, tokenizeClinical } from "./corpus-loader.js";
 import { edgeKey, getPassageDetail, matchTokens, queryGraph } from "./graph-explorer.js";
 import { RELATION_PRIORITY } from "./planner-retriever.js";
 import {
+  ACTION_QUERY_RX,
   buildQueryEvidenceSnapshot,
+  clinicalScenarioTerms,
   colloquialClinicalTerms,
   expandClinicalQuery,
+  isTbsaEstimationQuery,
   type QuerySnapshotResult,
 } from "./query-retriever.js";
 import {
@@ -150,12 +153,18 @@ function parseCaseOverridesFromText(text: string): Partial<Pick<CaseInput, "ageY
     const n = Number(w[1]);
     if (n > 0 && n <= 350) out.weightKg = n;
   }
-  const t = text.match(/\b(\d{1,3}(?:\.\d)?)\s*(?:%|percent)/i);
+  const t =
+    text.match(/\b(\d{1,3}(?:\.\d)?)\s*(?:%|percent)/i) ??
+    text.match(/\btbsa\s*(?:of|is|=|:|at|around|about)?\s*(\d{1,3}(?:\.\d)?)\b/i);
   if (t) {
     const n = Number(t[1]);
     if (n >= 0 && n <= 100) out.tbsaPercent = n;
   }
-  const a = text.match(/\b(\d{1,3})\s*(?:-|\s)?(?:years?|yrs?|y\/o|yo|year-old)\b/i);
+  const a =
+    text.match(/\b(\d{1,3})\s*(?:-|\s)?(?:years?|yrs?|y\/o|yo|year-old)\b/i) ??
+    text.match(
+      /\b(?:age(?:d|\s+of|\s+is)?|(?:patient|user|person|victim|child|kid|boy|girl|teen|teenager|male|female|he|she|they)\s+(?:is|'s|are)|and\s+is)\s+(\d{1,3})\b(?!\s*(?:%|percent|kg|kgs|kilo|lb|lbs|ml|mg|min|hr|hour|cm|mm|v|kv|f|c|°))/i,
+    );
   if (a) {
     const n = Number(a[1]);
     if (n >= 0 && n <= 120) out.ageYears = n;
@@ -204,8 +213,11 @@ function relevanceHits(text: string, queryStems: Set<string>): number {
 function caseSummaryLine(ctx: TurnContext): string {
   if (!ctx.hasClinicalCase) return "No active patient case (general reference question).";
   const c = ctx.caseInput;
-  const mechs = [c.mechanism, ...(c.additionalMechanisms ?? [])].join(" + ");
-  return `${c.ageYears}y · ${c.tbsaPercent}% TBSA · ${mechs}${c.inhalationInjury ? " · inhalation suspected" : ""} · weight ${
+  const mechs =
+    !ctx.req.caseInput?.mechanism && c.mechanism === "other"
+      ? ["mechanism unspecified"]
+      : [c.mechanism, ...(c.additionalMechanisms ?? [])];
+  return `${c.ageYears}y · ${c.tbsaPercent}% TBSA · ${mechs.join(" + ")}${c.inhalationInjury ? " · inhalation suspected" : ""} · weight ${
     typeof c.weightKg === "number" ? `${c.weightKg} kg` : "PENDING (never assume)"
   }`;
 }
@@ -241,6 +253,7 @@ async function planWithGranite(ctx: TurnContext, timeoutMs: number): Promise<Pla
     user: JSON.stringify({
       question: ctx.message,
       clinicalMeaningOfLayWording: colloquialClinicalTerms(ctx.message) || null,
+      clinicalScenario: clinicalScenarioTerms(ctx.message, ctx.hasClinicalCase ? ctx.caseInput : undefined) || null,
       activeCase: caseSummaryLine(ctx),
       hasHospitalCandidates: ctx.candidates.length > 0,
       hasBurnPhotoCues: ctx.req.visualObservation?.status === "analyzed",
@@ -267,6 +280,7 @@ async function planWithGranite(ctx: TurnContext, timeoutMs: number): Promise<Pla
 
 function deterministicPlan(ctx: TurnContext): PlannedTool[] {
   const m = ctx.message;
+  const scenarioAction = ACTION_QUERY_RX.test(m) && !isTbsaEstimationQuery(m) && ctx.caseInput.tbsaPercent >= 10;
   const plan: PlannedTool[] = [
     { tool: "search_clinical_corpus", args: { query: m }, plannedBy: "deterministic_intent" },
     {
@@ -275,12 +289,14 @@ function deterministicPlan(ctx: TurnContext): PlannedTool[] {
       plannedBy: "deterministic_intent",
     },
   ];
-  if (FLUID_RX.test(m)) {
+  if (FLUID_RX.test(m) || (scenarioAction && (ctx.caseInput.tbsaPercent >= 20 || (ctx.hasClinicalCase && ctx.caseInput.ageYears < 14)))) {
     plan.push({ tool: "compute_fluid_resuscitation", args: {}, plannedBy: "deterministic_intent" });
   }
-  if (ROUTING_RX.test(m)) {
+  if (ROUTING_RX.test(m) || scenarioAction) {
     plan.push({ tool: "evaluate_aba_routing_rules", args: {}, plannedBy: "deterministic_intent" });
-    plan.push({ tool: "inspect_active_case_and_hospitals", args: {}, plannedBy: "deterministic_intent" });
+    if (ROUTING_RX.test(m) || ctx.candidates.length > 0) {
+      plan.push({ tool: "inspect_active_case_and_hospitals", args: {}, plannedBy: "deterministic_intent" });
+    }
   }
   const pid = m.match(PASSAGE_ID_RX);
   if (pid) plan.push({ tool: "inspect_passage_context", args: { passageId: pid[1] }, plannedBy: "deterministic_intent" });
@@ -621,14 +637,16 @@ Return strictly JSON:
       "title": "3-6 word heading",
       "text": "recommendation statement",
       "condition": "population/threshold condition",
-      "refs": [1],
-      "quote": "EXACT contiguous substring copied verbatim from source [1]"
+      "refs": [2],
+      "quote": "EXACT contiguous substring copied character-for-character from the first source number listed in refs"
     }
   ],
   "followUpPrompts": ["short follow-up question"]
 }
 Rules:
 - Every claim cites >=1 source and copies an exact verbatim quote from the first cited source. Max 5 claims.
+- Pick the exact source number [n] that literally contains your verbatim quote; never cite [1] unless the quote appears verbatim in [1].
+- Match clinician intent: when asked "what to do", next steps, or management for a patient with a given %TBSA or age, prioritize concrete next-step actions (airway/ABC stabilization, burn center transfer criteria, fluid resuscitation/confirming weight, hypothermia prevention, contraindications) from the sources — do NOT define TBSA or Rule of Nines unless asked.
 - If the sources do not answer the question, set "insufficientEvidence": true and return no claims.
 - Never compute or state a fluid rate yourself; use only the AST math receipt numbers if provided. Never assume a patient weight (never 70 kg).
 - Never use diagnostic language ("confirmed diagnosis", "definitive diagnosis", "patient is diagnosed with").`;
@@ -663,6 +681,7 @@ async function synthesizeWithGranite(
     user: JSON.stringify({
       question: ctx.message,
       clinicalMeaningOfLayWording: colloquialClinicalTerms(ctx.message) || null,
+      clinicalScenario: clinicalScenarioTerms(ctx.message, ctx.hasClinicalCase ? ctx.caseInput : undefined) || null,
       activeCase: caseSummaryLine(ctx),
       toolContext: toolContext || null,
       astMathReceipt: mathReceipt
@@ -974,14 +993,18 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   if (granite && unknownEntities.length === 0 && snapshot.passages.length > 0 && synthBudget >= 3_000) {
     synthesis = await synthesizeWithGranite(ctx, snapshot, outputs, mathReceipt, synthBudget).catch(() => null);
   }
-  const expansionTokens = tokenizeClinical(expandClinicalQuery(message));
+  const scenario = clinicalScenarioTerms(ctx.message, ctx.hasClinicalCase ? ctx.caseInput : overrides);
+  const expansionTokens = tokenizeClinical([expandClinicalQuery(message), scenario].filter(Boolean).join(" "));
   const lay = colloquialClinicalTerms(ctx.message);
   // A question about the attached photo ("what should I do for this burn?") has
   // no anchoring terms of its own: the photo's cue search terms stand in.
   const vis = ctx.req.visualObservation?.status === "analyzed" ? ctx.req.visualObservation : undefined;
   const photoTerms =
     vis && (PHOTO_REF_RX.test(ctx.message) || queryContentTokens(ctx.message).length <= 2) ? vis.ragQueryTerms.join(" ") : "";
-  const claimQuery = [ctx.message, lay, photoTerms].filter(Boolean).join(" ");
+  const baseQuery = scenario
+    ? ctx.message.replace(/\b(?:estimated|estimate|approx(?:imately)?)\b/gi, " ").replace(/\s+/g, " ").trim()
+    : ctx.message;
+  const claimQuery = [baseQuery, lay, scenario, photoTerms].filter(Boolean).join(" ");
   const deterministicClaims = buildQueryCandidateClaims(snapshot, claimQuery, {
     maxExtractive: 4,
     maxGraph: 3,
@@ -989,6 +1012,7 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
     idPrefix: "chat",
     extraEdges: outputs.get("traverse_knowledge_graph")?.edges?.slice(0, 20),
     population: ctx.hasClinicalCase ? (ctx.caseInput.ageYears < 14 ? "pediatric" : ctx.caseInput.ageYears >= 18 ? "adult" : undefined) : undefined,
+    tbsaPercent: ctx.caseInput.tbsaPercent > 0 ? ctx.caseInput.tbsaPercent : undefined,
   });
 
   // Step 4 — Flightline gate (isolated audit bounded by the remaining budget;
@@ -1174,7 +1198,13 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
     elapsedMs: Date.now() - start,
   };
   if (responseStyle === "voice") {
-    response.spokenText = composeSpokenAnswer({ abstained, mathReceipt, claims, snapshot });
+    response.spokenText = composeSpokenAnswer({
+      abstained,
+      mathReceipt,
+      routing: routing && ctx.hasClinicalCase ? routing : undefined,
+      claims,
+      snapshot,
+    });
   }
   return response;
 }

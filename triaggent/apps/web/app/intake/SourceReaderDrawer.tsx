@@ -26,12 +26,15 @@ export interface SourceReaderSelection {
 export function SourceReaderDrawer({
   selection,
   snapshot,
+  theme = "light",
   onClose,
 }: {
   selection: SourceReaderSelection | null;
   snapshot?: EvidenceSnapshot | null;
+  theme?: "light" | "dark";
   onClose: () => void;
 }) {
+  const dark = theme === "dark";
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -72,7 +75,13 @@ export function SourceReaderDrawer({
     renderedText = (
       <>
         {before}
-        <mark className="rounded bg-warn-100 px-1 py-0.5 font-medium text-ink-900 ring-1 ring-warn-300">
+        <mark
+          className={
+            dark
+              ? "rounded bg-[#ffe9b8]/20 px-1 py-0.5 font-medium text-[#ffe9b8] ring-1 ring-[#ffe9b8]/40"
+              : "rounded bg-warn-100 px-1 py-0.5 font-medium text-ink-900 ring-1 ring-warn-300"
+          }
+        >
           {hit}
         </mark>
         {after}
@@ -87,7 +96,13 @@ export function SourceReaderDrawer({
       renderedText = (
         <>
           {before}
-          <mark className="rounded bg-warn-100 px-1 py-0.5 font-medium text-ink-900 ring-1 ring-warn-300">
+          <mark
+            className={
+              dark
+                ? "rounded bg-[#ffe9b8]/20 px-1 py-0.5 font-medium text-[#ffe9b8] ring-1 ring-[#ffe9b8]/40"
+                : "rounded bg-warn-100 px-1 py-0.5 font-medium text-ink-900 ring-1 ring-warn-300"
+            }
+          >
             {hit}
           </mark>
           {after}
@@ -113,14 +128,20 @@ export function SourceReaderDrawer({
       role="dialog"
       aria-modal="true"
       aria-label={`${passage.sourceNum ? `Source ${passage.sourceNum}` : "Corpus passage"}: ${passage.doc_title}`}
-      className="fixed inset-0 z-50 flex justify-end bg-ink-900/45 backdrop-blur-[2px]"
+      className={`fixed inset-0 z-50 flex justify-end backdrop-blur-[2px] ${dark ? "bg-black/65" : "bg-ink-900/45"}`}
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full flex-col overflow-hidden border-l border-ink-100 bg-white shadow-2xl sm:max-w-xl"
+        className={`flex h-full w-full flex-col overflow-hidden border-l shadow-2xl sm:max-w-xl ${
+          dark ? "border-[#272d34] bg-[#111418] text-[#e9ecf0]" : "border-ink-100 bg-white"
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-ink-100 bg-canvas-50 px-4 py-3.5 sm:px-5 sm:py-4">
+        <div
+          className={`flex items-start justify-between gap-3 border-b px-4 py-3.5 sm:px-5 sm:py-4 ${
+            dark ? "border-[#272d34] bg-[#14181d]" : "border-ink-100 bg-canvas-50"
+          }`}
+        >
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone="emergency" size="sm">
@@ -129,22 +150,36 @@ export function SourceReaderDrawer({
               <Badge tone="info" size="sm">Parser: {passage.parser_used}</Badge>
               <Badge tone="neutral" size="sm">{passage.authority_tier}</Badge>
             </div>
-            <h3 className="mt-2 font-display text-[16px] font-semibold leading-snug text-ink-900 sm:text-[17px]">
+            <h3
+              className={`mt-2 font-display text-[16px] font-semibold leading-snug sm:text-[17px] ${
+                dark ? "text-[#e9ecf0]" : "text-ink-900"
+              }`}
+            >
               {passage.doc_title}
             </h3>
-            <div className="mt-1 text-[12px] text-ink-500">
+            <div className={`mt-1 text-[12px] ${dark ? "text-[#838d97]" : "text-ink-500"}`}>
               {passage.section_path} · Page {passage.page_start} · {passage.word_count} words
             </div>
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={onClose}
-            className="shrink-0"
-          >
-            Close
-          </Button>
+          {dark ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="shrink-0 rounded-xl border border-[#272d34] bg-[#1a1e24] px-3.5 py-2 text-[13px] font-semibold text-[#e9ecf0] transition hover:border-[#46515c] hover:bg-[#232931]"
+            >
+              Close
+            </button>
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={onClose}
+              className="shrink-0"
+            >
+              Close
+            </Button>
+          )}
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
@@ -153,16 +188,20 @@ export function SourceReaderDrawer({
             <button
               type="button"
               onClick={copyCitation}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3 text-[12px] font-semibold text-ink-700 hover:bg-ink-50"
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold ${
+                dark
+                  ? "border-[#272d34] bg-[#1a1e24] text-[#e9ecf0] hover:bg-[#232931]"
+                  : "border-ink-200 bg-white text-ink-700 hover:bg-ink-50"
+              }`}
             >
               {copied ? (
                 <>
-                  <CheckIcon className="h-3.5 w-3.5 text-go-600" />
-                  <span className="text-go-700">Citation copied</span>
+                  <CheckIcon className={`h-3.5 w-3.5 ${dark ? "text-[#6ee7b7]" : "text-go-600"}`} />
+                  <span className={dark ? "text-[#6ee7b7]" : "text-go-700"}>Citation copied</span>
                 </>
               ) : (
                 <>
-                  <CopyIcon className="h-3.5 w-3.5 text-ink-500" />
+                  <CopyIcon className={`h-3.5 w-3.5 ${dark ? "text-[#838d97]" : "text-ink-500"}`} />
                   <span>Copy citation</span>
                 </>
               )}
@@ -172,7 +211,11 @@ export function SourceReaderDrawer({
                 href={passage.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3 text-[12px] font-semibold text-nav-700 hover:bg-nav-50"
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold ${
+                  dark
+                    ? "border-[#272d34] bg-[#1a1e24] text-[#8bbded] hover:bg-[#232931]"
+                    : "border-ink-200 bg-white text-nav-700 hover:bg-nav-50"
+                }`}
               >
                 <span>Publisher source</span>
                 <ExternalLinkIcon className="h-3.5 w-3.5" />
@@ -181,13 +224,23 @@ export function SourceReaderDrawer({
           </div>
 
           {highlightSpan && (
-            <div className="rounded-clinical border border-warn-200 bg-warn-50 p-3.5">
-              <SectionLabel>Flightline Verified Verbatim Span</SectionLabel>
-              <blockquote className="mt-1.5 text-[13px] font-medium leading-relaxed text-ink-900">
+            <div
+              className={`rounded-clinical border p-3.5 ${
+                dark ? "border-[#ffe9b8]/35 bg-[#ffe9b8]/10" : "border-warn-200 bg-warn-50"
+              }`}
+            >
+              <SectionLabel className={dark ? "text-[#ffe9b8]" : undefined}>
+                Flightline Verified Verbatim Span
+              </SectionLabel>
+              <blockquote
+                className={`mt-1.5 text-[13px] font-medium leading-relaxed ${
+                  dark ? "text-[#e9ecf0]" : "text-ink-900"
+                }`}
+              >
                 &ldquo;{highlightSpan.quote}&rdquo;
               </blockquote>
               {typeof highlightSpan.start === "number" && typeof highlightSpan.end === "number" && (
-                <div className="mt-1.5 font-mono text-[11px] text-warn-800">
+                <div className={`mt-1.5 font-mono text-[11px] ${dark ? "text-[#e8ab68]" : "text-warn-800"}`}>
                   Offsets: passage[{highlightSpan.start}..{highlightSpan.end}] · document[{passage.char_start + highlightSpan.start}..{passage.char_start + highlightSpan.end}]
                 </div>
               )}
@@ -195,34 +248,46 @@ export function SourceReaderDrawer({
           )}
 
           <div>
-            <SectionLabel>{activeSnapshot ? "Frozen Snapshot Passage Text" : "Verbatim Corpus Passage Text"}</SectionLabel>
-            <div className="mt-2 whitespace-pre-wrap rounded-clinical border border-ink-100 bg-white p-4 text-[13px] leading-relaxed text-ink-800">
+            <SectionLabel className={dark ? "text-[#838d97]" : undefined}>
+              {activeSnapshot ? "Frozen Snapshot Passage Text" : "Verbatim Corpus Passage Text"}
+            </SectionLabel>
+            <div
+              className={`mt-2 whitespace-pre-wrap rounded-clinical border p-4 text-[13px] leading-relaxed ${
+                dark
+                  ? "border-[#272d34] bg-[#14181d] text-[#e9ecf0]"
+                  : "border-ink-100 bg-white text-ink-800"
+              }`}
+            >
               {renderedText}
             </div>
           </div>
 
           <div
-            className="rounded-clinical border border-ink-100 bg-canvas-50 p-3.5 text-[11px] text-ink-500"
+            className={`rounded-clinical border p-3.5 text-[11px] ${
+              dark
+                ? "border-[#272d34] bg-[#14181d] text-[#838d97]"
+                : "border-ink-100 bg-canvas-50 text-ink-500"
+            }`}
             style={{ marginBottom: "env(safe-area-inset-bottom)" }}
           >
             <div>
-              <strong className="text-ink-700">Passage ID:</strong>{" "}
+              <strong className={dark ? "text-[#b4bcc5]" : "text-ink-700"}>Passage ID:</strong>{" "}
               <span className="font-mono">{passage.passage_id}</span>
             </div>
             {passage.retrievalChannels?.length ? (
               <div className="mt-1">
-                <strong className="text-ink-700">Retrieval channels:</strong>{" "}
+                <strong className={dark ? "text-[#b4bcc5]" : "text-ink-700"}>Retrieval channels:</strong>{" "}
                 {passage.retrievalChannels.join(", ")} (score {passage.retrievalScore ?? 0})
               </div>
             ) : null}
             {activeSnapshot ? (
               <div className="mt-1 break-all">
-                <strong className="text-ink-700">Snapshot / Corpus SHA-256:</strong>{" "}
+                <strong className={dark ? "text-[#b4bcc5]" : "text-ink-700"}>Snapshot / Corpus SHA-256:</strong>{" "}
                 <span className="font-mono">{activeSnapshot.snapshotId} / {activeSnapshot.corpusSha256.slice(0, 16)}…</span>
               </div>
             ) : (
               <div className="mt-1">
-                <strong className="text-ink-700">Collection:</strong> {passage.collection}
+                <strong className={dark ? "text-[#b4bcc5]" : "text-ink-700"}>Collection:</strong> {passage.collection}
               </div>
             )}
           </div>

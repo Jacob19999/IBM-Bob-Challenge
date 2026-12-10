@@ -1,192 +1,176 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import type {
-  BurnVisualObservation,
   ClinicalGraphEdge,
   ClinicalGraphNode,
   ClinicalPathResult,
-  CorpusDocumentsResult,
   CorpusPassage,
   EvidenceSnapshot,
   GraphOverview,
   GraphQueryResult,
   KnowledgeQueryResult,
-  ManifestDocument,
   PassageDetail,
+  SnapshotPassage,
 } from "@triaggent/clinical-rag/types";
-import type { CaseInput, Mechanism } from "@triaggent/shared";
-import { Badge, Button, Card, PhoneIcon, SectionLabel } from "../components/ui";
-import { BurnPhotoUploader } from "../components/BurnPhotoUploader";
+import { CloseIcon, PhoneIcon } from "../components/ui";
 import { VoiceCallModal } from "../components/VoiceCallModal";
-import { CitedResponseCard } from "../intake/CitedResponseCard";
-import { MathReceiptCompact, ToolTraceAccordion, WithheldAccordion } from "../intake/ClinicalChatPanel";
 import { SourceReaderDrawer, type SourceReaderSelection } from "../intake/SourceReaderDrawer";
-import { KnowledgeGraphCanvas, NODE_COLOR, edgeKeyOf } from "./KnowledgeGraphCanvas";
+import { AgentChatDock } from "./AgentChatDock";
+import { CorpusDeskOverlay } from "./CorpusDeskOverlay";
+import { KnowledgeGraphCanvas } from "./KnowledgeGraphCanvas";
+import { NodeInspectorPanel } from "./NodeInspectorPanel";
+import {
+  CURATED_HUB_QUERIES,
+  QUICK_PATH_PRESETS,
+  STARTER_AGENT_QUERIES,
+  edgeKeyOf,
+  formatTierShort,
+  getEdgeMeta,
+  getNodeMeta,
+} from "./knowledge-theme";
 
-type Mode = "graph" | "query" | "documents";
+type TopView = "graph" | "corpus";
+type RightTab = "chat" | "inspector";
+type GraphSourceKind = "hub" | "search" | "focus" | "query" | "path";
+type MobileSheetMode = "peek" | "split" | "expanded";
 
-const STARTER_QUERIES = [
-  "What is the antidote for hydrofluoric acid burns?",
-  "When should an adult burn patient be transferred to a burn center?",
-  "What should never be applied to a fresh burn?",
-  "Signs of inhalation injury that require early intubation",
-  "How do you calculate Parkland fluid resuscitation?",
-  "Electrical injury monitoring after high-voltage exposure",
-];
+interface FilterChip {
+  kind: "nodeType" | "relation" | "tier" | "collection";
+  value: string;
+  label: string;
+  color: string;
+}
 
-const MECHANISMS: Mechanism[] = ["flame", "scald", "chemical", "electrical", "contact", "inhalation", "other"];
+interface PaletteItem {
+  key: string;
+  kind: "agent" | "node" | "chip" | "query";
+  title: string;
+  subtitle: string;
+  badge?: string;
+  color?: string;
+  act: () => void;
+}
 
-async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
   const json = (await res.json()) as T & { error?: string };
   if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
   return json;
 }
 
-function toggle<T>(set: Set<T>, v: T): Set<T> {
+function toggleSet<T>(set: Set<T>, val: T): Set<T> {
   const next = new Set(set);
-  if (next.has(v)) next.delete(v);
-  else next.add(v);
+  if (next.has(val)) next.delete(val);
+  else next.add(val);
   return next;
 }
 
-function Chip({ active, onClick, children, color }: { active: boolean; onClick: () => void; children: React.ReactNode; color?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
-        active ? "border-ink-800 bg-ink-900 text-white" : "border-ink-200 bg-white text-ink-700 hover:border-ink-300"
-      }`}
-    >
-      {color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}
-      {children}
-    </button>
-  );
-}
-
-export function KnowledgeExplorerClient({ initialQuery, initialMode }: { initialQuery?: string; initialMode?: Mode }) {
-  const [mode, setMode] = useState<Mode>(initialMode ?? "graph");
-  const [overview, setOverview] = useState<GraphOverview | null>(null);
-  const [overviewError, setOverviewError] = useState<string | null>(null);
-  const [drawerSel, setDrawerSel] = useState<SourceReaderSelection | null>(null);
-  const [voiceOpen, setVoiceOpen] = useState(false);
-
-  useEffect(() => {
-    getJson<GraphOverview>("/api/knowledge/overview")
-      .then(setOverview)
-      .catch((e: unknown) => setOverviewError(e instanceof Error ? e.message : String(e)));
-  }, []);
-
-  const openPassageById = useCallback(async (passageId: string, quote?: string) => {
-    try {
-      const d = await getJson<PassageDetail>(`/api/knowledge/passages/${encodeURIComponent(passageId)}`);
-      setDrawerSel({ passage: d.passage, highlightSpan: quote ? { quote } : undefined, snapshot: null });
-    } catch {
-      /* passage unavailable */
-    }
-  }, []);
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-eyebrow text-emergency-700">Verified Clinical Knowledge</div>
-          <h1 className="mt-1.5 font-display text-[24px] font-semibold leading-tight tracking-tight text-ink-900 sm:text-[30px]">
-            Knowledge Explorer
-          </h1>
-          <p className="mt-1.5 max-w-2xl text-[13px] text-ink-500">
-            Browse the GV100 protocol graph, ask grounded questions, and read every source passage verbatim.
-            {overview && (
-              <>
-                {" "}
-                {overview.documentCount} documents · {overview.passageCount.toLocaleString()} passages ·{" "}
-                {overview.graphStats.node_count.toLocaleString()} nodes · {overview.graphStats.edge_count.toLocaleString()} verified edges.
-              </>
-            )}
-          </p>
-          {overviewError && <p className="mt-1 text-[12px] text-stop-700">Overview unavailable: {overviewError}</p>}
-        </div>
-        <Button type="button" variant="emergency" size="sm" onClick={() => setVoiceOpen(true)}>
-          <PhoneIcon className="h-4 w-4" /> Live RAG Voice Call
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-3 gap-1.5 rounded-clinical border border-ink-100 bg-canvas-100 p-1.5">
-        {(
-          [
-            ["graph", "Graph Explorer"],
-            ["query", "Clinical Query Workbench"],
-            ["documents", "Document Corpus"],
-          ] as const
-        ).map(([m, label]) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => setMode(m)}
-            className={`min-h-[40px] rounded-xl px-2 text-[12px] font-semibold transition sm:text-[13px] ${
-              mode === m ? "bg-white text-ink-900 shadow-sm" : "text-ink-600 hover:text-ink-900"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      <div className={mode === "graph" ? "" : "hidden"}>
-        <GraphExplorer overview={overview} initialQuery={initialQuery} onOpenPassage={openPassageById} />
-      </div>
-      <div className={mode === "query" ? "" : "hidden"}>
-        <QueryWorkbench
-          overview={overview}
-          initialQuestion={initialMode === "query" ? initialQuery : undefined}
-          onOpenSnapshotPassage={(p, q, snap) => setDrawerSel({ passage: p, highlightSpan: q ? { quote: q } : undefined, snapshot: snap })}
-          onOpenPassage={openPassageById}
-        />
-      </div>
-      <div className={mode === "documents" ? "" : "hidden"}>
-        <DocumentBrowser overview={overview} onOpenPassage={openPassageById} />
-      </div>
-
-      <SourceReaderDrawer selection={drawerSel} onClose={() => setDrawerSel(null)} />
-      <VoiceCallModal
-        open={voiceOpen}
-        onClose={() => setVoiceOpen(false)}
-        onOpenSource={(p, q) => setDrawerSel({ passage: p, highlightSpan: q ? { quote: q } : undefined, snapshot: null })}
-      />
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Graph Explorer
-// ---------------------------------------------------------------------------
-
-function GraphExplorer({
-  overview,
+export function KnowledgeExplorerClient({
   initialQuery,
-  onOpenPassage,
+  initialMode,
+  hasExternalHeader = false,
 }: {
-  overview: GraphOverview | null;
   initialQuery?: string;
-  onOpenPassage: (passageId: string, quote?: string) => void;
+  initialMode?: "graph" | "query" | "documents";
+  hasExternalHeader?: boolean;
 }) {
-  const [q, setQ] = useState(initialQuery ?? "");
+  const [view, setView] = useState<TopView>(initialMode === "documents" ? "corpus" : "graph");
+  const [rightTab, setRightTab] = useState<RightTab>("chat");
+  const [rightDockWide, setRightDockWide] = useState(false);
+  const [leftOpen, setLeftOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(true);
+  const [mobileSheet, setMobileSheet] = useState<MobileSheetMode>("peek");
+
+  // Corpus & graph state
+  const [overview, setOverview] = useState<GraphOverview | null>(null);
+  const [overviewErr, setOverviewErr] = useState<string | null>(null);
+  const [graph, setGraph] = useState<{ nodes: ClinicalGraphNode[]; edges: ClinicalGraphEdge[] }>({
+    nodes: [],
+    edges: [],
+  });
+  const [graphSource, setGraphSource] = useState<GraphSourceKind>("hub");
+  const [graphLabel, setGraphLabel] = useState<string>("Top Clinical Hubs");
+  const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
+  const [seedNodeIds, setSeedNodeIds] = useState<string[]>([]);
+  const [selectedNode, setSelectedNode] = useState<ClinicalGraphNode | null>(null);
+  const [selectedEdge, setSelectedEdge] = useState<ClinicalGraphEdge | null>(null);
+  const [trail, setTrail] = useState<Array<{ id: string; label: string }>>([]);
+  const [graphLoading, setGraphLoading] = useState(false);
+  const [graphError, setGraphError] = useState<string | null>(null);
+
+  // Filters & graph display controls
   const [nodeTypes, setNodeTypes] = useState<Set<string>>(new Set());
   const [relations, setRelations] = useState<Set<string>>(new Set());
   const [tiers, setTiers] = useState<Set<string>>(new Set());
   const [collections, setCollections] = useState<Set<string>>(new Set());
-  const [graph, setGraph] = useState<{ nodes: ClinicalGraphNode[]; edges: ClinicalGraphEdge[] }>({ nodes: [], edges: [] });
-  const [meta, setMeta] = useState<Pick<GraphQueryResult, "totalMatchedNodes" | "totalMatchedEdges" | "truncated" | "seedNodeIds"> | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedNode, setSelectedNode] = useState<ClinicalGraphNode | null>(null);
-  const [selectedEdge, setSelectedEdge] = useState<ClinicalGraphEdge | null>(null);
+  const [hops, setHops] = useState<1 | 2>(1);
+  const [limitNodes, setLimitNodes] = useState(80);
+  const [showAllLabels, setShowAllLabels] = useState(false);
+
+  // Path finder
   const [pathFrom, setPathFrom] = useState("hydrofluoric acid");
   const [pathTo, setPathTo] = useState("calcium gluconate");
-  const [path, setPath] = useState<(ClinicalPathResult & { nodes: ClinicalGraphNode[] }) | null>(null);
+  const [activePath, setActivePath] = useState<(ClinicalPathResult & { nodes: ClinicalGraphNode[] }) | null>(null);
   const [pathBusy, setPathBusy] = useState(false);
+
+  // Agent Chat synchronization
+  const [activeTurnId, setActiveTurnId] = useState<string | null>(null);
+  const [lastQuerySnapshot, setLastQuerySnapshot] = useState<{
+    turnId: string;
+    question: string;
+    result: KnowledgeQueryResult;
+  } | null>(null);
+  const [pendingPrompt, setPendingPrompt] = useState<{ id: number; text: string } | null>(null);
+  const promptCounterRef = useRef(0);
+
+  // Omnibar & palette
+  const [omniText, setOmniText] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteIdx, setPaletteIdx] = useState(0);
+  const [omniMatches, setOmniMatches] = useState<ClinicalGraphNode[]>([]);
+  const omniInputRef = useRef<HTMLInputElement>(null);
+
+  // Drawers & Modals
+  const [drawerSel, setDrawerSel] = useState<SourceReaderSelection | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const guideDialogRef = useRef<HTMLDialogElement>(null);
+
+  // Responsive layout sync
+  useEffect(() => {
+    const mqDesktop = window.matchMedia("(min-width: 1024px)");
+    const mqWide = window.matchMedia("(min-width: 1280px)");
+    const sync = () => {
+      setIsDesktop(mqDesktop.matches);
+      setLeftOpen(mqWide.matches);
+    };
+    sync();
+    mqDesktop.addEventListener("change", sync);
+    return () => mqDesktop.removeEventListener("change", sync);
+  }, []);
+
+  // Keyboard shortcuts (`/` or `Ctrl+K` to focus omnibar, `Escape` to clear/close)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (document.activeElement as HTMLElement | null)?.tagName ?? "";
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if ((e.key === "/" && !typing) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
+        e.preventDefault();
+        omniInputRef.current?.focus();
+        omniInputRef.current?.select();
+      } else if (e.key === "Escape" && !typing && !drawerSel && !voiceOpen) {
+        if (paletteOpen) {
+          setPaletteOpen(false);
+        } else if (selectedNode || selectedEdge) {
+          setSelectedNode(null);
+          setSelectedEdge(null);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerSel, paletteOpen, selectedEdge, selectedNode, voiceOpen]);
 
   const filterParams = useCallback(() => {
     const p = new URLSearchParams();
@@ -195,739 +179,1356 @@ function GraphExplorer({
     if (tiers.size) p.set("authorityTiers", [...tiers].join(","));
     if (collections.size) p.set("collections", [...collections].join(","));
     return p;
-  }, [nodeTypes, relations, tiers, collections]);
+  }, [collections, nodeTypes, relations, tiers]);
 
-  const runQuery = useCallback(
-    async (opts: { q?: string; centerNodeId?: string; merge?: boolean }) => {
-      setLoading(true);
-      setError(null);
+  const runGraphQuery = useCallback(
+    async (opts: {
+      q?: string;
+      centerNodeId?: string;
+      merge?: boolean;
+      sourceKind?: GraphSourceKind;
+      label?: string;
+      selectCenter?: boolean;
+      openInspector?: boolean;
+    }) => {
+      setGraphLoading(true);
+      setGraphError(null);
       try {
         const p = filterParams();
         if (opts.q) p.set("q", opts.q);
         if (opts.centerNodeId) {
           p.set("centerNodeId", opts.centerNodeId);
-          p.set("hops", "1");
+          p.set("hops", String(hops));
         }
-        p.set("limitNodes", opts.merge ? "40" : "90");
-        p.set("limitEdges", opts.merge ? "60" : "140");
+        p.set("limitNodes", String(opts.merge ? 48 : limitNodes));
+        p.set("limitEdges", String(opts.merge ? 80 : Math.min(260, limitNodes * 2)));
+
         const r = await getJson<GraphQueryResult>(`/api/knowledge/graph?${p.toString()}`);
-        setMeta({ totalMatchedNodes: r.totalMatchedNodes, totalMatchedEdges: r.totalMatchedEdges, truncated: r.truncated, seedNodeIds: r.seedNodeIds });
+        setSeedNodeIds(r.seedNodeIds);
         setGraph((prev) => {
           if (!opts.merge) return { nodes: r.nodes, edges: r.edges };
           const nodes = new Map(prev.nodes.map((n) => [n.id, n]));
           for (const n of r.nodes) nodes.set(n.id, n);
           const edges = new Map(prev.edges.map((e) => [edgeKeyOf(e), e]));
           for (const e of r.edges) edges.set(edgeKeyOf(e), e);
-          return { nodes: [...nodes.values()].slice(0, 220), edges: [...edges.values()].slice(0, 360) };
+          return {
+            nodes: [...nodes.values()].slice(0, 200),
+            edges: [...edges.values()].slice(0, 340),
+          };
         });
-        if (!opts.merge) setPath(null);
+
+        if (!opts.merge) {
+          setActivePath(null);
+          if (opts.sourceKind) setGraphSource(opts.sourceKind);
+          if (opts.label) setGraphLabel(opts.label);
+          setFocusNodeId(opts.centerNodeId ? (r.seedNodeIds[0] ?? null) : null);
+          setSelectedEdge(null);
+
+          if (opts.selectCenter && r.seedNodeIds[0]) {
+            const centerNode = r.nodes.find((n) => n.id === r.seedNodeIds[0]) ?? null;
+            setSelectedNode(centerNode);
+            if (centerNode) {
+              setTrail((prev) => {
+                const filtered = prev.filter((x) => x.id !== centerNode.id);
+                return [...filtered, { id: centerNode.id, label: centerNode.label }].slice(-6);
+              });
+            }
+          } else {
+            setSelectedNode(null);
+          }
+        }
+
+        if (opts.openInspector) {
+          setRightTab("inspector");
+          if (!isDesktop) setMobileSheet("split");
+        }
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        setGraphError(e instanceof Error ? e.message : String(e));
       } finally {
-        setLoading(false);
+        setGraphLoading(false);
       }
     },
-    [filterParams],
+    [filterParams, hops, isDesktop, limitNodes],
   );
 
-  // Initial load: the requested concept, otherwise the top hub's neighborhood.
+  // Dispatch prompt into Agent Chat
+  const triggerAgentPrompt = useCallback((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    promptCounterRef.current += 1;
+    setView("graph");
+    setRightTab("chat");
+    if (!isDesktop) setMobileSheet("split");
+    setPendingPrompt({ id: promptCounterRef.current, text: trimmed });
+  }, [isDesktop]);
+
+  // Initial overview fetch + initial route mode hydration
+  const initializedRef = useRef(false);
   useEffect(() => {
-    if (initialQuery) {
-      void runQuery({ q: initialQuery });
-      return;
-    }
-    if (overview?.topHubs[0]) void runQuery({ centerNodeId: overview.topHubs[0].id });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overview?.corpusSha256]);
+    getJson<GraphOverview>("/api/knowledge/overview")
+      .then((ov) => {
+        setOverview(ov);
+        if (initializedRef.current) return;
+        initializedRef.current = true;
 
-  async function findPath() {
-    if (!pathFrom.trim() || !pathTo.trim()) return;
-    setPathBusy(true);
-    try {
-      const r = await getJson<ClinicalPathResult & { nodes: ClinicalGraphNode[] }>(
-        `/api/knowledge/path?from=${encodeURIComponent(pathFrom.trim())}&to=${encodeURIComponent(pathTo.trim())}&maxDepth=4&maxPaths=3`,
-      );
-      setPath(r);
-      if (r.paths.length) {
-        setGraph((prev) => {
-          const nodes = new Map(prev.nodes.map((n) => [n.id, n]));
-          for (const n of r.nodes) nodes.set(n.id, n);
-          const edges = new Map(prev.edges.map((e) => [edgeKeyOf(e), e]));
-          for (const p of r.paths) for (const e of p.edges) edges.set(edgeKeyOf(e), e);
-          return { nodes: [...nodes.values()], edges: [...edges.values()] };
-        });
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setPathBusy(false);
-    }
-  }
-
-  const pathEdgeKeys = useMemo(() => path?.paths.flatMap((p) => p.edges.map(edgeKeyOf)) ?? [], [path]);
-  const pathNodeIds = useMemo(() => path?.paths.flatMap((p) => p.nodeIds) ?? [], [path]);
-  const highlightIds = pathNodeIds.length ? pathNodeIds : meta?.seedNodeIds ?? [];
-  const connected = useMemo(
-    () => (selectedNode ? graph.edges.filter((e) => e.source === selectedNode.id || e.target === selectedNode.id) : []),
-    [selectedNode, graph.edges],
-  );
-  const labelOf = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
-
-  return (
-    <div className="grid gap-3 lg:grid-cols-[250px_1fr_300px]">
-      {/* Left rail */}
-      <Card padding="md" className="space-y-3 lg:max-h-[760px] lg:overflow-y-auto">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (q.trim()) void runQuery({ q: q.trim() });
-          }}
-          className="space-y-1.5"
-        >
-          <SectionLabel>Search concepts</SectionLabel>
-          <div className="flex gap-1.5">
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="e.g. escharotomy, cyanide"
-              className="min-h-[36px] min-w-0 flex-1 rounded-lg border border-ink-200 px-2.5 text-[12px] focus:border-nav-400 focus:outline-none"
-            />
-            <Button type="submit" size="sm" variant="primary" disabled={loading}>
-              Go
-            </Button>
-          </div>
-          {meta && meta.seedNodeIds.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {meta.seedNodeIds.slice(0, 8).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => void runQuery({ centerNodeId: id })}
-                  className="max-w-full truncate rounded-md bg-warn-50 px-1.5 py-0.5 text-left text-[10px] text-warn-900 hover:bg-warn-100"
-                >
-                  {labelOf(id)}
-                </button>
-              ))}
-            </div>
-          )}
-        </form>
-
-        {overview && (
-          <>
-            <div className="space-y-1.5">
-              <SectionLabel>Node types</SectionLabel>
-              <div className="flex flex-wrap gap-1">
-                {Object.entries(overview.nodeTypeCounts).map(([t, n]) => (
-                  <Chip key={t} active={nodeTypes.has(t)} color={NODE_COLOR[t]} onClick={() => setNodeTypes((s) => toggle(s, t))}>
-                    {t.replaceAll("_", " ")} <span className="opacity-60">{n}</span>
-                  </Chip>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <SectionLabel>Relations</SectionLabel>
-              <div className="flex flex-wrap gap-1">
-                {Object.entries(overview.relationCounts).map(([r, n]) => (
-                  <Chip key={r} active={relations.has(r)} onClick={() => setRelations((s) => toggle(s, r))}>
-                    {r} <span className="opacity-60">{n}</span>
-                  </Chip>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-1">
-              <SectionLabel>Authority tier</SectionLabel>
-              {overview.authorityTiers.map((t) => (
-                <label key={t} className="flex items-center gap-1.5 text-[11px] text-ink-700">
-                  <input type="checkbox" checked={tiers.has(t)} onChange={() => setTiers((s) => toggle(s, t))} />
-                  {t}
-                </label>
-              ))}
-            </div>
-            <div className="space-y-1.5">
-              <SectionLabel>Collections</SectionLabel>
-              <div className="flex flex-wrap gap-1">
-                {Object.keys(overview.collections).map((c) => (
-                  <Chip key={c} active={collections.has(c)} onClick={() => setCollections((s) => toggle(s, c))}>
-                    {c.replaceAll("_", " ")}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              fullWidth
-              onClick={() => void runQuery(q.trim() ? { q: q.trim() } : { centerNodeId: overview.topHubs[0]?.id })}
-            >
-              Apply filters
-            </Button>
-          </>
-        )}
-
-        <div className="space-y-1.5 border-t border-ink-100 pt-3">
-          <SectionLabel>Path finder</SectionLabel>
-          <input
-            value={pathFrom}
-            onChange={(e) => setPathFrom(e.target.value)}
-            placeholder="From concept"
-            className="min-h-[34px] w-full rounded-lg border border-ink-200 px-2.5 text-[12px]"
-          />
-          <input
-            value={pathTo}
-            onChange={(e) => setPathTo(e.target.value)}
-            placeholder="To concept"
-            className="min-h-[34px] w-full rounded-lg border border-ink-200 px-2.5 text-[12px]"
-          />
-          <Button type="button" size="sm" variant="primary" fullWidth disabled={pathBusy} onClick={() => void findPath()}>
-            {pathBusy ? "Searching…" : "Find verified path"}
-          </Button>
-          {path && (
-            <div className="text-[11px] text-ink-600">
-              {path.paths.length === 0
-                ? "No verified reasoning chain found within 4 hops."
-                : `${path.paths.length} path${path.paths.length === 1 ? "" : "s"} · ${path.resolution === "concept_family" ? "via concept-family alias" : "direct"}`}
-            </div>
-          )}
-        </div>
-      </Card>
-
-      {/* Center canvas */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-500">
-          <span>
-            Showing {graph.nodes.length} of {overview?.graphStats.node_count.toLocaleString() ?? "6,896"} nodes · {graph.edges.length} of{" "}
-            {overview?.graphStats.edge_count.toLocaleString() ?? "5,058"} verified edges
-            {meta?.truncated ? " (truncated)" : ""}
-          </span>
-          <span>Double-click a node to expand · drag to rearrange · scroll to zoom</span>
-        </div>
-        {error && <div className="text-[12px] text-stop-700">{error}</div>}
-        <KnowledgeGraphCanvas
-          nodes={graph.nodes}
-          edges={graph.edges}
-          highlightNodeIds={highlightIds}
-          highlightEdgeKeys={pathEdgeKeys}
-          aliasBridges={path?.paths.flatMap((p) => p.aliasBridges)}
-          selectedNodeId={selectedNode?.id}
-          selectedEdgeKey={selectedEdge ? edgeKeyOf(selectedEdge) : null}
-          onSelectNode={(n) => {
-            setSelectedNode(n);
-            setSelectedEdge(null);
-          }}
-          onSelectEdge={(e) => {
-            setSelectedEdge(e);
-            setSelectedNode(null);
-          }}
-          onExpandNode={(n) => void runQuery({ centerNodeId: n.id, merge: true })}
-          height={600}
-        />
-      </div>
-
-      {/* Right inspector */}
-      <Card padding="md" className="space-y-3 lg:max-h-[760px] lg:overflow-y-auto">
-        <SectionLabel>Evidence inspector</SectionLabel>
-        {!selectedNode && !selectedEdge && !path?.paths.length && (
-          <p className="text-[12px] text-ink-500">Select a node or edge to see its verbatim evidence quotes.</p>
-        )}
-        {selectedNode && (
-          <div className="space-y-2">
-            <div className="font-display text-[15px] font-semibold text-ink-900">{selectedNode.label}</div>
-            <div className="flex flex-wrap gap-1">
-              <Badge tone="neutral" size="sm">{selectedNode.type.replaceAll("_", " ")}</Badge>
-              <Badge tone="info" size="sm">{selectedNode.best_authority_tier}</Badge>
-              <Badge tone="neutral" size="sm">{selectedNode.mention_count} mentions</Badge>
-            </div>
-            <div className="text-[11px] text-ink-500">Collections: {selectedNode.collections.join(", ")}</div>
-            <button
-              type="button"
-              onClick={() => void runQuery({ centerNodeId: selectedNode.id, merge: true })}
-              className="text-[11px] font-semibold text-nav-700 hover:underline"
-            >
-              Expand 1-hop neighborhood
-            </button>
-            {connected.slice(0, 12).map((e) => (
-              <EdgeEvidence key={edgeKeyOf(e)} edge={e} labelOf={labelOf} onOpenPassage={onOpenPassage} compact />
-            ))}
-          </div>
-        )}
-        {selectedEdge && <EdgeEvidence edge={selectedEdge} labelOf={labelOf} onOpenPassage={onOpenPassage} />}
-        {!selectedNode && !selectedEdge && path && path.paths.length > 0 && (
-          <div className="space-y-3">
-            {path.paths.map((p, i) => (
-              <div key={i} className="space-y-1.5 rounded-xl border border-nav-100 bg-nav-50/40 p-2">
-                <div className="text-[11px] font-semibold text-nav-800">
-                  Path {i + 1}: {p.nodeIds.map(labelOf).join(" → ")}
-                </div>
-                {p.edges.map((e) => (
-                  <EdgeEvidence key={edgeKeyOf(e)} edge={e} labelOf={labelOf} onOpenPassage={onOpenPassage} compact />
-                ))}
-                {p.aliasBridges.length > 0 && (
-                  <div className="text-[10px] text-violet-700">Dotted links are lexical concept aliases, not evidence edges.</div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    </div>
-  );
-}
-
-function EdgeEvidence({
-  edge,
-  labelOf,
-  onOpenPassage,
-  compact,
-}: {
-  edge: ClinicalGraphEdge;
-  labelOf: (id: string) => string;
-  onOpenPassage: (passageId: string, quote?: string) => void;
-  compact?: boolean;
-}) {
-  const quotes = compact ? edge.evidence.slice(0, 1) : edge.evidence;
-  return (
-    <div className="space-y-1.5 rounded-xl border border-ink-100 bg-white p-2">
-      <div className="text-[11px] text-ink-800">
-        <span className="font-semibold">{labelOf(edge.source)}</span>{" "}
-        <span className="font-mono text-nav-700">—{edge.relation}→</span> <span className="font-semibold">{labelOf(edge.target)}</span>
-      </div>
-      {edge.conditions.length > 0 && <div className="text-[10px] text-ink-500">If: {edge.conditions.join("; ")}</div>}
-      {quotes.map((ev, i) => (
-        <div key={`${ev.passage_id}-${i}`} className="rounded-lg bg-canvas-50 p-1.5">
-          <blockquote className="text-[11px] leading-snug text-ink-800">&ldquo;{ev.quote}&rdquo;</blockquote>
-          <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
-            <span className="text-[10px] text-ink-500">
-              {ev.doc_title} · p.{ev.page_start}
-            </span>
-            <button
-              type="button"
-              onClick={() => onOpenPassage(ev.passage_id, ev.quote)}
-              className="rounded-md border border-emergency-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-emergency-800 hover:bg-emergency-50"
-            >
-              Inspect Passage
-            </button>
-          </div>
-        </div>
-      ))}
-      {compact && edge.evidence.length > 1 && (
-        <div className="text-[10px] text-ink-400">+{edge.evidence.length - 1} more verbatim quotes</div>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Clinical Query Workbench
-// ---------------------------------------------------------------------------
-
-function QueryWorkbench({
-  overview,
-  initialQuestion,
-  onOpenSnapshotPassage,
-  onOpenPassage,
-}: {
-  overview: GraphOverview | null;
-  initialQuestion?: string;
-  onOpenSnapshotPassage: (p: CorpusPassage & { sourceNum?: number }, quote: string | undefined, snap: EvidenceSnapshot) => void;
-  onOpenPassage: (passageId: string, quote?: string) => void;
-}) {
-  const [question, setQuestion] = useState(initialQuestion ?? "");
-  const [visual, setVisual] = useState<BurnVisualObservation | null>(null);
-  const [ctxOpen, setCtxOpen] = useState(false);
-  const [age, setAge] = useState("");
-  const [weight, setWeight] = useState("");
-  const [tbsa, setTbsa] = useState("");
-  const [mechanism, setMechanism] = useState<Mechanism | "">("");
-  const [scopeCollections, setScopeCollections] = useState<Set<string>>(new Set());
-  const [scopeTiers, setScopeTiers] = useState<Set<string>>(new Set());
-  const [history, setHistory] = useState<Array<{ role: "user" | "assistant"; content: string }>>([]);
-  const [result, setResult] = useState<KnowledgeQueryResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedEdge, setSelectedEdge] = useState<ClinicalGraphEdge | null>(null);
-
-  const caseInput = useMemo<Partial<CaseInput> | undefined>(() => {
-    const c: Partial<CaseInput> = {};
-    if (age.trim()) c.ageYears = Number(age);
-    if (weight.trim()) c.weightKg = Number(weight);
-    if (tbsa.trim()) c.tbsaPercent = Number(tbsa);
-    if (mechanism) c.mechanism = mechanism;
-    return Object.keys(c).length ? c : undefined;
-  }, [age, weight, tbsa, mechanism]);
-
-  async function ask(text: string, followUp = false) {
-    const q = text.trim();
-    if (!q || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const nextHistory = followUp ? history : [];
-      const r = await getJson<KnowledgeQueryResult>("/api/knowledge/query", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          question: q,
-          history: nextHistory.slice(-12),
-          caseInput,
-          visualObservation: visual ?? undefined,
-          filters: {
-            collections: scopeCollections.size ? [...scopeCollections] : undefined,
-            authorityTiers: scopeTiers.size ? [...scopeTiers] : undefined,
-          },
-        }),
-      });
-      setResult(r);
-      setSelectedEdge(null);
-      setHistory([...nextHistory, { role: "user" as const, content: q }, { role: "assistant" as const, content: r.answer.slice(0, 4000) }].slice(-12));
-      setQuestion(followUp ? "" : q);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  useEffect(() => {
-    if (initialQuestion) void ask(initialQuestion);
+        if (initialMode === "query" && initialQuery) {
+          setView("graph");
+          setRightTab("chat");
+          promptCounterRef.current += 1;
+          setPendingPrompt({ id: promptCounterRef.current, text: initialQuery });
+          return;
+        }
+        if (initialQuery && initialMode !== "documents") {
+          setView("graph");
+          setOmniText(initialQuery);
+          void runGraphQuery({
+            q: initialQuery,
+            sourceKind: "search",
+            label: `Search: ${initialQuery}`,
+            selectCenter: true,
+            openInspector: true,
+          });
+          return;
+        }
+        if (ov.topHubs[0]) {
+          void runGraphQuery({
+            centerNodeId: ov.topHubs[0].id,
+            sourceKind: "hub",
+            label: ov.topHubs[0].label,
+            selectCenter: false,
+          });
+        }
+      })
+      .catch((e: unknown) => setOverviewErr(e instanceof Error ? e.message : String(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openByNum = (sourceNum: number, quote?: string) => {
-    if (!result) return;
-    const p = result.snapshot.passages.find((x) => x.sourceNum === sourceNum);
-    if (p) onOpenSnapshotPassage(p, quote, result.snapshot);
-  };
-  const subgraphLabel = (id: string) => result?.querySubgraph.nodes.find((n) => n.id === id)?.label ?? id;
+  // Re-run graph query when scope filters or hop/limit controls change (after initial load)
+  const filterSig = useMemo(
+    () =>
+      JSON.stringify({
+        nt: [...nodeTypes].sort(),
+        rel: [...relations].sort(),
+        tr: [...tiers].sort(),
+        col: [...collections].sort(),
+        hops,
+        limitNodes,
+      }),
+    [collections, hops, limitNodes, nodeTypes, relations, tiers],
+  );
+  const prevFilterSigRef = useRef(filterSig);
+  useEffect(() => {
+    if (prevFilterSigRef.current === filterSig) return;
+    prevFilterSigRef.current = filterSig;
+    if (!overview) return;
+
+    if (graphSource === "focus" && focusNodeId) {
+      void runGraphQuery({
+        centerNodeId: focusNodeId,
+        sourceKind: "focus",
+        label: graphLabel,
+        selectCenter: true,
+      });
+    } else if (graphSource === "search" && omniText.trim()) {
+      void runGraphQuery({
+        q: omniText.trim(),
+        sourceKind: "search",
+        label: `Search: ${omniText.trim()}`,
+      });
+    } else if (graphSource === "hub" && overview.topHubs[0]) {
+      void runGraphQuery({
+        centerNodeId: focusNodeId ?? overview.topHubs[0].id,
+        sourceKind: "hub",
+        label: graphLabel,
+      });
+    }
+  }, [filterSig, focusNodeId, graphLabel, graphSource, omniText, overview, runGraphQuery]);
+
+  // Debounced concept typeahead for Omnibar
+  useEffect(() => {
+    const q = omniText.trim();
+    if (!q || q.length < 2) {
+      setOmniMatches([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      getJson<GraphQueryResult>(
+        `/api/knowledge/graph?q=${encodeURIComponent(q)}&limitNodes=10&limitEdges=0`,
+      )
+        .then((r) => setOmniMatches(r.nodes.slice(0, 7)))
+        .catch(() => setOmniMatches([]));
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [omniText]);
+
+  // Sync Agent Chat querySubgraph onto live canvas
+  const handleQuerySubgraph = useCallback(
+    (turnId: string, question: string, result: KnowledgeQueryResult) => {
+      setActiveTurnId(turnId);
+      setLastQuerySnapshot({ turnId, question, result });
+      setGraph({
+        nodes: result.querySubgraph.nodes,
+        edges: result.querySubgraph.edges,
+      });
+      setSeedNodeIds(result.querySubgraph.matchedNodeIds);
+      setFocusNodeId(null);
+      setActivePath(null);
+      setSelectedEdge(null);
+      const firstMatched =
+        result.querySubgraph.nodes.find((n) => result.querySubgraph.matchedNodeIds.includes(n.id)) ?? null;
+      setSelectedNode(firstMatched);
+      setGraphSource("query");
+      setGraphLabel(question.length > 44 ? `${question.slice(0, 43)}…` : question);
+      setView("graph");
+    },
+    [],
+  );
+
+  const restoreLastQuerySubgraph = useCallback(() => {
+    if (!lastQuerySnapshot) return;
+    handleQuerySubgraph(lastQuerySnapshot.turnId, lastQuerySnapshot.question, lastQuerySnapshot.result);
+    setRightTab("chat");
+  }, [handleQuerySubgraph, lastQuerySnapshot]);
+
+  const findPath = useCallback(
+    async (fromArg?: string, toArg?: string) => {
+      const from = (fromArg ?? pathFrom).trim();
+      const to = (toArg ?? pathTo).trim();
+      if (!from || !to) return;
+      setPathBusy(true);
+      setGraphError(null);
+      try {
+        const r = await getJson<ClinicalPathResult & { nodes: ClinicalGraphNode[] }>(
+          `/api/knowledge/path?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&maxDepth=4&maxPaths=3`,
+        );
+        setActivePath(r);
+        setSelectedNode(null);
+        setSelectedEdge(null);
+        setGraphSource("path");
+        setGraphLabel(`${r.fromNode?.label ?? from} → ${r.toNode?.label ?? to}`);
+        if (r.paths.length > 0) {
+          setGraph((prev) => {
+            const nodes = new Map(prev.nodes.map((n) => [n.id, n]));
+            for (const n of r.nodes) nodes.set(n.id, n);
+            const edges = new Map(prev.edges.map((e) => [edgeKeyOf(e), e]));
+            for (const p of r.paths) for (const e of p.edges) edges.set(edgeKeyOf(e), e);
+            return { nodes: [...nodes.values()], edges: [...edges.values()] };
+          });
+          setRightTab("inspector");
+          if (!isDesktop) setMobileSheet("split");
+        }
+      } catch (e) {
+        setGraphError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setPathBusy(false);
+      }
+    },
+    [isDesktop, pathFrom, pathTo],
+  );
+
+  const mergeNodesAndEdges = useCallback(
+    (newNodes: ClinicalGraphNode[], newEdges: ClinicalGraphEdge[], nextSelect?: ClinicalGraphNode) => {
+      setGraph((prev) => {
+        const nodes = new Map(prev.nodes.map((n) => [n.id, n]));
+        for (const n of newNodes) nodes.set(n.id, n);
+        const edges = new Map(prev.edges.map((e) => [edgeKeyOf(e), e]));
+        for (const e of newEdges) edges.set(edgeKeyOf(e), e);
+        return {
+          nodes: [...nodes.values()].slice(0, 220),
+          edges: [...edges.values()].slice(0, 360),
+        };
+      });
+      if (nextSelect) {
+        setSelectedNode(nextSelect);
+        setSelectedEdge(null);
+        setTrail((prev) => {
+          const filtered = prev.filter((x) => x.id !== nextSelect.id);
+          return [...filtered, { id: nextSelect.id, label: nextSelect.label }].slice(-6);
+        });
+      }
+    },
+    [],
+  );
+
+  const openPassageById = useCallback(async (passageId: string, quote?: string) => {
+    try {
+      const d = await getJson<PassageDetail>(`/api/knowledge/passages/${encodeURIComponent(passageId)}`);
+      setDrawerSel({ passage: d.passage, highlightSpan: quote ? { quote } : undefined, snapshot: null });
+    } catch {
+      /* ignore unavailable passage */
+    }
+  }, []);
+
+  const openSnapshotPassage = useCallback(
+    (p: SnapshotPassage, quote: string | undefined, snap: EvidenceSnapshot) => {
+      setDrawerSel({ passage: p, highlightSpan: quote ? { quote } : undefined, snapshot: snap });
+    },
+    [],
+  );
+
+  // Active filter chips shown in the Omnibar
+  const activeChips = useMemo<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    for (const t of nodeTypes) {
+      chips.push({ kind: "nodeType", value: t, label: getNodeMeta(t).short, color: getNodeMeta(t).color });
+    }
+    for (const r of relations) {
+      chips.push({ kind: "relation", value: r, label: r, color: getEdgeMeta(r).color });
+    }
+    for (const tr of tiers) {
+      chips.push({ kind: "tier", value: tr, label: formatTierShort(tr), color: "#8bbded" });
+    }
+    for (const c of collections) {
+      chips.push({ kind: "collection", value: c, label: c.replaceAll("_", " "), color: "#e8ab68" });
+    }
+    return chips;
+  }, [collections, nodeTypes, relations, tiers]);
+
+  const removeChip = useCallback((c: FilterChip) => {
+    if (c.kind === "nodeType") setNodeTypes((s) => toggleSet(s, c.value));
+    else if (c.kind === "relation") setRelations((s) => toggleSet(s, c.value));
+    else if (c.kind === "tier") setTiers((s) => toggleSet(s, c.value));
+    else if (c.kind === "collection") setCollections((s) => toggleSet(s, c.value));
+  }, []);
+
+  // Build Omnibar Palette Items
+  const paletteItems = useMemo<PaletteItem[]>(() => {
+    const q = omniText.trim();
+    const qLower = q.toLowerCase();
+    const items: PaletteItem[] = [];
+
+    if (!q) {
+      for (const hub of CURATED_HUB_QUERIES) {
+        items.push({
+          key: `hub-${hub}`,
+          kind: "node",
+          title: hub,
+          subtitle: "Focus GV100 neighborhood on canvas",
+          badge: "hub",
+          color: "#e8ab68",
+          act: () => {
+            setOmniText("");
+            setPaletteOpen(false);
+            setView("graph");
+            void runGraphQuery({
+              centerNodeId: hub,
+              sourceKind: "focus",
+              label: hub,
+              selectCenter: true,
+              openInspector: true,
+            });
+          },
+        });
+      }
+      for (const sq of STARTER_AGENT_QUERIES.slice(0, 4)) {
+        items.push({
+          key: `sq-${sq}`,
+          kind: "agent",
+          title: sq,
+          subtitle: "Ask grounded Clinical Agent & show evidence subgraph",
+          badge: "agent",
+          color: "#3987e5",
+          act: () => {
+            setOmniText("");
+            setPaletteOpen(false);
+            triggerAgentPrompt(sq);
+          },
+        });
+      }
+      return items;
+    }
+
+    items.push({
+      key: `ask-${q}`,
+      kind: "agent",
+      title: `Ask Clinical Agent: “${q}”`,
+      subtitle: "Run multi-tool RAG + graph traversal & sync evidence subgraph",
+      badge: "Enter",
+      color: "#ffe9b8",
+      act: () => {
+        setOmniText("");
+        setPaletteOpen(false);
+        triggerAgentPrompt(q);
+      },
+    });
+
+    items.push({
+      key: `search-graph-${q}`,
+      kind: "query",
+      title: `Search concepts matching “${q}”`,
+      subtitle: "Show matching GV100 concepts & 1-hop neighborhood on canvas",
+      badge: "graph",
+      color: "#6ba9ed",
+      act: () => {
+        setPaletteOpen(false);
+        setView("graph");
+        void runGraphQuery({
+          q,
+          sourceKind: "search",
+          label: `Search: ${q}`,
+          selectCenter: true,
+          openInspector: true,
+        });
+      },
+    });
+
+    for (const n of omniMatches) {
+      const m = getNodeMeta(n.type);
+      items.push({
+        key: `node-${n.id}`,
+        kind: "node",
+        title: n.label,
+        subtitle: `${m.label} · ${formatTierShort(n.best_authority_tier)} · ${n.mention_count} mentions`,
+        badge: "focus",
+        color: m.color,
+        act: () => {
+          setOmniText("");
+          setPaletteOpen(false);
+          setView("graph");
+          void runGraphQuery({
+            centerNodeId: n.id,
+            sourceKind: "focus",
+            label: n.label,
+            selectCenter: true,
+            openInspector: true,
+          });
+        },
+      });
+    }
+
+    if (overview) {
+      for (const t of Object.keys(overview.nodeTypeCounts)) {
+        if (t.replaceAll("_", " ").includes(qLower)) {
+          const m = getNodeMeta(t);
+          items.push({
+            key: `nt-${t}`,
+            kind: "chip",
+            title: `Filter node type: ${m.label}`,
+            subtitle: `${overview.nodeTypeCounts[t]} nodes in GV100 graph`,
+            badge: "filter",
+            color: m.color,
+            act: () => {
+              setNodeTypes((s) => toggleSet(s, t));
+              setOmniText("");
+              setPaletteOpen(false);
+            },
+          });
+        }
+      }
+      for (const rel of Object.keys(overview.relationCounts)) {
+        if (rel.replaceAll("_", " ").includes(qLower)) {
+          items.push({
+            key: `rel-${rel}`,
+            kind: "chip",
+            title: `Filter relation: ${rel}`,
+            subtitle: `${overview.relationCounts[rel]} verified edges`,
+            badge: "filter",
+            color: getEdgeMeta(rel).color,
+            act: () => {
+              setRelations((s) => toggleSet(s, rel));
+              setOmniText("");
+              setPaletteOpen(false);
+            },
+          });
+        }
+      }
+    }
+
+    return items;
+  }, [omniMatches, omniText, overview, runGraphQuery, triggerAgentPrompt]);
+
+  useEffect(() => {
+    setPaletteIdx(0);
+  }, [paletteItems.length]);
+
+  const pathEdgeKeys = useMemo(
+    () => activePath?.paths.flatMap((p) => p.edges.map(edgeKeyOf)) ?? [],
+    [activePath],
+  );
+  const pathNodeIds = useMemo(() => activePath?.paths.flatMap((p) => p.nodeIds) ?? [], [activePath]);
+  const highlightNodeIds = pathNodeIds.length > 0 ? pathNodeIds : seedNodeIds;
+  const matchedNodeSet = useMemo(() => new Set(highlightNodeIds), [highlightNodeIds]);
+
+  const leftInset = isDesktop && leftOpen ? 292 : 0;
+  const rightInset = isDesktop ? (rightDockWide ? 556 : 436) : 0;
+
+  const sourceBadgeText =
+    graphSource === "query"
+      ? "QUERY SUBGRAPH"
+      : graphSource === "focus"
+        ? "CONCEPT FOCUS"
+        : graphSource === "path"
+          ? "REASONING PATH"
+          : graphSource === "search"
+            ? "CONCEPT SEARCH"
+            : "HUB OVERVIEW";
+
+  const sheetTitle = selectedNode
+    ? selectedNode.label
+    : selectedEdge
+      ? `${selectedEdge.relation}`
+      : rightTab === "chat"
+        ? "Clinical Agent Chat"
+        : "Evidence Inspector";
 
   return (
-    <div className="space-y-3">
-      <Card padding="md" className="space-y-3">
-        <SectionLabel>Ask a clinical question</SectionLabel>
-        <textarea
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          rows={3}
-          maxLength={2000}
-          placeholder="e.g. What is the first-line treatment for hydrofluoric acid skin exposure?"
-          className="w-full rounded-xl border border-ink-200 px-3 py-2 text-[13px] focus:border-nav-400 focus:outline-none"
-        />
-        <div className="flex flex-wrap gap-1.5">
-          {STARTER_QUERIES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => {
-                setQuestion(s);
-                void ask(s);
-              }}
-              className="rounded-full border border-ink-200 bg-white px-2.5 py-0.5 text-[11px] text-ink-700 hover:bg-nav-50"
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className="text-[12px] font-semibold text-ink-800">Optional burn photo</div>
-            <BurnPhotoUploader variant="full" caseContext={caseInput} value={visual} onChange={setVisual} />
-          </div>
-          <div className="space-y-2">
-            <button type="button" onClick={() => setCtxOpen((o) => !o)} className="text-[12px] font-semibold text-nav-700 hover:underline">
-              {ctxOpen ? "Hide" : "Add"} optional patient context
-            </button>
-            {ctxOpen && (
-              <div className="grid grid-cols-2 gap-2">
-                <input value={age} onChange={(e) => setAge(e.target.value)} inputMode="numeric" placeholder="Age (years)" className="min-h-[34px] rounded-lg border border-ink-200 px-2 text-[12px]" />
-                <input value={weight} onChange={(e) => setWeight(e.target.value)} inputMode="decimal" placeholder="Weight (kg)" className="min-h-[34px] rounded-lg border border-ink-200 px-2 text-[12px]" />
-                <input value={tbsa} onChange={(e) => setTbsa(e.target.value)} inputMode="decimal" placeholder="TBSA %" className="min-h-[34px] rounded-lg border border-ink-200 px-2 text-[12px]" />
-                <select value={mechanism} onChange={(e) => setMechanism(e.target.value as Mechanism | "")} className="min-h-[34px] rounded-lg border border-ink-200 px-2 text-[12px]">
-                  <option value="">Mechanism</option>
-                  {MECHANISMS.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {overview && (
-              <div className="space-y-1">
-                <div className="text-[11px] font-semibold text-ink-600">Scope (optional)</div>
-                <div className="flex flex-wrap gap-1">
-                  {Object.keys(overview.collections).map((c) => (
-                    <Chip key={c} active={scopeCollections.has(c)} onClick={() => setScopeCollections((s) => toggle(s, c))}>
-                      {c.replaceAll("_", " ")}
-                    </Chip>
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {overview.authorityTiers.map((t) => (
-                    <Chip key={t} active={scopeTiers.has(t)} onClick={() => setScopeTiers((s) => toggle(s, t))}>
-                      {t}
-                    </Chip>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center justify-end gap-2">
-          {error && <span className="text-[12px] text-stop-700">{error}</span>}
-          <Button type="button" variant="primary" size="md" disabled={busy || !question.trim()} onClick={() => void ask(question)}>
-            {busy ? "Retrieving & verifying…" : "Ask"}
-          </Button>
-        </div>
-      </Card>
+    <div
+      className={`flex w-full flex-col overflow-hidden bg-[#0d0f12] text-[#e9ecf0] ${hasExternalHeader ? "h-[calc(100dvh-58px)]" : "h-[100dvh]"
+        }`}
+    >
+      {/* ------------------------------------------------------------------ Top Bar */}
+      <header className="relative z-40 flex flex-wrap items-center gap-2.5 border-b border-[#272d34] bg-[#111418] px-3 py-2 sm:px-4">
+        {/* Back + Brand */}
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/"
+            className="inline-flex h-8 items-center rounded-lg border border-[#272d34] px-2.5 text-[12px] font-medium text-[#b4bcc5] transition hover:border-[#46515c] hover:text-[#e9ecf0]"
+          >
+            ← BurnRoute
+          </Link>
+          <Link
+            href="/intake"
+            className="hidden h-8 items-center rounded-lg border border-[#272d34] px-2.5 text-[12px] font-medium text-[#b4bcc5] transition hover:border-[#46515c] hover:text-[#e9ecf0] sm:inline-flex"
+          >
+            Triage
+          </Link>
 
-      {result && (
-        <div className="grid gap-3 lg:grid-cols-2">
-          <div className="space-y-2.5">
-            <Card padding="md" className="space-y-2.5">
-              <div className="flex flex-wrap gap-1.5">
-                {result.abstained ? (
-                  <Badge tone="warn" size="sm">Abstained — insufficient verified evidence</Badge>
-                ) : (
-                  <Badge tone="go" size="sm">Verified · {result.claims.length} cited claims</Badge>
-                )}
-                <Badge tone="neutral" size="sm">Snapshot {result.verificationReceipt.snapshotId}</Badge>
+          <div className="flex items-center gap-2 pl-0.5">
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+              <g fill="none" stroke="#838d97" strokeWidth="1.4">
+                <path d="M5 17 12 6l7 11M5 17h14M12 6v11" />
+              </g>
+              <circle cx="12" cy="6" r="2.6" fill="#e9ecf0" />
+              <rect x="2.6" y="14.6" width="4.8" height="4.8" rx="1" fill="#3987e5" />
+              <rect x="16.6" y="14.6" width="4.8" height="4.8" rx="1" fill="#ef4444" />
+              <circle cx="12" cy="17" r="1.9" fill="#199e70" />
+            </svg>
+            <div className="leading-tight">
+              <h1 className="text-[14px] font-bold tracking-tight text-[#e9ecf0]">Knowledge Explorer</h1>
+              <div className="hidden font-mono text-[10.5px] text-[#838d97] md:block">
+                {overview
+                  ? `${overview.documentCount} docs · ${overview.graphStats.node_count.toLocaleString()} nodes · ${overview.graphStats.edge_count.toLocaleString()} edges`
+                  : "Loading GV100 graph…"}
               </div>
-              <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-900">{result.answer}</div>
-              {result.mathReceipt && <MathReceiptCompact receipt={result.mathReceipt} onOpenSource={openByNum} />}
-              {result.claims.map((c) => (
-                <CitedResponseCard key={c.id} claim={c} onOpenSource={openByNum} />
+            </div>
+          </div>
+        </div>
+
+        {/* Command Omnibar */}
+        <div className="relative order-3 min-w-0 flex-1 basis-full lg:order-2 lg:basis-auto lg:max-w-[680px] lg:mx-auto">
+          <div
+            onClick={() => omniInputRef.current?.focus()}
+            className="flex min-h-[38px] flex-wrap items-center gap-1.5 rounded-[10px] border border-[#272d34] bg-[#1a1e24] px-2.5 py-1 focus-within:border-[#46515c] focus-within:ring-2 focus-within:ring-white/5"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 text-[#838d97]">
+              <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <path d="m10.5 10.5 3.2 3.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+
+            {activeChips.map((chip) => (
+              <span
+                key={`${chip.kind}-${chip.value}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#272d34] bg-[#232931] px-2 py-0.5 text-[11px] text-[#e9ecf0]"
+              >
+                <span className="h-2 w-2 rounded-full" style={{ background: chip.color }} />
+                <span className="max-w-[140px] truncate">{chip.label}</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    removeChip(chip);
+                  }}
+                  aria-label={`Remove filter ${chip.label}`}
+                  className="text-[#838d97] hover:text-[#e9ecf0]"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+
+            <input
+              ref={omniInputRef}
+              type="search"
+              value={omniText}
+              onChange={(e) => {
+                setOmniText(e.target.value);
+                setPaletteOpen(true);
+              }}
+              onFocus={() => setPaletteOpen(true)}
+              onBlur={() => window.setTimeout(() => setPaletteOpen(false), 140)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown" && paletteItems.length > 0) {
+                  e.preventDefault();
+                  setPaletteIdx((i) => (i + 1) % paletteItems.length);
+                } else if (e.key === "ArrowUp" && paletteItems.length > 0) {
+                  e.preventDefault();
+                  setPaletteIdx((i) => (i - 1 + paletteItems.length) % paletteItems.length);
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  const item = paletteItems[paletteIdx];
+                  if (item) item.act();
+                  else if (omniText.trim()) triggerAgentPrompt(omniText.trim());
+                } else if (e.key === "Escape") {
+                  setPaletteOpen(false);
+                  omniInputRef.current?.blur();
+                } else if (e.key === "Backspace" && !omniText && activeChips.length > 0) {
+                  removeChip(activeChips[activeChips.length - 1]!);
+                }
+              }}
+              placeholder={
+                activeChips.length > 0
+                  ? "Add filter, search concept, or ask Agent…"
+                  : "Ask Clinical Agent or jump to a GV100 concept (e.g. escharotomy, Parkland)…"
+              }
+              className="min-w-[150px] flex-1 bg-transparent py-1 text-[12.5px] text-[#e9ecf0] placeholder:text-[#838d97] focus:outline-none"
+            />
+            <kbd className="hidden rounded border border-[#272d34] px-1.5 py-0.5 font-mono text-[10px] text-[#838d97] sm:inline">
+              /
+            </kbd>
+          </div>
+
+          {/* Omnibar Dropdown Palette */}
+          {paletteOpen && paletteItems.length > 0 && (
+            <div
+              role="listbox"
+              aria-label="Search and agent actions"
+              className="absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-[440px] overflow-y-auto rounded-xl border border-[#272d34] bg-[#14181d] p-1.5 shadow-2xl"
+            >
+              {paletteItems.map((it, idx) => (
+                <button
+                  key={it.key}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === paletteIdx}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseMove={() => setPaletteIdx(idx)}
+                  onClick={() => it.act()}
+                  className={`grid w-full grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${idx === paletteIdx ? "bg-[#232931]" : "hover:bg-[#1a1e24]"
+                    }`}
+                >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ background: it.color ?? "#b4bcc5" }}
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate text-[12.5px] font-medium text-[#e9ecf0]">{it.title}</span>
+                    <span className="block truncate text-[11px] text-[#838d97]">{it.subtitle}</span>
+                  </span>
+                  {it.badge && (
+                    <span className="rounded border border-[#272d34] bg-[#111418] px-1.5 py-0.5 font-mono text-[10px] text-[#b4bcc5]">
+                      {it.badge}
+                    </span>
+                  )}
+                </button>
               ))}
-              <ToolTraceAccordion response={result} />
-              <WithheldAccordion claims={result.withheldClaims} />
-              <div className="rounded-xl border border-ink-100 bg-canvas-50 p-2.5 text-[11px] text-ink-600">
-                <div className="font-semibold text-ink-800">Verification receipt</div>
-                {result.verificationReceipt.admittedCount} admitted · {result.verificationReceipt.withheldCount} withheld ·{" "}
-                {result.verificationReceipt.spanVerifiedCount} exact spans · {result.verificationReceipt.isolatedQuoteAuditedCount} isolated
-                audits · corpus {result.verificationReceipt.corpusSha256.slice(0, 12)}… · {result.elapsedMs} ms
+              <div className="mt-1 flex flex-wrap gap-3 border-t border-[#1d2228] px-2.5 pt-1.5 font-mono text-[10px] text-[#838d97]">
+                <span>↑↓ move</span>
+                <span>↵ run</span>
+                <span>esc close</span>
+                <span>⌫ pop filter</span>
               </div>
-              {result.followUpPrompts.length > 0 && (
-                <div className="space-y-1">
-                  <div className="text-[11px] font-semibold text-ink-600">Ask follow-up</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {result.followUpPrompts.map((f) => (
+            </div>
+          )}
+        </div>
+
+        {/* Right Controls */}
+        <div className="order-2 ml-auto flex items-center gap-1.5 lg:order-3 lg:ml-0">
+          <div className="inline-flex overflow-hidden rounded-lg border border-[#272d34]" role="group" aria-label="Workspace view">
+            <button
+              type="button"
+              onClick={() => setView("graph")}
+              aria-pressed={view === "graph"}
+              className={`px-3 py-1.5 text-[12px] font-medium transition ${view === "graph" ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]" : "text-[#b4bcc5] hover:text-[#e9ecf0]"
+                }`}
+            >
+              Graph
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("corpus")}
+              aria-pressed={view === "corpus"}
+              className={`border-l border-[#272d34] px-3 py-1.5 text-[12px] font-medium transition ${view === "corpus" ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]" : "text-[#b4bcc5] hover:text-[#e9ecf0]"
+                }`}
+            >
+              Corpus
+            </button>
+            <button
+              type="button"
+              onClick={() => guideDialogRef.current?.showModal()}
+              title="How to read the graph & agent verification"
+              aria-label="How to read the graph"
+              className="border-l border-[#272d34] px-2.5 py-1.5 text-[12px] text-[#b4bcc5] hover:bg-[#232931] hover:text-[#e9ecf0]"
+            >
+              ⓘ
+            </button>
+          </div>
+
+          {view === "graph" && (
+            <button
+              type="button"
+              onClick={() => setLeftOpen((o) => !o)}
+              aria-pressed={leftOpen}
+              className={`h-8 rounded-lg border px-2.5 text-[12px] font-medium transition ${leftOpen
+                  ? "border-[#46515c] bg-[#232931] text-[#e9ecf0]"
+                  : "border-[#272d34] text-[#b4bcc5] hover:text-[#e9ecf0]"
+                }`}
+            >
+              Explore
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setVoiceOpen(true)}
+            title="Open BurnRoute Agent"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ea580c]/60 bg-[#ea580c]/20 px-2.5 text-[12px] font-semibold text-[#fed7aa] transition hover:bg-[#ea580c]/30"
+          >
+            <PhoneIcon className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">BurnRoute Agent</span>
+          </button>
+        </div>
+      </header>
+
+      {/* ------------------------------------------------------------------ Full-Bleed Stage */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {view === "corpus" ? (
+          <CorpusDeskOverlay
+            overview={overview}
+            onOpenPassage={openPassageById}
+            onJumpToGraphConcept={(concept) => {
+              setView("graph");
+              void runGraphQuery({
+                centerNodeId: concept,
+                sourceKind: "focus",
+                label: concept,
+                selectCenter: true,
+                openInspector: true,
+              });
+            }}
+            onAskAboutPassage={(passage) => {
+              triggerAgentPrompt(
+                `Summarize the verified clinical guidance in ${passage.doc_title} (${passage.section_path}, p.${passage.page_start}) [${passage.passage_id}] and highlight its key protocol links.`,
+              );
+            }}
+          />
+        ) : (
+          <>
+            {/* Graph Canvas */}
+            <KnowledgeGraphCanvas
+              nodes={graph.nodes}
+              edges={graph.edges}
+              focusNodeId={focusNodeId}
+              highlightNodeIds={highlightNodeIds}
+              highlightEdgeKeys={pathEdgeKeys}
+              aliasBridges={activePath?.paths.flatMap((p) => p.aliasBridges)}
+              selectedNodeId={selectedNode?.id ?? null}
+              selectedEdgeKey={selectedEdge ? edgeKeyOf(selectedEdge) : null}
+              showAllLabels={showAllLabels}
+              leftInset={leftInset}
+              rightInset={rightInset}
+              hudSummary={graphLoading ? "updating…" : undefined}
+              onSelectNode={(n) => {
+                setSelectedNode(n);
+                setSelectedEdge(null);
+                setRightTab("inspector");
+                if (!isDesktop) setMobileSheet("split");
+              }}
+              onSelectEdge={(e) => {
+                setSelectedEdge(e);
+                setSelectedNode(null);
+                setRightTab("inspector");
+                if (!isDesktop) setMobileSheet("split");
+              }}
+              onExpandNode={(n) => {
+                void runGraphQuery({ centerNodeId: n.id, merge: true });
+                setSelectedNode(n);
+              }}
+              onClearSelection={() => {
+                setSelectedNode(null);
+                setSelectedEdge(null);
+              }}
+            />
+
+            {/* Top-center Breadcrumb Trail */}
+            <div
+              className="pointer-events-none absolute top-3 z-10 flex flex-wrap items-center gap-1.5"
+              style={{
+                left: leftInset + 14,
+                right: rightInset + 14,
+              }}
+            >
+              <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-[#272d34] bg-[#13161b]/90 px-2.5 py-1 text-[11px] backdrop-blur-md">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#ffe9b8]">
+                  {sourceBadgeText}
+                </span>
+                <span className="max-w-[220px] truncate text-[#e9ecf0]">{graphLabel}</span>
+
+                {trail.length > 0 && (
+                  <div className="hidden items-center gap-1 border-l border-[#272d34] pl-2 sm:flex">
+                    {trail.map((item, idx) => (
+                      <span key={item.id} className="inline-flex items-center gap-1">
+                        {idx > 0 && <span className="text-[#838d97]">›</span>}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void runGraphQuery({
+                              centerNodeId: item.id,
+                              sourceKind: "focus",
+                              label: item.label,
+                              selectCenter: true,
+                              openInspector: true,
+                            })
+                          }
+                          className={`max-w-[110px] truncate rounded px-1 py-0.5 font-mono text-[10px] ${selectedNode?.id === item.id || focusNodeId === item.id
+                              ? "bg-[#232931] text-[#ffe9b8]"
+                              : "text-[#838d97] hover:text-[#e9ecf0]"
+                            }`}
+                        >
+                          {item.label}
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {lastQuerySnapshot && graphSource !== "query" && (
+                  <button
+                    type="button"
+                    onClick={restoreLastQuerySubgraph}
+                    className="ml-1 rounded border border-[#3987e5]/50 bg-[#3987e5]/15 px-2 py-0.5 font-mono text-[10px] text-[#8bbded] hover:bg-[#3987e5]/25"
+                  >
+                    ↩ Back to Query Subgraph
+                  </button>
+                )}
+              </div>
+
+              {(graphError || overviewErr) && (
+                <div className="pointer-events-auto rounded-lg border border-[#ef4444]/40 bg-[#13161b]/95 px-2.5 py-1 text-[11px] text-[#fca5a5]">
+                  {graphError ?? overviewErr}
+                </div>
+              )}
+            </div>
+
+            {/* Floating Left Panel: Explore & Filters */}
+            {leftOpen && (
+              <aside
+                aria-label="Explore filters and path finder"
+                className="absolute bottom-3 left-3 top-3 z-30 flex w-[min(280px,calc(100%-24px))] flex-col gap-4 overflow-y-auto rounded-xl border border-[#272d34] bg-[#13161b]/95 p-3.5 shadow-2xl backdrop-blur-md"
+              >
+                <div className="flex items-center justify-between border-b border-[#1d2228] pb-2 lg:hidden">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#e9ecf0]">
+                    Explore &amp; Filters
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLeftOpen(false)}
+                    className="rounded border border-[#272d34] px-2 py-0.5 text-[11px] text-[#b4bcc5]"
+                  >
+                    Done
+                  </button>
+                </div>
+
+                {/* Curated Hubs */}
+                <section className="space-y-1.5">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                    Start here · Clinical Hubs
+                  </div>
+                  <div className="space-y-0.5">
+                    {CURATED_HUB_QUERIES.map((hub) => (
                       <button
-                        key={f}
+                        key={hub}
                         type="button"
-                        onClick={() => void ask(f, true)}
-                        className="rounded-full border border-nav-200 bg-nav-50 px-2.5 py-0.5 text-[11px] text-nav-800 hover:bg-nav-100"
+                        onClick={() => {
+                          if (!isDesktop) setLeftOpen(false);
+                          void runGraphQuery({
+                            centerNodeId: hub,
+                            sourceKind: "focus",
+                            label: hub,
+                            selectCenter: true,
+                            openInspector: true,
+                          });
+                        }}
+                        className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[12px] text-[#e9ecf0] transition hover:bg-[#232931]"
                       >
-                        {f}
+                        <span className="truncate">{hub}</span>
+                        <span className="font-mono text-[10px] text-[#838d97]">focus</span>
                       </button>
                     ))}
                   </div>
+                </section>
+
+                {/* Path Finder */}
+                <section className="space-y-1.5 border-t border-[#1d2228] pt-3">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                    Path Finder
+                  </div>
+                  <input
+                    value={pathFrom}
+                    onChange={(e) => setPathFrom(e.target.value)}
+                    placeholder="From concept"
+                    className="h-8 w-full rounded-md border border-[#272d34] bg-[#1a1e24] px-2 text-[12px] text-[#e9ecf0] placeholder:text-[#838d97] focus:border-[#46515c] focus:outline-none"
+                  />
+                  <input
+                    value={pathTo}
+                    onChange={(e) => setPathTo(e.target.value)}
+                    placeholder="To concept"
+                    className="h-8 w-full rounded-md border border-[#272d34] bg-[#1a1e24] px-2 text-[12px] text-[#e9ecf0] placeholder:text-[#838d97] focus:border-[#46515c] focus:outline-none"
+                  />
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      disabled={pathBusy}
+                      onClick={() => void findPath()}
+                      className="flex-1 rounded-md bg-[#e9ecf0] py-1.5 text-[11.5px] font-semibold text-[#0d0f12] hover:bg-white disabled:opacity-50"
+                    >
+                      {pathBusy ? "Searching…" : "Find path"}
+                    </button>
+                    <button
+                      type="button"
+                      title="Swap endpoints"
+                      onClick={() => {
+                        setPathFrom(pathTo);
+                        setPathTo(pathFrom);
+                      }}
+                      className="rounded-md border border-[#272d34] bg-[#1a1e24] px-2 text-[12px] text-[#b4bcc5] hover:text-[#e9ecf0]"
+                    >
+                      ⇄
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {QUICK_PATH_PRESETS.map((pr) => (
+                      <button
+                        key={pr.label}
+                        type="button"
+                        onClick={() => {
+                          setPathFrom(pr.from);
+                          setPathTo(pr.to);
+                          void findPath(pr.from, pr.to);
+                        }}
+                        className="rounded border border-[#272d34] bg-[#1a1e24] px-1.5 py-0.5 text-[10px] text-[#b4bcc5] hover:border-[#46515c] hover:text-[#e9ecf0]"
+                      >
+                        {pr.label}
+                      </button>
+                    ))}
+                  </div>
+                  {activePath && (
+                    <div className="text-[11px] text-[#b4bcc5]">
+                      {activePath.paths.length === 0
+                        ? "No verified chain found within 4 hops."
+                        : `${activePath.paths.length} verified path${activePath.paths.length === 1 ? "" : "s"}`}
+                    </div>
+                  )}
+                </section>
+
+                {/* Scope Filters */}
+                {overview && (
+                  <section className="space-y-2.5 border-t border-[#1d2228] pt-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                        Graph &amp; Agent Scope
+                      </span>
+                      {activeChips.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNodeTypes(new Set());
+                            setRelations(new Set());
+                            setTiers(new Set());
+                            setCollections(new Set());
+                          }}
+                          className="text-[10.5px] text-[#b4bcc5] underline hover:text-[#e9ecf0]"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-medium text-[#b4bcc5]">Node types</div>
+                      <div className="flex flex-wrap gap-1">
+                        {Object.entries(overview.nodeTypeCounts).map(([t, count]) => {
+                          const active = nodeTypes.has(t);
+                          const m = getNodeMeta(t);
+                          return (
+                            <button
+                              key={t}
+                              type="button"
+                              onClick={() => setNodeTypes((s) => toggleSet(s, t))}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] transition ${active
+                                  ? "border-[#e9ecf0] bg-[#e9ecf0] font-semibold text-[#0d0f12]"
+                                  : "border-[#272d34] bg-[#1a1e24] text-[#b4bcc5] hover:border-[#46515c]"
+                                }`}
+                            >
+                              <span className="h-1.5 w-1.5 rounded-full" style={{ background: m.color }} />
+                              <span>{m.short}</span>
+                              <span className="opacity-65">{count}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-medium text-[#b4bcc5]">Relations</div>
+                      <div className="flex flex-wrap gap-1">
+                        {Object.entries(overview.relationCounts).map(([r, count]) => {
+                          const active = relations.has(r);
+                          const em = getEdgeMeta(r);
+                          return (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() => setRelations((s) => toggleSet(s, r))}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] transition ${active
+                                  ? "border-[#e9ecf0] bg-[#e9ecf0] font-semibold text-[#0d0f12]"
+                                  : "border-[#272d34] bg-[#1a1e24] text-[#b4bcc5] hover:border-[#46515c]"
+                                }`}
+                            >
+                              <span className="h-1.5 w-2.5 rounded-sm" style={{ background: em.color }} />
+                              <span>{r}</span>
+                              <span className="opacity-65">{count}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-medium text-[#b4bcc5]">Authority tiers</div>
+                      <div className="space-y-0.5">
+                        {overview.authorityTiers.map((tr) => (
+                          <label key={tr} className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[#b4bcc5]">
+                            <input
+                              type="checkbox"
+                              checked={tiers.has(tr)}
+                              onChange={() => setTiers((s) => toggleSet(s, tr))}
+                              className="accent-[#e9ecf0]"
+                            />
+                            <span>{formatTierShort(tr)}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-medium text-[#b4bcc5]">Collections</div>
+                      <div className="flex flex-wrap gap-1">
+                        {Object.keys(overview.collections).map((c) => {
+                          const active = collections.has(c);
+                          return (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => setCollections((s) => toggleSet(s, c))}
+                              className={`rounded-full border px-2 py-0.5 text-[10.5px] transition ${active
+                                  ? "border-[#e9ecf0] bg-[#e9ecf0] font-semibold text-[#0d0f12]"
+                                  : "border-[#272d34] bg-[#1a1e24] text-[#b4bcc5] hover:border-[#46515c]"
+                                }`}
+                            >
+                              {c.replaceAll("_", " ")}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* Display Settings */}
+                <section className="space-y-2 border-t border-[#1d2228] pt-3">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                    Display
+                  </div>
+                  <div className="flex items-center justify-between text-[11.5px] text-[#b4bcc5]">
+                    <span>Expansion hops</span>
+                    <div className="inline-flex overflow-hidden rounded border border-[#272d34]">
+                      {([1, 2] as const).map((h) => (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => setHops(h)}
+                          className={`px-2 py-0.5 font-mono text-[10.5px] ${hops === h ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]" : "bg-[#1a1e24] text-[#b4bcc5]"
+                            }`}
+                        >
+                          {h}-hop
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="block space-y-1 text-[11.5px] text-[#b4bcc5]">
+                    <div className="flex justify-between">
+                      <span>Max nodes</span>
+                      <span className="font-mono">{limitNodes}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={30}
+                      max={140}
+                      step={10}
+                      value={limitNodes}
+                      onChange={(e) => setLimitNodes(Number(e.target.value))}
+                      className="w-full accent-[#e9ecf0]"
+                    />
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-[#b4bcc5]">
+                    <input
+                      type="checkbox"
+                      checked={showAllLabels}
+                      onChange={(e) => setShowAllLabels(e.target.checked)}
+                      className="accent-[#e9ecf0]"
+                    />
+                    <span>Show all node labels</span>
+                  </label>
+                </section>
+
+                {/* Semantic Legend */}
+                <section className="space-y-1.5 border-t border-[#1d2228] pt-3 pb-2">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                    Legend
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[10.5px] text-[#b4bcc5]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#ef4444]" />
+                      Contraindication
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#f97316]" />
+                      Red Flag
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#199e70]" />
+                      Procedure / Antidote
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#3987e5]" />
+                      Referral / Formula
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#e8ab68]" />
+                      Mechanism / Pop
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full border border-[#ffe9b8]" />
+                      Query Match
+                    </span>
+                  </div>
+                </section>
+              </aside>
+            )}
+
+            {/* Floating Right Dock: Agent Chat + Neighbor Inspector */}
+            <aside
+              aria-label="Clinical Agent and Evidence Inspector"
+              className={`absolute z-20 flex flex-col overflow-hidden rounded-xl border border-[#272d34] bg-[#13161b]/95 shadow-2xl backdrop-blur-md transition-[height,width] duration-150 ${isDesktop
+                  ? `bottom-3 right-3 top-3 ${rightDockWide ? "w-[540px]" : "w-[420px]"}`
+                  : `bottom-2 left-2 right-2 ${mobileSheet === "peek"
+                    ? "h-[52px]"
+                    : mobileSheet === "expanded"
+                      ? "h-[calc(100%-16px)]"
+                      : "h-[52%]"
+                  }`
+                }`}
+            >
+              {/* Mobile Sheet Header Bar */}
+              {!isDesktop && (
+                <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[#272d34] bg-[#13161b] px-3">
+                  <button
+                    type="button"
+                    onClick={() => setMobileSheet((s) => (s === "peek" ? "split" : "peek"))}
+                    className="min-w-0 flex-1 truncate text-left text-[12.5px] font-semibold text-[#e9ecf0]"
+                  >
+                    {mobileSheet === "peek" ? `⌃ ${sheetTitle}` : `⌄ Show Map (${sheetTitle})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileSheet((s) => (s === "expanded" ? "split" : "expanded"))}
+                    className="shrink-0 rounded border border-[#272d34] px-2 py-1 text-[11px] font-medium text-[#ffe9b8]"
+                  >
+                    {mobileSheet === "expanded" ? "Split" : "Full"}
+                  </button>
                 </div>
               )}
-              <div className="text-[10px] text-ink-400">{result.disclaimer}</div>
-            </Card>
-          </div>
-          <div className="space-y-2">
-            <div className="text-[11px] text-ink-500">
-              Query evidence subgraph · {result.querySubgraph.nodes.length} nodes · {result.querySubgraph.edges.length} edges · highlighted =
-              matched concepts
-            </div>
-            <KnowledgeGraphCanvas
-              nodes={result.querySubgraph.nodes}
-              edges={result.querySubgraph.edges}
-              highlightNodeIds={result.querySubgraph.matchedNodeIds}
-              selectedEdgeKey={selectedEdge ? edgeKeyOf(selectedEdge) : null}
-              onSelectEdge={setSelectedEdge}
-              height={460}
-            />
-            {selectedEdge && <EdgeEvidence edge={selectedEdge} labelOf={subgraphLabel} onOpenPassage={onOpenPassage} />}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
-// ---------------------------------------------------------------------------
-// Document Corpus Browser
-// ---------------------------------------------------------------------------
+              {/* Dock Tab Header */}
+              <div
+                className={`flex shrink-0 items-center justify-between gap-2 border-b border-[#272d34] px-3 py-2 ${!isDesktop && mobileSheet === "peek" ? "hidden" : ""
+                  }`}
+              >
+                <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg border border-[#272d34] bg-[#111418] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setRightTab("chat")}
+                    className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition ${rightTab === "chat"
+                        ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]"
+                        : "text-[#b4bcc5] hover:text-[#e9ecf0]"
+                      }`}
+                  >
+                    Agent Chat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRightTab("inspector")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition ${rightTab === "inspector"
+                        ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]"
+                        : "text-[#b4bcc5] hover:text-[#e9ecf0]"
+                      }`}
+                  >
+                    <span>Inspector</span>
+                    {(selectedNode || selectedEdge) && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#e8ab68]" />
+                    )}
+                  </button>
+                </div>
 
-interface DocPassageRow {
-  passage_id: string;
-  section_path: string;
-  page_start: number;
-  word_count: number;
-}
-
-function DocumentBrowser({
-  overview,
-  onOpenPassage,
-}: {
-  overview: GraphOverview | null;
-  onOpenPassage: (passageId: string, quote?: string) => void;
-}) {
-  const [docs, setDocs] = useState<ManifestDocument[]>([]);
-  const [total, setTotal] = useState(0);
-  const [collection, setCollection] = useState("");
-  const [parser, setParser] = useState("");
-  const [tag, setTag] = useState("");
-  const [q, setQ] = useState("");
-  const [selectedDoc, setSelectedDoc] = useState<{ document: ManifestDocument | null; passages: DocPassageRow[] } | null>(null);
-  const [detail, setDetail] = useState<PassageDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    const p = new URLSearchParams();
-    if (collection) p.set("collection", collection);
-    if (parser) p.set("parser", parser);
-    if (tag) p.set("tag", tag);
-    if (q.trim()) p.set("q", q.trim());
-    try {
-      const r = await getJson<CorpusDocumentsResult>(`/api/knowledge/documents?${p.toString()}`);
-      setDocs(r.documents);
-      setTotal(r.total);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [collection, parser, tag, q]);
-
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collection, parser, tag]);
-
-  async function openDoc(docId: string) {
-    setDetail(null);
-    try {
-      setSelectedDoc(await getJson<{ document: ManifestDocument | null; passages: DocPassageRow[] }>(`/api/knowledge/documents?docId=${encodeURIComponent(docId)}`));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function openPassage(id: string) {
-    try {
-      setDetail(await getJson<PassageDetail>(`/api/knowledge/passages/${encodeURIComponent(id)}`));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  return (
-    <div className="grid gap-3 lg:grid-cols-[1.1fr_1fr]">
-      <Card padding="md" className="space-y-2.5">
-        <div className="flex flex-wrap gap-1.5">
-          <select value={collection} onChange={(e) => setCollection(e.target.value)} className="min-h-[34px] rounded-lg border border-ink-200 px-2 text-[12px]">
-            <option value="">All collections</option>
-            {overview && Object.keys(overview.collections).map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <select value={parser} onChange={(e) => setParser(e.target.value)} className="min-h-[34px] rounded-lg border border-ink-200 px-2 text-[12px]">
-            <option value="">All parsers</option>
-            {overview && Object.keys(overview.parsers).map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <select value={tag} onChange={(e) => setTag(e.target.value)} className="min-h-[34px] rounded-lg border border-ink-200 px-2 text-[12px]">
-            <option value="">All clinical tags</option>
-            {overview &&
-              Object.entries(overview.clinicalTagCounts)
-                .sort((a, b) => b[1] - a[1])
-                .slice(0, 40)
-                .map(([t]) => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <form
-            className="flex flex-1 gap-1.5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void load();
-            }}
-          >
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title search" className="min-h-[34px] min-w-0 flex-1 rounded-lg border border-ink-200 px-2 text-[12px]" />
-            <Button type="submit" size="sm" variant="secondary">Search</Button>
-          </form>
-        </div>
-        {error && <div className="text-[12px] text-stop-700">{error}</div>}
-        <div className="text-[11px] text-ink-500">{total} documents</div>
-        <div className="max-h-[620px] divide-y divide-ink-100 overflow-y-auto rounded-xl border border-ink-100">
-          {docs.map((d) => (
-            <button
-              key={d.doc_id}
-              type="button"
-              onClick={() => void openDoc(d.doc_id)}
-              className={`block w-full px-3 py-2 text-left hover:bg-canvas-50 ${selectedDoc?.document?.doc_id === d.doc_id ? "bg-nav-50" : ""}`}
-            >
-              <div className="text-[12px] font-semibold text-ink-900">{d.title}</div>
-              <div className="mt-0.5 text-[10px] text-ink-500">
-                {d.publisher ? `${d.publisher} · ` : ""}
-                {d.collection} · {d.authority_tier} · {d.parser_used} · {d.passage_count} passages
+                {isDesktop && (
+                  <button
+                    type="button"
+                    onClick={() => setRightDockWide((w) => !w)}
+                    title={rightDockWide ? "Narrow dock" : "Widen dock"}
+                    aria-label={rightDockWide ? "Narrow dock" : "Widen dock"}
+                    className="h-7 rounded-md border border-[#272d34] bg-[#1a1e24] px-2 font-mono text-[11px] text-[#b4bcc5] hover:border-[#46515c] hover:text-[#e9ecf0]"
+                  >
+                    {rightDockWide ? "⇥" : "⇤"}
+                  </button>
+                )}
               </div>
-            </button>
-          ))}
-        </div>
-      </Card>
 
-      <Card padding="md" className="space-y-2.5">
-        {!selectedDoc && <p className="text-[12px] text-ink-500">Select a document to browse its passages.</p>}
-        {selectedDoc && (
-          <>
-            <div>
-              <div className="font-display text-[15px] font-semibold text-ink-900">{selectedDoc.document?.title}</div>
-              {selectedDoc.document?.source_url && (
-                <a href={selectedDoc.document.source_url} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-nav-700 hover:underline">
-                  Publisher source ↗
-                </a>
-              )}
-            </div>
-            <div className="max-h-[220px] space-y-1 overflow-y-auto">
-              {selectedDoc.passages.map((p) => (
-                <button
-                  key={p.passage_id}
-                  type="button"
-                  onClick={() => void openPassage(p.passage_id)}
-                  className={`block w-full rounded-lg px-2 py-1 text-left text-[11px] hover:bg-canvas-50 ${detail?.passage.passage_id === p.passage_id ? "bg-warn-50" : ""}`}
-                >
-                  <span className="font-mono text-ink-500">p.{p.page_start}</span> {p.section_path}{" "}
-                  <span className="text-ink-400">({p.word_count} w)</span>
-                </button>
-              ))}
-            </div>
+              {/* Tab Content: keep AgentChatDock mounted to preserve conversation state */}
+              <div className={`min-h-0 flex-1 ${!isDesktop && mobileSheet === "peek" ? "hidden" : ""}`}>
+                <div className={rightTab === "chat" ? "h-full" : "hidden"}>
+                  <AgentChatDock
+                    overview={overview}
+                    scopeCollections={collections}
+                    scopeTiers={tiers}
+                    selectedNode={selectedNode}
+                    activeTurnId={activeTurnId}
+                    pendingPrompt={pendingPrompt}
+                    onConsumePendingPrompt={() => setPendingPrompt(null)}
+                    onQuerySubgraph={handleQuerySubgraph}
+                    onSelectGraphNodeById={(nodeId) => {
+                      const n = graph.nodes.find((x) => x.id === nodeId);
+                      if (n) {
+                        setSelectedNode(n);
+                        setSelectedEdge(null);
+                        setRightTab("inspector");
+                      } else {
+                        void runGraphQuery({
+                          centerNodeId: nodeId,
+                          sourceKind: "focus",
+                          label: nodeId,
+                          selectCenter: true,
+                          openInspector: true,
+                        });
+                      }
+                    }}
+                    onOpenSnapshotPassage={openSnapshotPassage}
+                  />
+                </div>
+
+                {rightTab === "inspector" && (
+                  <NodeInspectorPanel
+                    overview={overview}
+                    graph={graph}
+                    selectedNode={selectedNode}
+                    selectedEdge={selectedEdge}
+                    activePath={activePath}
+                    activeQueryQuestion={lastQuerySnapshot?.question ?? null}
+                    matchedNodeIds={matchedNodeSet}
+                    onSelectNode={(n) => {
+                      setSelectedNode(n);
+                      setSelectedEdge(null);
+                    }}
+                    onSelectEdge={(e) => {
+                      setSelectedEdge(e);
+                      setSelectedNode(null);
+                    }}
+                    onFocusNode={(n) =>
+                      void runGraphQuery({
+                        centerNodeId: n.id,
+                        sourceKind: "focus",
+                        label: n.label,
+                        selectCenter: true,
+                        openInspector: true,
+                      })
+                    }
+                    onMergeNodesAndEdges={mergeNodesAndEdges}
+                    onAskAgent={triggerAgentPrompt}
+                    onSetPathEndpoint={(which, label) => {
+                      setLeftOpen(true);
+                      if (which === "from") setPathFrom(label);
+                      else setPathTo(label);
+                    }}
+                    onOpenPassage={openPassageById}
+                    onSwitchToChat={() => setRightTab("chat")}
+                  />
+                )}
+              </div>
+            </aside>
           </>
         )}
-        {detail && (
-          <div className="space-y-2 border-t border-ink-100 pt-2">
-            <div className="flex items-center justify-between gap-2">
-              <SectionLabel>Passage</SectionLabel>
-              <button type="button" onClick={() => onOpenPassage(detail.passage.passage_id)} className="text-[11px] font-semibold text-nav-700 hover:underline">
-                Open in reader
-              </button>
-            </div>
-            <div className="max-h-[200px] overflow-y-auto whitespace-pre-wrap rounded-xl bg-canvas-50 p-2.5 text-[12px] leading-relaxed text-ink-800">
-              {detail.passage.text}
-            </div>
-            {detail.connectedEdges.length > 0 && (
-              <div className="space-y-1">
-                <div className="text-[11px] font-semibold text-ink-700">GV100 graph triples from this passage</div>
-                {detail.connectedEdges.slice(0, 10).map((e) => (
-                  <div key={edgeKeyOf(e)} className="text-[11px] text-ink-700">
-                    {e.source} <span className="font-mono text-nav-700">—{e.relation}→</span> {e.target}
-                  </div>
-                ))}
-              </div>
-            )}
-            {detail.semanticNeighbors.length > 0 && (
-              <div className="space-y-1">
-                <div className="text-[11px] font-semibold text-ink-700">Qwen3-8B semantic neighbors</div>
-                {detail.semanticNeighbors.slice(0, 6).map((n) => (
-                  <button
-                    key={n.passage.passage_id}
-                    type="button"
-                    onClick={() => void openPassage(n.passage.passage_id)}
-                    className="block w-full truncate text-left text-[11px] text-nav-800 hover:underline"
-                  >
-                    {n.score.toFixed(2)} · {n.passage.doc_title} — {n.passage.section_path}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </Card>
+      </div>
+
+      {/* Guide Modal */}
+      <dialog
+        ref={guideDialogRef}
+        aria-labelledby="kg-guide-title"
+        onClick={(e) => {
+          const box = guideDialogRef.current?.getBoundingClientRect();
+          if (
+            box &&
+            e.target === guideDialogRef.current &&
+            (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+          ) {
+            guideDialogRef.current?.close();
+          }
+        }}
+        className="max-h-[85dvh] w-[min(540px,calc(100%-24px))] rounded-xl border border-[#272d34] bg-[#111418] p-5 text-[#e9ecf0] shadow-2xl backdrop:bg-black/70"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <h2 id="kg-guide-title" className="text-[18px] font-semibold">
+            Reading the GV100 Knowledge Graph &amp; Agent
+          </h2>
+          <button
+            type="button"
+            onClick={() => guideDialogRef.current?.close()}
+            aria-label="Close guide"
+            className="rounded-lg border border-[#272d34] p-1.5 text-[#b4bcc5] hover:text-[#e9ecf0]"
+          >
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="mt-3 space-y-3 text-[13px] leading-relaxed text-[#b4bcc5]">
+          <p>
+            <strong className="text-[#e9ecf0]">Semantic shapes &amp; colors.</strong> Red/orange diamonds mark
+            contraindications and airway/systemic red flags; green squares mark stabilization procedures and antidotes;
+            blue squares mark referral criteria and resuscitation formulas; amber/slate circles mark burn mechanisms,
+            populations, and clinical findings.
+          </p>
+          <p>
+            <strong className="text-[#e9ecf0]">Agent Chat syncs onto the graph.</strong> Every clinical question runs
+            bounded tool-calling RAG and updates the canvas with its matched GV100 evidence subgraph (highlighted with
+            warm amber halos).
+          </p>
+          <p>
+            <strong className="text-[#e9ecf0]">Navigate neighboring knowledge.</strong> Click any node to open the
+            Inspector, view its prioritized clinical links (contraindications, red flags, stabilization, transfer), pull
+            adjacent corpus links onto the canvas, read verbatim quotes, or ask the Agent directly about that link.
+          </p>
+          <p className="border-t border-[#272d34] pt-2.5 text-[11.5px] text-[#838d97]">
+            Every claim emitted by the Clinical Agent is Flightline span-verified against the 103-document corpus or
+            computed via AST math; unsupported proposals are withheld.
+          </p>
+        </div>
+      </dialog>
+
+      <SourceReaderDrawer selection={drawerSel} theme="dark" onClose={() => setDrawerSel(null)} />
+      <VoiceCallModal
+        open={voiceOpen}
+        onClose={() => setVoiceOpen(false)}
+        onOpenSource={(p, q) =>
+          setDrawerSel({ passage: p, highlightSpan: q ? { quote: q } : undefined, snapshot: null })
+        }
+      />
     </div>
   );
 }

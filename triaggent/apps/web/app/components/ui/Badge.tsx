@@ -10,12 +10,13 @@ type Tone = "go" | "warn" | "stop" | "info" | "neutral" | "emergency";
 type Size = "sm" | "md";
 
 const toneClass: Record<Tone, string> = {
-  go: "bg-go-50 text-go-700 border-go-100",
-  warn: "bg-warn-50 text-warn-700 border-warn-100",
-  stop: "bg-stop-50 text-stop-700 border-stop-100",
-  info: "bg-nav-50 text-nav-700 border-nav-100",
-  neutral: "bg-ink-50 text-ink-600 border-ink-100",
-  emergency: "bg-emergency-50 text-emergency-700 border-emergency-100",
+  go: "bg-go-50 text-go-700 border-go-100 dark:bg-go-800/30 dark:text-go-100 dark:border-go-700/60",
+  warn: "bg-warn-50 text-warn-700 border-warn-100 dark:bg-warn-800/30 dark:text-warn-100 dark:border-warn-700/60",
+  stop: "bg-stop-50 text-stop-700 border-stop-100 dark:bg-stop-800/30 dark:text-stop-100 dark:border-stop-700/60",
+  info: "bg-nav-50 text-nav-700 border-nav-100 dark:bg-nav-900/40 dark:text-nav-100 dark:border-nav-700/60",
+  neutral: "bg-ink-50 text-ink-600 border-ink-100 dark:bg-[#1a2230] dark:text-[#cbd5e1] dark:border-[#2a3444]",
+  emergency:
+    "bg-emergency-50 text-emergency-700 border-emergency-100 dark:bg-emergency-800/30 dark:text-emergency-100 dark:border-emergency-700/60",
 };
 
 const sizeClass: Record<Size, string> = {

@@ -61,6 +61,78 @@ export function colloquialClinicalTerms(query: string): string {
     .join(" ");
 }
 
+export const ACTION_QUERY_RX =
+  /\b(what (?:should|do|to) (?:i |we |you )?do|what now|next steps?|first steps?|how (?:do i|should (?:i|we)|to) (?:manage|treat|stabiliz\w*|handle|care)|recommend\w*|initial (?:care|management|steps?)|action plan|manag\w*|stabiliz\w*)\b/i;
+
+const TBSA_ESTIMATION_RX =
+  /\b(rule of nines|lund[- ]?browder|palm method|how (?:do i|to|does)[^?]{0,30}(?:estimate|calculate|measure|determine)|what is (?:tbsa|total body surface area|the rule of nines)|define tbsa|counted in (?:the )?tbsa)\b/i;
+
+const PURE_FLUID_TOPIC_RX = /\b(parkland|brooke|urine output|uop|albumin|fluid creep|catheter)\b/i;
+
+export function extractQueryTbsa(query: string): number | null {
+  const explicit = query.match(/\btbsa\s*(?:of|is|=|:|at|around|about)?\s*(\d{1,3}(?:\.\d)?)\b/i);
+  if (explicit) {
+    const n = Number(explicit[1]);
+    if (n >= 0 && n <= 100) return n;
+  }
+  if (/\b(tbsa|burn(?:ed|s)?|body\s+surface)\b/i.test(query)) {
+    const pct = query.match(/\b(\d{1,3}(?:\.\d)?)\s*(?:%|percent)\b/i);
+    if (pct) {
+      const n = Number(pct[1]);
+      if (n >= 0 && n <= 100) return n;
+    }
+  }
+  return null;
+}
+
+export function isTbsaEstimationQuery(query: string): boolean {
+  return TBSA_ESTIMATION_RX.test(query);
+}
+
+function extractQueryAge(query: string): number | undefined {
+  const explicit = query.match(/\b(\d{1,3})\s*(?:-|\s)?(?:years?|yrs?|y\/o|yo|year-old)\b/i);
+  if (explicit) {
+    const n = Number(explicit[1]);
+    if (n >= 0 && n <= 120) return n;
+  }
+  const spoken = query.match(
+    /\b(?:age(?:d|\s+of|\s+is)?|(?:patient|user|person|victim|child|kid|boy|girl|teen|teenager|male|female|he|she|they)\s+(?:is|'s|are)|and\s+is)\s+(\d{1,3})\b(?!\s*(?:%|percent|kg|kgs|kilo|lb|lbs|ml|mg|min|hr|hour|cm|mm|v|kv|f|c|°))/i,
+  );
+  if (spoken) {
+    const n = Number(spoken[1]);
+    if (n >= 0 && n <= 120) return n;
+  }
+  return undefined;
+}
+
+export function clinicalScenarioTerms(query: string, caseInput?: Partial<CaseInput>): string {
+  if (isTbsaEstimationQuery(query) || PURE_FLUID_TOPIC_RX.test(query)) return "";
+  const queryTbsa = extractQueryTbsa(query);
+  const tbsa =
+    queryTbsa ??
+    (typeof caseInput?.tbsaPercent === "number" && caseInput.tbsaPercent > 0 ? caseInput.tbsaPercent : null);
+  if (tbsa === null || tbsa <= 0) return "";
+  if (!ACTION_QUERY_RX.test(query)) return "";
+
+  const parts: string[] = [];
+  if (tbsa >= 20) {
+    parts.push(
+      "major burn initial management stabilization airway breathing circulation fluid resuscitation lactated ringer burn center referral transfer hypothermia sterile dry dressing",
+    );
+  } else if (tbsa >= 10) {
+    parts.push("burn center referral transfer initial management stabilization airway wound care");
+  } else {
+    parts.push("burn first aid cool running water wound care");
+  }
+
+  const age = typeof caseInput?.ageYears === "number" ? caseInput.ageYears : extractQueryAge(query);
+  if (typeof age === "number" && age < 18) {
+    parts.push("pediatric burn center");
+    if (age < 14) parts.push("children");
+  }
+  return parts.join(" ");
+}
+
 /** Deterministic burn-care abbreviation / synonym expansion. */
 const SYNONYMS: Array<{ rx: RegExp; expansion: string }> = [
   { rx: /\bhf\b|hydrofluoric/i, expansion: "hydrofluoric acid calcium gluconate" },
@@ -70,7 +142,6 @@ const SYNONYMS: Array<{ rx: RegExp; expansion: string }> = [
   { rx: /escharotomy/i, expansion: "circumferential compartment syndrome" },
   { rx: /\baba\b/i, expansion: "american burn association referral criteria" },
   { rx: /\bemtala\b/i, expansion: "interfacility transfer certificate stabilizing" },
-  { rx: /\btbsa\b/i, expansion: "total body surface area rule of nines" },
   { rx: /\buop\b|urine output/i, expansion: "urine output ml kg hr titrate" },
   { rx: /\binhal|smoke|stridor|hoarse/i, expansion: "inhalation injury airway intubation" },
   { rx: /\bairway\b|red[- ]?flags?/i, expansion: "stridor hoarseness soot carbonaceous sputum facial burns inhalation injury intubation" },
@@ -86,6 +157,11 @@ export function expandClinicalQuery(query: string): string {
   for (const s of SYNONYMS) {
     if (s.rx.test(query)) adds.push(s.expansion);
   }
+  if (/\btbsa\b/i.test(query) && (extractQueryTbsa(query) === null || isTbsaEstimationQuery(query))) {
+    adds.push("total body surface area rule of nines");
+  }
+  const scenario = clinicalScenarioTerms(query);
+  if (scenario) adds.push(scenario);
   return adds.join(" ");
 }
 
@@ -127,6 +203,8 @@ export function buildQueryEvidenceSnapshot(opts: FreeformQueryOptions): QuerySna
   if (query) subQueries.push(query);
   const expansion = expandClinicalQuery(query);
   if (expansion) subQueries.push(`${query} ${expansion}`);
+  const scenario = clinicalScenarioTerms(query, opts.caseInput);
+  if (scenario && !expansion.includes(scenario)) subQueries.push(`${query} ${scenario}`);
   if (opts.caseInput) {
     const sup = caseSupplementalQuery(opts.caseInput);
     if (sup) subQueries.push(`${sup} ${query}`.trim());
@@ -184,15 +262,16 @@ export function buildQueryEvidenceSnapshot(opts: FreeformQueryOptions): QuerySna
   }
 
   // 4. Channel 3 — GV100 entity matching + 1-hop traversal
+  const extraRetrievalTerms = [expansion, scenario && !expansion.includes(scenario) ? scenario : ""].filter(Boolean).join(" ");
   const matchText = [query, ...visualTerms].join(" ");
   const matched = matchGraphNodes(matchText, {
     mode: "query",
     limit: 12,
-    extraTokens: tokenizeClinical(expansion),
+    extraTokens: tokenizeClinical(extraRetrievalTerms),
   });
   const matchedNodeIds = matched.map((m) => m.node.id);
   const edgeCandidates = new Map<string, { edge: ClinicalGraphEdge; score: number }>();
-  const qTokens = new Set(tokenizeClinical(`${query} ${expansion}`));
+  const qTokens = new Set(tokenizeClinical(`${query} ${extraRetrievalTerms}`));
   const edgeRelevance = (ed: ClinicalGraphEdge): number => {
     const toks = tokenizeClinical(`${ed.source} ${ed.target} ${ed.conditions.join(" ")}`);
     let hits = 0;

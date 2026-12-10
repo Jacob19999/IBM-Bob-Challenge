@@ -15,11 +15,11 @@ type Variant = "default" | "elevated" | "flush" | "callout";
 type Padding = "none" | "sm" | "md" | "lg";
 
 const variantClass: Record<Variant, string> = {
-  default: "bg-white border border-ink-100 shadow-card",
-  elevated: "bg-white border border-ink-100 shadow-card-hover",
+  default: "bg-white border border-ink-100 shadow-card dark:bg-[#131820] dark:border-[#26303d]",
+  elevated: "bg-white border border-ink-100 shadow-card-hover dark:bg-[#151b24] dark:border-[#26303d]",
   flush: "bg-transparent",
   callout:
-    "bg-gradient-to-br from-emergency-50 via-white to-white border border-emergency-100 shadow-card",
+    "bg-gradient-to-br from-emergency-50 via-white to-white border border-emergency-100 shadow-card dark:from-emergency-800/20 dark:via-[#131820] dark:to-[#131820] dark:border-emergency-700/50",
 };
 
 const paddingClass: Record<Padding, string> = {

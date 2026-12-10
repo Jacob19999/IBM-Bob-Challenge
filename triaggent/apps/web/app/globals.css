@@ -13,13 +13,19 @@
  */
 
 :root {
-  --canvas: 244 246 250;      /* #F4F6FA */
+  --canvas: 244 246 250;
+  /* #F4F6FA */
   --surface: 255 255 255;
-  --ink-900: 11 27 45;        /* #0B1B2D */
-  --ink-700: 30 41 59;        /* #1E293B */
-  --ink-500: 71 85 105;       /* #475569 */
-  --ink-300: 148 163 184;     /* #94A3B8 */
-  --border: 226 232 240;      /* #E2E8F0 */
+  --ink-900: 11 27 45;
+  /* #0B1B2D */
+  --ink-700: 30 41 59;
+  /* #1E293B */
+  --ink-500: 71 85 105;
+  /* #475569 */
+  --ink-300: 148 163 184;
+  /* #94A3B8 */
+  --border: 226 232 240;
+  /* #E2E8F0 */
 
   --emergency-600: 234 88 12;
   --emergency-700: 194 65 12;
@@ -30,6 +36,24 @@
 
   /* Apple-like focus ring — visible but not garish. */
   --ring: 30 41 59;
+}
+
+html.dark {
+  --canvas: 11 15 20;
+  /* #0B0F14 */
+  --surface: 19 24 32;
+  /* #131820 */
+  --border: 39 48 61;
+  /* #27303D */
+  --ring: 148 163 184;
+  /* #94A3B8 */
+}
+
+html.dark,
+html.dark body {
+  color: #e9ecf0;
+  background: #0b0f14;
+  color-scheme: dark;
 }
 
 html,
@@ -48,6 +72,7 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -74,6 +99,7 @@ a {
 }
 
 @layer components {
+
   /* ------------------------------------------------------------------
    * Clinical input — 44px+ touch target, generous padding, ink text,
    * ink focus ring. Used everywhere patient data is entered.
@@ -81,6 +107,7 @@ a {
   .input {
     @apply w-full rounded-2xl border border-ink-100 bg-white px-4 py-3 text-[15px] text-ink-900 shadow-sm transition placeholder:text-ink-300;
     @apply focus:border-ink-400 focus:outline-none focus:ring-4 focus:ring-ink-200/50;
+    @apply dark:border-[#26303d] dark:bg-[#131820] dark:text-[#e9ecf0] dark:placeholder:text-[#64748b] dark:focus:border-[#475569] dark:focus:ring-[#334155]/40;
   }
 
   /* ------------------------------------------------------------------
@@ -96,19 +123,19 @@ a {
    * keeps the dev server happy while JSX still uses the full set.
    * ---------------------------------------------------------------- */
   .card {
-    @apply rounded-2xl border border-ink-100 bg-white shadow-card;
+    @apply rounded-2xl border border-ink-100 bg-white shadow-card dark:border-[#26303d] dark:bg-[#131820];
   }
 
   /* Eyebrow / section label — 12px uppercase letter-spaced.
    * Matches the design spec typography hierarchy (section titles). */
   .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-eyebrow text-ink-400;
+    @apply text-[11px] font-semibold uppercase tracking-eyebrow text-ink-400 dark:text-[#94a3b8];
   }
 
   /* Primary display numeric — the 24–32px value on recommendation
    * cards (transport minutes, confidence %, score). */
   .display-num {
-    @apply font-display text-3xl font-semibold tracking-tight text-ink-900;
+    @apply font-display text-3xl font-semibold tracking-tight text-ink-900 dark:text-[#eef2f6];
   }
 }
 
@@ -128,6 +155,10 @@ a {
   z-index: 0;
 }
 
+html.dark .leaflet-container {
+  background: #0b0f14;
+}
+
 /* ------------------------------------------------------------------
  * React Day Picker — re-themed to match the clinical palette.
  * We scope overrides to `.triaggent-rdp` so library consumers that
@@ -135,9 +166,12 @@ a {
  * ---------------------------------------------------------------- */
 .triaggent-rdp.rdp-root,
 .burnroute-rdp.rdp-root {
-  --rdp-accent-color: #1D4ED8;            /* nav-700  */
-  --rdp-accent-background-color: #EFF6FF; /* nav-50   */
-  --rdp-today-color: #C2410C;             /* emergency-700 — "today" reads as an active clinical marker */
+  --rdp-accent-color: #1D4ED8;
+  /* nav-700  */
+  --rdp-accent-background-color: #EFF6FF;
+  /* nav-50   */
+  --rdp-today-color: #C2410C;
+  /* emergency-700 — "today" reads as an active clinical marker */
   --rdp-day-height: 36px;
   --rdp-day-width: 36px;
   --rdp-day_button-height: 34px;
@@ -172,7 +206,8 @@ a {
 }
 
 .triaggent-rdp .rdp-day_button:hover:not([disabled]) {
-  background: #F1F5F9; /* ink-50 */
+  background: #F1F5F9;
+  /* ink-50 */
 }
 
 .triaggent-rdp .rdp-today .rdp-day_button {
@@ -186,7 +221,8 @@ a {
 }
 
 .triaggent-rdp .rdp-selected .rdp-day_button:hover {
-  background: #1E40AF; /* nav-800 */
+  background: #1E40AF;
+  /* nav-800 */
 }
 
 .triaggent-rdp .rdp-chevron {

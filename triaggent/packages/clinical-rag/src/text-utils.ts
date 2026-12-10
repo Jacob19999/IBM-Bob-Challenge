@@ -71,12 +71,12 @@ export function speakableQuoteSentence(quote: string, maxWords = 28): string | n
   const cleaned = quote
     .replace(/\[[^\]]{1,12}\]/g, " ")
     .replace(/\(\s*\d+(?:[,–-]\s*\d+)*\s*\)/g, " ")
-    .replace(/[•▪◦]/g, " ")
+    .replace(/[•▪◦●○■□◆◇▶►]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   const sentences = cleaned
     .split(/(?<=[.!?;])\s+/)
-    .map((s) => s.trim())
+    .map((s) => s.replace(/^\s*[-*]\s+/, "").trim())
     // Whole sentences only: a span that starts mid-sentence ("or to provide...") is not speakable.
     .filter((s) => countWords(s) >= 5 && /^[A-Z"“(]/.test(s));
   for (const s of sentences) {
@@ -88,6 +88,10 @@ export function speakableQuoteSentence(quote: string, maxWords = 28): string | n
 /** "%"→"percent", "mL"→"milliliters" etc. so TTS reads clinical units naturally. */
 export function speakUnits(text: string): string {
   return text
+    .replace(/(?:>=|≥)\s*(\d)/g, "at least $1")
+    .replace(/(?:<=|≤)\s*(\d)/g, "at most $1")
+    .replace(/>\s*(\d)/g, "greater than $1")
+    .replace(/<\s*(\d)/g, "less than $1")
     .replace(/(\d)\s*%/g, "$1 percent")
     .replace(/\bmL\/kg\/h(?:r)?\b/gi, "milliliters per kilogram per hour")
     .replace(/\bmL\/h(?:r)?\b/gi, "milliliters per hour")

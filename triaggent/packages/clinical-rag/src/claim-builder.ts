@@ -1,6 +1,6 @@
 import { getCorpusIndex, tokenizeClinical } from "./corpus-loader.js";
 import { matchTokens } from "./graph-explorer.js";
-import { colloquialClinicalTerms } from "./query-retriever.js";
+import { colloquialClinicalTerms, extractQueryTbsa, isTbsaEstimationQuery } from "./query-retriever.js";
 import type {
   CandidateClaim,
   ClaimCategory,
@@ -28,7 +28,7 @@ const GENERIC_QUERY_TOKENS = new Set([
   "from", "have", "has", "any", "all", "ems", "case", "current", "active", "not", "do", "we", "i",
   "dont", "don't", "according", "evidence", "document", "documents", "question", "answer", "ok",
   "okay", "thanks", "hi", "hello", "know", "want", "like", "just", "now", "here", "will",
-  "guy", "guys", "dude", "man", "woman", "lady", "person", "someone", "somebody", "friend", "buddy",
+  "guy", "guys", "dude", "man", "woman", "lady", "person", "someone", "somebody", "friend", "buddy", "user",
   "kid", "kids", "pt", "put", "got", "happened", "happen", "right", "true", "confirm", "type", "types", "kind",
 ]);
 
@@ -125,10 +125,15 @@ export function detectQueryIntents(query: string): Set<QueryIntent> {
   }
   if (/red[- ]?flag|warning sign|danger sign|watch for|deteriorat|complication/.test(q)) out.add("red_flag");
   if (/transfer|refer|receiving|burn cent|trauma cent|emtala|requirement|capabilit|document/.test(q)) out.add("transfer");
-  if (/how (do|should|to)|steps?|stabiliz|manage|treat|decontam|irrigat|cool|dress|cover/.test(q)) out.add("stabilization");
+  if (/what (?:should|do|to) (?:i |we |you )?do|what now|next steps?|first steps?|recommend\w*|initial (?:care|management)|how (?:do|should|to)|steps?|stabiliz|manage|treat|decontam|irrigat|cool|dress|cover/.test(q)) out.add("stabilization");
   if (/antidote|hydroxocobalamin|gluconate|cyanide|methemoglobin/.test(q)) out.add("antidote");
   if (/fluid|parkland|brooke|ringer|\blr\b|\bml\b|rate|bolus|resuscitat|urine|\buop\b/.test(q)) out.add("fluid");
   if (/airway|intubat|inhal|stridor|hoarse|soot|smoke|oxygen|carbon monoxide|\bco\b/.test(q)) out.add("airway");
+  if (out.has("stabilization") && !isTbsaEstimationQuery(query)) {
+    const tbsa = extractQueryTbsa(query);
+    if (tbsa !== null && tbsa >= 10) out.add("transfer");
+    if (tbsa !== null && tbsa >= 20) out.add("fluid");
+  }
   return out;
 }
 
@@ -251,6 +256,12 @@ const INTENT_RELATIONS: Record<QueryIntent, string[]> = {
 const DIRECTIVE_RX =
   /\b(should|must|recommend\w*|do not|never|avoid|administer|irrigate|flush|remove|apply|consider|cover|cool|intubat\w*|transfer|refer|monitor|begin|start|titrat\w*|brush)\b/i;
 
+const DEFINITION_BOILERPLATE_RX =
+  /\b(?:is a (?:quick )?(?:method|tool|chart|way|formula) (?:used )?(?:by|to)|is defined as|variability in body surface area|estimate total burn surface area|estimates the tbsa|provides the most accurate estimations of tbsa|estimate body total surface area|this estimation helps|measurement of the initial burn surface area|rule of nines)\b/i;
+
+const MINOR_BURN_OR_ORAL_RX =
+  /\b(?:<\s*1[05]\s*%|\bless than 1[05]\s*%|oral intake of (?:water|electrolyte)|rectal infusion|formal resuscitation may not be required)\b/i;
+
 export interface BuildClaimsOptions {
   maxExtractive?: number;
   maxGraph?: number;
@@ -261,6 +272,8 @@ export interface BuildClaimsOptions {
   extraEdges?: ClinicalGraphEdge[];
   /** Active patient population — quotes aimed at the other population rank lower. */
   population?: "adult" | "pediatric";
+  /** Active patient %TBSA — penalizes minor-burn (<15%) or oral/rectal fluid claims for major burns (>=20%). */
+  tbsaPercent?: number;
 }
 
 /**
@@ -358,6 +371,8 @@ export function buildQueryCandidateClaims(
   const ANCHOR_BONUS = 3;
 
   // 1. Graph edges grounded in the snapshot.
+  const penalizeDefinitions =
+    intents.has("stabilization") && !isTbsaEstimationQuery(query) && !/^\s*(?:what (?:is|are)|define)\b/i.test(query);
   const edgePool = new Map<string, ClinicalGraphEdge>();
   for (const ed of [...(opts.extraEdges ?? []), ...snapshot.activeGraphEdges]) {
     edgePool.set(`${ed.source}|${ed.relation}|${ed.target}`, ed);
@@ -369,7 +384,17 @@ export function buildQueryCandidateClaims(
       const q = match(ed.evidence[0]?.quote ?? "", ed.relation === "do_not_do");
       const u = combine(r, q);
       const intentBoost = intentRelations.has(ed.relation) ? 1.5 : 0;
-      const score = r.matched.size * 2 + u.hits + 0.5 * (r.extra + q.extra) + intentBoost;
+      const defPenalty =
+        penalizeDefinitions && DEFINITION_BOILERPLATE_RX.test(`${ed.source} ${ed.target} ${ed.evidence[0]?.quote ?? ""}`)
+          ? 3.5
+          : 0;
+      const minorPenalty =
+        typeof opts.tbsaPercent === "number" &&
+          opts.tbsaPercent >= 20 &&
+          MINOR_BURN_OR_ORAL_RX.test(`${ed.source} ${ed.target} ${ed.evidence[0]?.quote ?? ""}`)
+          ? 4
+          : 0;
+      const score = r.matched.size * 2 + u.hits + 0.5 * (r.extra + q.extra) + intentBoost - defPenalty - minorPenalty;
       const eligible =
         primaryStems.size === 0
           ? intentBoost > 0
@@ -392,8 +417,8 @@ export function buildQueryCandidateClaims(
     for (const p of snapshot.passages) {
       const title = titleOf(p);
       for (const { s, negList } of passageSentences(p.text)) {
-        // Skip markdown table rows (context-free) and publication boilerplate.
-        if (s.length < 30 || s.length > 340 || (s.match(/\|/g)?.length ?? 0) >= 2 || BOILERPLATE_RX.test(s)) continue;
+        // Skip markdown headings, markdown table rows (context-free), and publication boilerplate.
+        if (HEADING_RX.test(s) || s.length < 30 || s.length > 340 || (s.match(/\|/g)?.length ?? 0) >= 2 || BOILERPLATE_RX.test(s)) continue;
         const own = match(s, negList);
         const u = combine(own, title);
         if (u.hits < minHits) continue;
@@ -401,6 +426,12 @@ export function buildQueryCandidateClaims(
         if (DIRECTIVE_RX.test(s)) score += 1;
         const category = negList ? "contraindication" : categorizeClinicalText(s);
         if (intents.has("contraindication") && category === "contraindication") score += 1.5;
+        if (intents.has("transfer") && category === "transfer_rule") score += 1.5;
+        if (intents.has("fluid") && category === "circulation") score += 1.5;
+        if (intents.has("airway") && category === "airway") score += 1.5;
+        if (intents.has("red_flag") && category === "red_flag") score += 1.5;
+        if (penalizeDefinitions && DEFINITION_BOILERPLATE_RX.test(s)) score -= 3.5;
+        if (typeof opts.tbsaPercent === "number" && opts.tbsaPercent >= 20 && MINOR_BURN_OR_ORAL_RX.test(s)) score -= 4;
         score += Math.max(0, 0.6 - p.sourceNum * 0.03); // mild retrieval-rank prior
         if (p.authority_tier.startsWith("5_")) score -= 1.5; // product/spec rules rank below clinical guidance
         if (opts.population === "adult" && /\b(pediatric|paediatric|child|children|infant)/i.test(s)) score -= 2;

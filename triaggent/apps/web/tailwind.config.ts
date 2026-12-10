@@ -6,6 +6,7 @@ import type { Config } from "tailwindcss";
 // alias is preserved for components still in transition — it points at
 // the same emergency ramp and can be removed once all usages migrate.
 const config: Config = {
+  darkMode: "class",
   content: [
     "./app/**/*.{ts,tsx}",
     "./components/**/*.{ts,tsx}",

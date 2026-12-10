@@ -74,7 +74,7 @@ export function MathReceiptCompact({
   if (receipt.status === "not_indicated") return null;
   if (receipt.status === "abstained_missing_weight") {
     return (
-      <div className="rounded-xl border border-warn-200 bg-warn-50 p-3 text-[12px] text-warn-900">
+      <div className="rounded-xl border border-warn-200 bg-warn-50 p-3 text-[12px] text-warn-900 dark:border-warn-700/60 dark:bg-warn-800/20 dark:text-warn-100">
         <div className="flex items-center gap-1.5 font-semibold">
           <AlertIcon className="h-3.5 w-3.5" /> Weight Pending — fluid rate withheld
         </div>
@@ -83,65 +83,103 @@ export function MathReceiptCompact({
     );
   }
   return (
-    <div className="rounded-xl border border-go-200 bg-go-50/60 p-3">
+    <div className="rounded-xl border border-go-200 bg-go-50/60 p-3 dark:border-go-700/60 dark:bg-go-800/20">
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge tone="go" size="sm">AST Math Verified</Badge>
-        <span className="text-[12px] font-semibold text-ink-900">{receipt.formulaName}</span>
+        <span className="text-[12px] font-semibold text-ink-900 dark:text-[#eef2f6]">{receipt.formulaName}</span>
         {typeof receipt.formulaSourceNum === "number" && onOpenSource && (
           <button
             type="button"
             onClick={() => onOpenSource(receipt.formulaSourceNum!, receipt.formulaQuote)}
-            className="rounded-full border border-emergency-200 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-emergency-800 hover:bg-emergency-50"
+            className="rounded-full border border-emergency-200 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-emergency-800 hover:bg-emergency-50 dark:border-emergency-700/60 dark:bg-emergency-800/30 dark:text-emergency-100 dark:hover:bg-emergency-800/50"
           >
             [{receipt.formulaSourceNum}]
           </button>
         )}
       </div>
-      <div className="mt-2 grid gap-1 font-mono text-[11px] text-ink-800">
+      <div className="mt-2 grid gap-1 font-mono text-[11px] text-ink-800 dark:text-[#cbd5e1]">
         {receipt.expressions.map((e) => (
           <div key={e.label} className="flex flex-wrap justify-between gap-2">
-            <span className="text-ink-500">{e.label}</span>
+            <span className="text-ink-500 dark:text-[#838d97]">{e.label}</span>
             <span>
               {e.expression} = <strong>{e.result}</strong>
             </span>
           </div>
         ))}
       </div>
-      <div className="mt-1.5 text-[11px] text-ink-600">{receipt.clinicalCaveat}</div>
+      <div className="mt-1.5 text-[11px] text-ink-600 dark:text-[#94a3b8]">{receipt.clinicalCaveat}</div>
     </div>
   );
 }
 
 export function ToolTraceAccordion({ response }: { response: AgenticChatResponse }) {
   const [open, setOpen] = useState(false);
+  const graphEdges =
+    response.snapshot.activeGraphEdges.length > 0 ? response.snapshot.activeGraphEdges : response.querySubgraph.edges;
   const edges = response.querySubgraph.edges.length;
   return (
-    <div className="rounded-xl border border-ink-100 bg-canvas-50">
+    <div className="rounded-xl border border-ink-100 bg-canvas-50 dark:border-[#26303d] dark:bg-[#0d1117]">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-semibold text-ink-600"
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-semibold text-ink-600 dark:text-[#cbd5e1]"
       >
         <span>
-          Agent trace · {response.toolTraces.length} tools · {response.snapshot.passages.length} passages · {edges} graph
-          edges · {response.elapsedMs} ms
+          BurnRoute Agent trace · {response.toolTraces.length} tools · {response.snapshot.passages.length} passages ·{" "}
+          {edges} graph edges · {response.elapsedMs} ms
         </span>
         <ChevronDownIcon className={`h-3.5 w-3.5 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <ol className="space-y-1 border-t border-ink-100 px-3 py-2 text-[11px] text-ink-700">
-          {response.toolTraces.map((t) => (
-            <li key={`${t.step}-${t.tool}`} className="flex flex-wrap gap-x-2">
-              <span className="font-mono font-semibold text-nav-700">{t.tool}</span>
-              <span className="text-ink-400">{t.durationMs} ms · {t.plannedBy === "granite_planner" ? "Granite planner" : "intent rule"}</span>
-              <span className="w-full text-ink-600">{t.summary}</span>
-            </li>
-          ))}
-          <li className="pt-1 text-ink-500">
+        <div className="space-y-2 border-t border-ink-100 px-3 py-2 text-[11px] text-ink-700 dark:border-[#26303d] dark:text-[#cbd5e1]">
+          <ol className="space-y-1">
+            {response.toolTraces.map((t) => (
+              <li key={`${t.step}-${t.tool}`} className="flex flex-wrap gap-x-2">
+                <span className="font-mono font-semibold text-nav-700 dark:text-nav-500">
+                  {t.step}. {t.tool}
+                </span>
+                <span className="text-ink-400 dark:text-[#838d97]">
+                  {t.durationMs} ms · {t.plannedBy === "granite_planner" ? "Granite planner" : "intent rule"}
+                </span>
+                <span className="w-full text-ink-600 dark:text-[#94a3b8]">{t.summary}</span>
+              </li>
+            ))}
+          </ol>
+          {(response.matchedNodeIds.length > 0 || graphEdges.length > 0) && (
+            <div className="space-y-1 border-t border-ink-100 pt-1.5 dark:border-[#26303d]">
+              <div className="text-[10px] font-bold uppercase tracking-eyebrow text-ink-500 dark:text-[#838d97]">
+                GV100 Graph Retrieval ({response.matchedNodeIds.length} concepts · {graphEdges.length} edges)
+              </div>
+              {response.matchedNodeIds.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {response.matchedNodeIds.slice(0, 8).map((id) => (
+                    <span
+                      key={id}
+                      className="rounded-md border border-nav-200 bg-nav-50 px-1.5 py-0.5 font-mono text-[10px] text-nav-800 dark:border-nav-700/60 dark:bg-nav-900/40 dark:text-nav-100"
+                    >
+                      {id}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {graphEdges.length > 0 && (
+                <ul className="space-y-0.5">
+                  {graphEdges.slice(0, 4).map((ed, idx) => (
+                    <li key={`${ed.source}-${ed.relation}-${ed.target}-${idx}`} className="text-[10px] text-ink-600 dark:text-[#94a3b8]">
+                      <span className="font-medium text-ink-800 dark:text-[#eef2f6]">{ed.source}</span>{" "}
+                      <span className="rounded bg-ink-100 px-1 font-mono text-[9px] text-ink-700 dark:bg-[#232c3b] dark:text-[#cbd5e1]">{ed.relation}</span>{" "}
+                      <span className="font-medium text-ink-800 dark:text-[#eef2f6]">{ed.target}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          <div className="border-t border-ink-100 pt-1 text-ink-500 dark:border-[#26303d] dark:text-[#838d97]">
             Gate: {response.verificationReceipt.admittedCount} admitted · {response.verificationReceipt.withheldCount} withheld ·{" "}
             {response.verificationReceipt.spanVerifiedCount} exact spans · LLM {response.verificationReceipt.llmProvider}
-          </li>
-        </ol>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -151,21 +189,21 @@ export function WithheldAccordion({ claims }: { claims: VerifiedClaim[] }) {
   const [open, setOpen] = useState(false);
   if (claims.length === 0) return null;
   return (
-    <div className="rounded-xl border border-stop-100 bg-stop-50/40">
+    <div className="rounded-xl border border-stop-100 bg-stop-50/40 dark:border-stop-700/60 dark:bg-stop-800/20">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-semibold text-stop-800"
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-semibold text-stop-800 dark:text-stop-100"
       >
         <span>Withheld by Safety Gate ({claims.length})</span>
         <ChevronDownIcon className={`h-3.5 w-3.5 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <ul className="space-y-1.5 border-t border-stop-100 px-3 py-2 text-[11px]">
+        <ul className="space-y-1.5 border-t border-stop-100 px-3 py-2 text-[11px] dark:border-stop-700/60">
           {claims.map((c) => (
             <li key={c.id}>
-              <div className="font-semibold text-stop-900">{c.title}</div>
-              <div className="text-stop-700">{c.withholdReason ?? "No exact verbatim span."}</div>
+              <div className="font-semibold text-stop-900 dark:text-stop-100">{c.title}</div>
+              <div className="text-stop-700 dark:text-[#cbd5e1]">{c.withholdReason ?? "No exact verbatim span."}</div>
             </li>
           ))}
         </ul>
@@ -205,13 +243,13 @@ export function ClinicalChatPanel({
 
   const contextLine = caseInput
     ? [
-        typeof caseInput.ageYears === "number" ? `${caseInput.ageYears} y` : null,
-        typeof caseInput.tbsaPercent === "number" ? `${caseInput.tbsaPercent}% TBSA` : null,
-        caseInput.mechanism ? MECH_LABEL[caseInput.mechanism] ?? caseInput.mechanism : null,
-        typeof caseInput.weightKg === "number" ? `${caseInput.weightKg} kg` : "Weight Pending",
-      ]
-        .filter(Boolean)
-        .join(" · ")
+      typeof caseInput.ageYears === "number" ? `${caseInput.ageYears} y` : null,
+      typeof caseInput.tbsaPercent === "number" ? `${caseInput.tbsaPercent}% TBSA` : null,
+      caseInput.mechanism ? MECH_LABEL[caseInput.mechanism] ?? caseInput.mechanism : null,
+      typeof caseInput.weightKg === "number" ? `${caseInput.weightKg} kg` : "Weight Pending",
+    ]
+      .filter(Boolean)
+      .join(" · ")
     : "No active case — general protocol questions";
 
   async function send(text: string) {
@@ -282,25 +320,25 @@ export function ClinicalChatPanel({
   return (
     <div className="space-y-3">
       {/* Context bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-clinical border border-ink-100 bg-white px-3 py-2.5 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-clinical border border-ink-100 bg-white px-3 py-2.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]">
         <div className="min-w-0 space-y-1">
-          <div className="text-[13px] font-semibold text-ink-900">{contextLine}</div>
+          <div className="text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">{contextLine}</div>
           <div className="flex flex-wrap gap-1.5">
             <Badge tone="info" size="sm">Grounded in 103 Docs + 6,896-Node Graph</Badge>
             {visualObservation?.status === "analyzed" && <Badge tone="warn" size="sm">Photo cues attached (unconfirmed)</Badge>}
           </div>
         </div>
         <Button type="button" variant="emergency" size="sm" onClick={() => setVoiceOpen(true)}>
-          <PhoneIcon className="h-4 w-4" /> Start Voice Call
+          <PhoneIcon className="h-4 w-4" /> BurnRoute Agent
         </Button>
       </div>
 
       {/* Transcript */}
       <div className="space-y-3">
         {turns.length === 0 && (
-          <div className="rounded-clinical border border-dashed border-ink-200 bg-canvas-50 p-4">
-            <div className="text-[13px] font-semibold text-ink-800">Ask the grounded copilot</div>
-            <p className="mt-1 text-[12px] text-ink-600">
+          <div className="rounded-clinical border border-dashed border-ink-200 bg-canvas-50 p-4 dark:border-[#2a3444] dark:bg-[#131820]">
+            <div className="text-[13px] font-semibold text-ink-800 dark:text-[#eef2f6]">Ask BurnRoute Agent</div>
+            <p className="mt-1 text-[12px] text-ink-600 dark:text-[#94a3b8]">
               Answers cite verbatim protocol text [n] or show AST-verified math. If the corpus does not support an answer, the
               copilot abstains.
             </p>
@@ -329,8 +367,8 @@ export function ClinicalChatPanel({
           ),
         )}
         {busy && (
-          <div className="flex items-center gap-2 rounded-xl border border-ink-100 bg-white px-3 py-2 text-[12px] text-ink-600">
-            <SparklesIcon className="h-3.5 w-3.5 animate-pulse text-nav-600" /> Planning tools, retrieving evidence and verifying
+          <div className="flex items-center gap-2 rounded-xl border border-ink-100 bg-white px-3 py-2 text-[12px] text-ink-600 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1]">
+            <SparklesIcon className="h-3.5 w-3.5 animate-pulse text-nav-600 dark:text-nav-500" /> Planning tools, retrieving evidence and verifying
             spans…
           </div>
         )}
@@ -345,7 +383,7 @@ export function ClinicalChatPanel({
             type="button"
             disabled={busy}
             onClick={() => void send(c)}
-            className="rounded-full border border-ink-200 bg-white px-3 py-1 text-[12px] font-medium text-ink-700 hover:border-nav-300 hover:bg-nav-50 disabled:opacity-50"
+            className="rounded-full border border-ink-200 bg-white px-3 py-1 text-[12px] font-medium text-ink-700 hover:border-nav-300 hover:bg-nav-50 disabled:opacity-50 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1] dark:hover:border-nav-500/60 dark:hover:bg-[#1a2230]"
           >
             {c}
           </button>
@@ -354,7 +392,7 @@ export function ClinicalChatPanel({
 
       {/* Composer */}
       <form
-        className="space-y-2 rounded-clinical border border-ink-100 bg-white p-2.5 shadow-card"
+        className="space-y-2 rounded-clinical border border-ink-100 bg-white p-2.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]"
         onSubmit={(e) => {
           e.preventDefault();
           void send(draft);
@@ -372,7 +410,7 @@ export function ClinicalChatPanel({
           rows={2}
           maxLength={2000}
           placeholder="Ask about fluids, airway, contraindications, transfer criteria…"
-          className="w-full resize-none rounded-xl border border-ink-100 px-3 py-2 text-[13px] focus:border-nav-400 focus:outline-none"
+          className="w-full resize-none rounded-xl border border-ink-100 bg-white px-3 py-2 text-[13px] text-ink-900 placeholder:text-ink-400 focus:border-nav-400 focus:outline-none dark:border-[#26303d] dark:bg-[#0d1117] dark:text-[#eef2f6] dark:placeholder:text-[#64748b]"
         />
         <div className="flex items-center justify-between gap-2">
           <BurnPhotoUploader
@@ -419,7 +457,7 @@ function AssistantMessage({
   const r = turn.response;
   if (!r) {
     return (
-      <div className="rounded-clinical border border-stop-200 bg-stop-50 p-3 text-[12px] text-stop-800">
+      <div className="rounded-clinical border border-stop-200 bg-stop-50 p-3 text-[12px] text-stop-800 dark:border-stop-700/60 dark:bg-stop-800/20 dark:text-stop-100">
         {turn.content} {turn.error && <span className="font-mono text-[11px]">({turn.error})</span>}
       </div>
     );
@@ -429,7 +467,7 @@ function AssistantMessage({
     if (p) onOpenPassage(p, quote, r.snapshot);
   };
   return (
-    <div className="space-y-2.5 rounded-clinical border border-ink-100 bg-white p-3.5 shadow-card">
+    <div className="space-y-2.5 rounded-clinical border border-ink-100 bg-white p-3.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {r.abstained ? (
@@ -443,12 +481,12 @@ function AssistantMessage({
         <button
           type="button"
           onClick={onReadAloud}
-          className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-700 hover:bg-ink-50"
+          className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-700 hover:bg-ink-50 dark:border-[#26303d] dark:bg-[#18202c] dark:text-[#cbd5e1] dark:hover:bg-[#222c3a]"
         >
           <PlayIcon className="h-3 w-3" /> {speaking ? "Stop" : "Read aloud"}
         </button>
       </div>
-      <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-900">{r.answer}</div>
+      <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-900 dark:text-[#eef2f6]">{r.answer}</div>
       {r.mathReceipt && <MathReceiptCompact receipt={r.mathReceipt} onOpenSource={openByNum} />}
       {r.claims.length > 0 && (
         <div className="space-y-2">
@@ -466,14 +504,14 @@ function AssistantMessage({
               key={q}
               type="button"
               onClick={() => onFollowUp(q)}
-              className="rounded-full border border-nav-200 bg-nav-50 px-2.5 py-0.5 text-[11px] font-medium text-nav-800 hover:bg-nav-100"
+              className="rounded-full border border-nav-200 bg-nav-50 px-2.5 py-0.5 text-[11px] font-medium text-nav-800 hover:bg-nav-100 dark:border-nav-700/60 dark:bg-nav-900/40 dark:text-nav-100 dark:hover:bg-nav-900/60"
             >
               {q}
             </button>
           ))}
         </div>
       )}
-      <div className="text-[10px] text-ink-400">{r.disclaimer}</div>
+      <div className="text-[10px] text-ink-400 dark:text-[#838d97]">{r.disclaimer}</div>
     </div>
   );
 }

@@ -38,11 +38,16 @@ export const viewport: Viewport = {
 // NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY is absent (demo mode).
 const CLERK_ENABLED = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
+const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem("burnroute_theme");var d=s==="dark"||(s!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(d){document.documentElement.classList.add("dark");document.documentElement.dataset.theme="dark";}else{document.documentElement.dataset.theme="light";}}catch(e){}})();`;
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const bodyClass = `${inter.variable} ${plex.variable} bg-canvas text-ink-900 antialiased`;
+  const bodyClass = `${inter.variable} ${plex.variable} bg-canvas text-ink-900 dark:bg-[#0b0f14] dark:text-[#e9ecf0] antialiased`;
   if (!CLERK_ENABLED) {
     return (
-      <html lang="en" className={`${inter.variable} ${plex.variable}`}>
+      <html lang="en" suppressHydrationWarning className={`${inter.variable} ${plex.variable}`}>
+        <head>
+          <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        </head>
         <body className={bodyClass}>
           <AppExperienceProvider>{children}</AppExperienceProvider>
         </body>

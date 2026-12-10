@@ -15,10 +15,11 @@ const NAV_ITEMS = [
 export function MobileBottomNav() {
   const pathname = usePathname();
 
-  // Hide on /intake so it never collides with IntakeForm's critical sticky
-  // "Run triage recommendation" CTA bar, and hide on Clerk auth routes.
+  // Hide on /intake and /knowledge so it never collides with sticky CTAs or
+  // the Knowledge Explorer mobile bottom sheet, and hide on Clerk auth routes.
   if (
     pathname === "/intake" ||
+    pathname.startsWith("/knowledge") ||
     pathname.startsWith("/sign-in") ||
     pathname.startsWith("/sign-up")
   ) {

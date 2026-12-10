@@ -50,6 +50,6 @@ export async function POST(req: Request) {
   return NextResponse.json({
     mode: "browser_voice_fallback",
     sessionId,
-    reason: "Retell clinical voice agent not configured — using browser hands-free RAG voice session",
+    reason: "BurnRoute Agent — browser hands-free voice & graph-RAG session",
   });
 }

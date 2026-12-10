@@ -58,7 +58,7 @@ export function resolveEffectiveCase(
   const hasClinicalCase =
     typeof p.ageYears === "number" &&
     typeof p.tbsaPercent === "number" &&
-    typeof p.mechanism === "string";
+    (typeof p.mechanism === "string" || p.tbsaPercent > 0);
   const caseInput: CaseInput = {
     patientLocation: p.patientLocation ?? { lat: 0, lng: 0 },
     ageYears: typeof p.ageYears === "number" ? p.ageYears : GUARD_NEUTRAL_AGE,

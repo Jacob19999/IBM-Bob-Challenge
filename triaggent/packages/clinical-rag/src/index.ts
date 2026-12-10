@@ -67,7 +67,7 @@ export {
   type VoiceTurnOutput,
   type SpokenFluidArgs,
 } from "./voice-call-agent.js";
-export { composeSpokenAnswer, SPOKEN_ABSTENTION, VOICE_MAX_WORDS } from "./spoken.js";
+export { composeSpokenAnswer, spokenRoutingSentence, SPOKEN_ABSTENTION, VOICE_MAX_WORDS } from "./spoken.js";
 export {
   analyzeBurnImage,
   crossReferenceVisualObservation,

@@ -1,10 +1,13 @@
+import type { BurnDecision } from "@triaggent/shared";
 import { ABSTENTION_MESSAGE } from "./types.js";
 import type { EvidenceSnapshot, MathReceipt, VerifiedClaim } from "./types.js";
 import {
   countWords,
+  numericTokens,
   shortSourceTitle,
   speakableQuoteSentence,
   speakUnits,
+  toPlainSpeech,
   truncateWords,
 } from "./text-utils.js";
 
@@ -16,10 +19,32 @@ export const VOICE_MAX_WORDS = 65;
 export const SPOKEN_ABSTENTION =
   "Not established in the verified Triaggent clinical corpus; consult Medical Control or the receiving ABA burn center.";
 
+const FORMULA_FRAGMENT_RX = /[=|{}]|(?:[<>]\s*\d[^.]{0,8}[<>]\s*\d)|\bx\s*\d|\d\s*x\b|_{2,}/i;
+
 export function spokenSourceName(sourceNum: number | undefined, snapshot: EvidenceSnapshot): string | null {
   if (!sourceNum) return null;
   const p = snapshot.passages.find((x) => x.sourceNum === sourceNum);
   return p ? shortSourceTitle(p.doc_title) : null;
+}
+
+export function spokenRoutingSentence(
+  routing?: { burnDecision: BurnDecision; abaMet: boolean; abaTriggers: string[] },
+): string | null {
+  if (!routing?.abaMet) return null;
+  const { burnDecision } = routing;
+  if (burnDecision.routePolicy === "trauma_first_then_burn_center") {
+    return "Meets ABA trauma-first criteria: stabilize life-threatening trauma at a Level 1 trauma center before burn transfer.";
+  }
+  if (burnDecision.referralLevel === "transfer_now" && burnDecision.preferredFacilityType === "pediatric_burn") {
+    return "Meets ABA transfer criteria: arrange immediate transfer to a pediatric burn center after stabilization.";
+  }
+  if (burnDecision.referralLevel === "transfer_now") {
+    return "Meets ABA transfer criteria: arrange immediate transfer to a verified burn center after stabilization.";
+  }
+  if (burnDecision.referralLevel === "immediate_consult_transfer_consideration") {
+    return "Meets ABA referral criteria: initiate immediate burn center consultation and transfer consideration.";
+  }
+  return null;
 }
 
 export function spokenFluidSentence(receipt: MathReceipt | undefined, snapshot: EvidenceSnapshot): string | null {
@@ -37,18 +62,31 @@ export function spokenFluidSentence(receipt: MathReceipt | undefined, snapshot: 
 }
 
 /** One spoken sentence per verified claim: "Per <source>: <verbatim sentence>." */
-export function spokenClaimSentence(claim: VerifiedClaim, maxWords = 24): string | null {
+export function spokenClaimSentence(claim: VerifiedClaim, maxWords = 30): string | null {
   const span = claim.verifiedSpans[0];
   if (!span) return null;
+  if (claim.origin === "granite" && claim.auditMethod === "granite_isolated_quote_audit") {
+    const clean = toPlainSpeech(claim.text);
+    const spanNums = new Set(numericTokens(span.quote));
+    if (
+      countWords(clean) >= 5 &&
+      countWords(clean) <= maxWords &&
+      !FORMULA_FRAGMENT_RX.test(clean) &&
+      numericTokens(clean).every((n) => spanNums.has(n))
+    ) {
+      return `Per ${shortSourceTitle(span.docTitle)}: ${speakUnits(clean)}`;
+    }
+  }
   const sentence = speakableQuoteSentence(span.quote, maxWords);
   // Formula fragments (">40<80kg", "%TBSA x 10 =") do not survive text-to-speech.
-  if (!sentence || /[<>=|{}]|\bx\s*\d|\d\s*x\b|_{2,}/i.test(sentence)) return null;
+  if (!sentence || FORMULA_FRAGMENT_RX.test(sentence)) return null;
   return `Per ${shortSourceTitle(span.docTitle)}: ${speakUnits(sentence)}`;
 }
 
 export function composeSpokenAnswer(args: {
   abstained: boolean;
   mathReceipt?: MathReceipt;
+  routing?: { burnDecision: BurnDecision; abaMet: boolean; abaTriggers: string[] };
   claims: VerifiedClaim[];
   snapshot: EvidenceSnapshot;
   maxWords?: number;
@@ -62,8 +100,10 @@ export function composeSpokenAnswer(args: {
     return truncateWords(`${SPOKEN_ABSTENTION}${fluid}`, max);
   }
   const parts: string[] = [];
+  const route = spokenRoutingSentence(args.routing);
+  if (route) parts.push(route);
   const fluid = spokenFluidSentence(args.mathReceipt, args.snapshot);
-  if (fluid) parts.push(fluid);
+  if (fluid && countWords([...parts, fluid].join(" ")) <= max) parts.push(fluid);
   for (const c of args.claims) {
     const s = spokenClaimSentence(c);
     if (!s) continue;
