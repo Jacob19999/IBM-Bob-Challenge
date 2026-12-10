@@ -3587,7 +3587,7 @@ function TransportBreakdownTooltip({
   return (
     <div
       role="tooltip"
-      className={`pointer-events-none absolute ${anchor} top-full z-30 mt-2 hidden w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-ink-200 bg-white p-3 opacity-0 shadow-xl transition-opacity duration-150 group-hover:block group-hover:opacity-100 group-focus-within:block group-focus-within:opacity-100`}
+      className={`pointer-events-none absolute ${anchor} top-full z-30 mt-2 hidden w-72 max-w-[calc(100vw-3rem)] rounded-lg border border-ink-200 bg-white p-3 opacity-0 shadow-xl transition-opacity duration-150 group-hover:block group-hover:opacity-100 group-focus-within:block group-focus-within:opacity-100`}
     >
       <div className="mb-2 flex items-center justify-between">
         <span className="text-[11px] font-bold uppercase tracking-eyebrow text-ink-500">
