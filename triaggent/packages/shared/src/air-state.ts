@@ -35,6 +35,12 @@ export interface AirRecommendationVerdict {
 const AIR_TIME_SAVED_THRESHOLD_MIN = 20;
 const GROUND_ADEQUATE_CUTOFF_MIN = 30;
 
+function shortAirportCode(label?: string): string | null {
+  if (!label) return null;
+  const match = label.match(/^([A-Z0-9]{3,4})\b/);
+  return match?.[1] ?? null;
+}
+
 export function deriveAirState(
   breakdown: TransportBreakdown | undefined,
   transportMode: "ground" | "air",
@@ -47,16 +53,22 @@ export function deriveAirState(
   }
 
   if (breakdown.weatherGated) {
+    const isIfrGate =
+      breakdown.airSubmode === "fixed_wing" || Boolean(breakdown.rotorRangeExceeded);
     return {
       state: "air_not_feasible_weather",
-      reason: "Weather below HEMS VFR minimums at the nearest METAR station.",
+      reason: isIfrGate
+        ? "Weather below IFR air-ambulance minimums at the nearest METAR station."
+        : "Weather below HEMS VFR minimums at the nearest METAR station.",
     };
   }
 
   if (breakdown.coverageGated || breakdown.airMinutes === null) {
     return {
       state: "air_not_feasible_coverage",
-      reason: "No modeled HEMS base within range of the incident location.",
+      reason: breakdown.rotorRangeExceeded
+        ? "Route exceeds rotor-wing HEMS range (>175 nm) and no fixed-wing air-ambulance airport pair was within 75 nm."
+        : "No modeled HEMS base or fixed-wing air-ambulance airport within range of the incident location.",
     };
   }
 
@@ -78,15 +90,28 @@ export function deriveAirState(
   ) {
     return {
       state: "air_not_worth_overhead",
-      reason: `Air saves only ${timeSaved} min after dispatch + handoff — under the ${AIR_TIME_SAVED_THRESHOLD_MIN}-min gate.`,
+      reason:
+        breakdown.airSubmode === "fixed_wing"
+          ? `Fixed-wing air saves only ${timeSaved} min after airport transfers + dispatch — under the ${AIR_TIME_SAVED_THRESHOLD_MIN}-min gate.`
+          : `Air saves only ${timeSaved} min after dispatch + handoff — under the ${AIR_TIME_SAVED_THRESHOLD_MIN}-min gate.`,
     };
   }
 
   if (transportMode === "air") {
-    const saved = typeof timeSaved === "number" && timeSaved > 0 ? ` (saves ~${timeSaved} min vs ground)` : "";
+    const saved =
+      typeof timeSaved === "number" && timeSaved > 0 ? ` (saves ~${timeSaved} min vs ground)` : "";
+    if (breakdown.airSubmode === "fixed_wing") {
+      const orig = shortAirportCode(breakdown.originAirport);
+      const dest = shortAirportCode(breakdown.destAirport);
+      const pair = orig && dest ? ` (${orig} → ${dest})` : "";
+      return {
+        state: "air_recommended",
+        reason: `Fixed-wing air ambulance${pair} is modeled feasible and meaningfully faster${saved}.`,
+      };
+    }
     return {
       state: "air_recommended",
-      reason: `Air is modeled feasible and meaningfully faster${saved}.`,
+      reason: `Rotor-wing HEMS is modeled feasible and meaningfully faster${saved}.`,
     };
   }
 

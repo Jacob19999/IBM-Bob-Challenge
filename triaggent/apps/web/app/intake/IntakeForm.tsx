@@ -93,6 +93,13 @@ interface TransportBreakdown {
   landingMin: number;
   handoffMin: number;
   cruiseKnots: number;
+  // Dual-tier air submode & route metadata.
+  airSubmode?: "rotor_wing" | "fixed_wing";
+  hemsBaseName?: string;
+  repositionMin?: number;
+  originAirport?: string;
+  destAirport?: string;
+  rotorRangeExceeded?: boolean;
   // Spec-alignment fields (see @triaggent/shared TransportBreakdown).
   timeSavedMinutes?: number;
   routingSource?: "AWS Location" | "OSRM" | "Haversine";
@@ -242,11 +249,17 @@ const AIR_STATE_LABEL: Record<string, string> = {
   air_recommended: "Air recommended",
   ground_recommended: "Ground recommended",
   air_not_feasible_weather: "Air blocked — weather",
-  air_not_feasible_coverage: "Air blocked — HEMS coverage",
+  air_not_feasible_coverage: "Air blocked — coverage",
   air_not_feasible_landing_infrastructure: "Air blocked — landing",
   air_not_worth_overhead: "Air not worth overhead",
   capacity_unknown_call_to_confirm: "Capacity unknown — call",
 };
+
+function shortAirportCode(label?: string): string | null {
+  if (!label) return null;
+  const match = label.match(/^([A-Z0-9]{3,4})\b/);
+  return match?.[1] ?? null;
+}
 
 const SIGNAL_SOURCE_UNKNOWN = "Call to confirm";
 
@@ -3461,7 +3474,16 @@ function PrimaryRecommendation({
             ? otherMinutes - recMinutes
             : null;
         const Icon = recMode === "air" ? PlaneIcon : TruckIcon;
-        const label = recMode === "air" ? "Air transport" : "Ground transport";
+        const orig = shortAirportCode(bd?.originAirport);
+        const dest = shortAirportCode(bd?.destAirport);
+        const label =
+          recMode === "air"
+            ? bd?.airSubmode === "fixed_wing"
+              ? `Fixed-wing air transport${orig && dest ? ` (${orig} → ${dest})` : ""}`
+              : bd?.airSubmode === "rotor_wing"
+                ? "Rotor-wing HEMS transport"
+                : "Air transport"
+            : "Ground transport";
         return (
           <div className="mt-6 flex flex-wrap items-center gap-2 rounded-lg border border-emergency-200 bg-emergency-50/70 px-3 py-2">
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emergency-600 text-white">
@@ -3766,6 +3788,31 @@ function TransportStat({
           </span>
         )
       )}
+      {mode === "air" && breakdown?.airSubmode === "fixed_wing" && (
+        <span
+          className={`text-[10px] font-bold uppercase tracking-eyebrow ${recommended ? "text-emergency-600/80" : "text-ink-500"
+            }`}
+          title={
+            breakdown.originAirport && breakdown.destAirport
+              ? `${breakdown.originAirport} → ${breakdown.destAirport}`
+              : "Fixed-wing air ambulance model"
+          }
+        >
+          Fixed-wing
+          {shortAirportCode(breakdown.originAirport) && shortAirportCode(breakdown.destAirport)
+            ? ` · ${shortAirportCode(breakdown.originAirport)} → ${shortAirportCode(breakdown.destAirport)}`
+            : ""}
+        </span>
+      )}
+      {mode === "air" && breakdown?.airSubmode === "rotor_wing" && (
+        <span
+          className={`text-[10px] font-bold uppercase tracking-eyebrow ${recommended ? "text-emergency-600/80" : "text-ink-500"
+            }`}
+          title={breakdown.hemsBaseName ?? "Rotor-wing HEMS model"}
+        >
+          Rotor-wing · HEMS
+        </span>
+      )}
       <TransportBreakdownTooltip
         mode={mode}
         minutes={minutes}
@@ -3809,7 +3856,11 @@ function TransportBreakdownTooltip({
     >
       <div className="mb-2 flex items-center justify-between">
         <span className="text-[11px] font-bold uppercase tracking-eyebrow text-ink-500">
-          {mode === "air" ? "Air transport breakdown" : "Ground transport breakdown"}
+          {mode === "air"
+            ? breakdown?.airSubmode === "fixed_wing"
+              ? "Fixed-wing air breakdown"
+              : "HEMS air breakdown"
+            : "Ground transport breakdown"}
         </span>
         {minutes !== null && (
           <span className="font-display text-[13px] font-semibold tabular-nums text-ink-900">
@@ -3858,6 +3909,47 @@ function TransportBreakdownTooltip({
               : `Source: ${breakdown?.routingSource ?? "AWS Location / OSRM"}.`}
           </div>
         </dl>
+      ) : breakdown?.airSubmode === "fixed_wing" ? (
+        (() => {
+          const orig = shortAirportCode(breakdown.originAirport) ?? "origin airport";
+          const dest = shortAirportCode(breakdown.destAirport) ?? "dest airport";
+          return (
+            <dl className="space-y-1.5 text-[12px] text-ink-700">
+              <BreakdownRow
+                label="Dispatch / IFR prep"
+                value={`${breakdown.activationMin} min`}
+              />
+              <BreakdownRow
+                label={`Ground EMS to ${orig}`}
+                value={`${breakdown.groundToLaunchMin} min`}
+              />
+              <BreakdownRow
+                label={`Flight (${orig} → ${dest})`}
+                value={
+                  typeof breakdown.airCruiseMinutes === "number"
+                    ? `${breakdown.airCruiseMinutes} min`
+                    : "—"
+                }
+                emphasize
+              />
+              <BreakdownRow
+                label={`${dest} unload + ground EMS`}
+                value={`${breakdown.landingMin} min`}
+              />
+              <BreakdownRow
+                label="Handoff"
+                value={`${breakdown.handoffMin} min`}
+              />
+              <div className="mt-2 flex items-center justify-between border-t border-ink-100 pt-2 text-[11px] text-ink-500">
+                <span>
+                  {typeof distanceNm === "number" ? `${distanceNm} nm` : "—"}
+                  {breakdown.cruiseKnots ? ` · cruise ${breakdown.cruiseKnots} kts` : ""}
+                </span>
+                <span>Fixed-wing model</span>
+              </div>
+            </dl>
+          );
+        })()
       ) : (
         <dl className="space-y-1.5 text-[12px] text-ink-700">
           <BreakdownRow
@@ -3865,7 +3957,11 @@ function TransportBreakdownTooltip({
             value={`${breakdown?.activationMin ?? 15} min`}
           />
           <BreakdownRow
-            label="Ground to launch site"
+            label={
+              typeof breakdown?.repositionMin === "number" && breakdown.repositionMin > 8
+                ? "HEMS fly-in to scene"
+                : "Ground to launch site"
+            }
             value={`${breakdown?.groundToLaunchMin ?? 8} min`}
           />
           <BreakdownRow
@@ -3890,7 +3986,9 @@ function TransportBreakdownTooltip({
               {typeof distanceNm === "number" ? `${distanceNm} nm` : "—"}
               {breakdown?.cruiseKnots ? ` · cruise ${breakdown.cruiseKnots} kts` : ""}
             </span>
-            <span>HEMS model</span>
+            <span className="truncate max-w-[140px]" title={breakdown?.hemsBaseName}>
+              {breakdown?.hemsBaseName ?? "HEMS model"}
+            </span>
           </div>
         </dl>
       )}
@@ -4501,7 +4599,11 @@ function BackupCard({
   const displayedSub =
     mode === "air"
       ? typeof airDistanceNm === "number"
-        ? `${airDistanceNm} nm`
+        ? bd?.airSubmode === "fixed_wing"
+          ? `${airDistanceNm} nm · Fixed-wing`
+          : bd?.airSubmode === "rotor_wing"
+            ? `${airDistanceNm} nm · HEMS`
+            : `${airDistanceNm} nm`
         : null
       : typeof groundMiles === "number"
         ? `${groundMiles} mi`
@@ -4531,6 +4633,7 @@ function BackupCard({
               <SmallCapacityBadge cand={c} patientCount={patientCount} />
               <TransportPill
                 mode={mode}
+                submode={mode === "air" ? bd?.airSubmode : undefined}
                 minutes={displayedMinutes}
                 knownUnavailable={mode === "air" ? airKnownUnavailable : groundKnownUnavailable}
               />
@@ -4707,13 +4810,23 @@ function ModeBtn({
 
 function TransportPill({
   mode,
+  submode,
   minutes,
   knownUnavailable,
 }: {
   mode: "ground" | "air";
+  submode?: "rotor_wing" | "fixed_wing";
   minutes: number | null;
   knownUnavailable: boolean;
 }) {
+  const modeLabel =
+    mode === "air"
+      ? submode === "fixed_wing"
+        ? "fixed-wing"
+        : submode === "rotor_wing"
+          ? "HEMS"
+          : "air"
+      : "ground";
   if (knownUnavailable) {
     return (
       <Badge tone="stop" size="sm">
@@ -4730,7 +4843,7 @@ function TransportPill({
   }
   return (
     <Badge tone="info" size="sm" icon={mode === "air" ? <PlaneIcon className="h-3 w-3" /> : <TruckIcon className="h-3 w-3" />}>
-      {minutes} min {mode}
+      {minutes} min {modeLabel}
     </Badge>
   );
 }

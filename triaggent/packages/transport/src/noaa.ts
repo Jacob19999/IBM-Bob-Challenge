@@ -77,3 +77,14 @@ export function meetsHemsMinimums(m: MetarSnapshot | null): boolean {
   if (m.visibilityMi !== null && m.visibilityMi < 1) return false;
   return true;
 }
+
+// Fixed-wing IFR air-ambulance minimums (Part 135 instrument approach / extreme
+// surface wind cutoffs). More resilient than rotor-wing VFR, only gated on
+// severe low-IFR conditions or extreme surface winds.
+export function meetsFixedWingMinimums(m: MetarSnapshot | null): boolean {
+  if (!m) return true;  // absence of data is not proof of weather — don't gate on unknown
+  if (m.ceilingFt !== null && m.ceilingFt < 200) return false;
+  if (m.visibilityMi !== null && m.visibilityMi < 0.5) return false;
+  if (m.windKnots !== null && m.windKnots >= 45) return false;
+  return true;
+}

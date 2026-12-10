@@ -1,22 +1,45 @@
-import type { TransportCalculator, TransportEstimate } from "@triaggent/routing-engine";
+import type {
+  AirBreakdown,
+  TransportCalculator,
+  TransportEstimate,
+} from "@triaggent/routing-engine";
 import type { LatLng } from "@triaggent/shared";
 import { osrmRoute } from "./osrm.js";
 import { awsLocationRouteDetailed } from "./aws-location.js";
 import {
   airTime,
+  rotorAirTime,
+  fixedWingAirTime,
   haversineNm,
   HEMS_ACTIVATION_MIN,
   HEMS_GROUND_TO_LAUNCH_MIN,
   HEMS_LANDING_MIN,
   HEMS_HANDOFF_MIN,
   HEMS_CRUISE_KNOTS,
+  FIXED_WING_CRUISE_KNOTS,
+  FIXED_WING_MIN_LEG_NM,
+  FIXED_WING_MIN_AIRPORT_LEG_NM,
 } from "./air.js";
-import { nearestMetar, meetsHemsMinimums, type MetarSnapshot } from "./noaa.js";
-import { coveringBase } from "./hems.js";
+import {
+  nearestMetar,
+  meetsHemsMinimums,
+  meetsFixedWingMinimums,
+  type MetarSnapshot,
+} from "./noaa.js";
+import {
+  coveringBaseWithDistance,
+  HEMS_MAX_LEG_NM,
+  HEMS_MAX_MISSION_NM,
+} from "./hems.js";
+import { nearestAirport, formatAirportLabel } from "./airports.js";
 
 const METERS_PER_MILE = 1609.344;
 const STATUTE_MILES_PER_NM = 1.15077945;
 export const HAVERSINE_ROAD_FACTOR = 1.28;
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
 
 export interface HaversineGroundEstimate {
   groundMinutes: number;
@@ -118,77 +141,217 @@ export interface ExtendedTransportEstimate extends TransportEstimate {
   rationale: string;
 }
 
-export function dualModeTransport(config: DualModeConfig = {}): TransportCalculator {
-  const awsLocationApiKey = config.awsLocationApiKey ?? process.env.AWS_LOCATION_API_KEY;
-  const awsLocationRegion =
-    config.awsLocationRegion ?? process.env.AWS_LOCATION_REGION ?? process.env.AWS_REGION ?? "us-east-2";
-  const osrmBaseUrl = config.osrmBaseUrl ?? process.env.OSRM_BASE_URL;
-  const airPreferenceThresholdMinutes = config.airPreferenceThresholdMinutes ?? 20;
+interface AirEvaluation {
+  airMinutes: number | null;
+  weatherGated: boolean;
+  coverageGated: boolean;
+  airBreakdown: AirBreakdown;
+  metar: MetarSnapshot | null;
+}
 
-  return {
-    async estimate(from: LatLng, to: LatLng): Promise<TransportEstimate> {
-      // Ground via Amazon Location Routes v2 -> OSRM -> Haversine 1.28x fallback
-      const { groundMinutes, groundMiles, routingSource } = await resolveGroundLeg(
-        from,
-        to,
-        awsLocationApiKey,
-        awsLocationRegion,
-        osrmBaseUrl,
-      );
+async function evaluateAirOptions(
+  from: LatLng,
+  to: LatLng,
+  skipWeather: boolean,
+): Promise<AirEvaluation> {
+  const metar = skipWeather ? null : await nearestMetar(from.lat, from.lng).catch(() => null);
+  const hemsWeatherOk = meetsHemsMinimums(metar);
+  const fixedWingWeatherOk = meetsFixedWingMinimums(metar);
 
-      // Air via HEMS model (haversine × cruise speed + activation/landing overhead)
-      const air = airTime(from, to);
-      const rawAirMinutes = Math.round(air.totalMinutes);
+  const straightNm = haversineNm(from, to);
 
-      // Coverage gate: HEMS base must reach the scene.
-      const base = coveringBase(from);
-      const coverageGated = base === null;
+  // Tier 1: Rotor-wing HEMS (base -> scene -> hospital within fuel envelope)
+  const baseHit = coveringBaseWithDistance(from);
+  const rotorRangeExceeded =
+    straightNm > HEMS_MAX_LEG_NM ||
+    (baseHit !== null && baseHit.distanceNm + straightNm > HEMS_MAX_MISSION_NM);
+  const rotorCovered = baseHit !== null && !rotorRangeExceeded;
+  const rotorAvailable = rotorCovered && hemsWeatherOk;
+  const rotorEst = rotorAirTime(from, to, baseHit?.distanceNm ?? 0);
 
-      // Weather gate (skip in dev).
-      let weatherGated = false;
-      let metar: MetarSnapshot | null = null;
-      if (!config.skipWeather) {
-        metar = await nearestMetar(from.lat, from.lng).catch(() => null);
-        weatherGated = !meetsHemsMinimums(metar);
+  const buildRotorBreakdown = (rangeExceeded: boolean): AirBreakdown => ({
+    airSubmode: "rotor_wing",
+    distanceNm: round1(rotorEst.distanceNm),
+    cruiseMinutes: Math.round(rotorEst.cruiseMinutes),
+    activationMin: HEMS_ACTIVATION_MIN,
+    groundToLaunchMin: rotorEst.groundToLaunchMin,
+    landingMin: HEMS_LANDING_MIN,
+    handoffMin: HEMS_HANDOFF_MIN,
+    cruiseKnots: HEMS_CRUISE_KNOTS,
+    ...(baseHit
+      ? {
+        hemsBaseName: `${baseHit.base.name} — ${baseHit.base.operator}`,
+        repositionMin: rotorEst.repositionMin,
       }
+      : {}),
+    rotorRangeExceeded: rangeExceeded,
+  });
 
-      const airAvailable = !coverageGated && !weatherGated;
-      const airMinutes: number | null = airAvailable ? rawAirMinutes : null;
+  // Tier 2: Fixed-wing air ambulance (origin EMS -> airport -> 250 KTAS -> dest EMS)
+  const eligibleForFixedWing = straightNm >= FIXED_WING_MIN_LEG_NM;
+  const originHit = eligibleForFixedWing ? nearestAirport(from) : null;
+  const destHit = eligibleForFixedWing ? nearestAirport(to) : null;
+  const airportLegNm =
+    originHit && destHit && originHit.airport.iata !== destHit.airport.iata
+      ? haversineNm(originHit.airport.location, destHit.airport.location)
+      : null;
+  const fixedWingCovered =
+    eligibleForFixedWing &&
+    airportLegNm !== null &&
+    airportLegNm >= FIXED_WING_MIN_AIRPORT_LEG_NM;
+  const fixedWingAvailable = fixedWingCovered && fixedWingWeatherOk;
 
-      // Mode selection:
-      //   air when ground is unreachable but air is available (island/water-crossing case);
-      //   air when it saves at least airPreferenceThresholdMinutes vs ground;
-      //   ground otherwise.
-      const recommendedMode: "ground" | "air" =
-        airMinutes !== null &&
-          (groundMinutes === null || groundMinutes - airMinutes >= airPreferenceThresholdMinutes)
-          ? "air"
-          : "ground";
+  const fwEst = fixedWingCovered
+    ? fixedWingAirTime(
+      originHit!.airport.location,
+      destHit!.airport.location,
+      haversineGroundFallback(from, originHit!.airport.location).groundMinutes,
+      haversineGroundFallback(destHit!.airport.location, to).groundMinutes,
+    )
+    : null;
 
-      const selected = recommendedMode === "air" ? airMinutes : groundMinutes;
-      const alternate = recommendedMode === "air" ? groundMinutes : airMinutes;
-      const timeSavedMinutes =
-        selected !== null && alternate !== null ? Math.max(0, alternate - selected) : 0;
+  const buildFixedWingBreakdown = (): AirBreakdown => ({
+    airSubmode: "fixed_wing",
+    distanceNm: round1(fwEst!.distanceNm),
+    cruiseMinutes: fwEst!.cruiseMinutes,
+    activationMin: fwEst!.activationMin,
+    groundToLaunchMin: fwEst!.groundToLaunchMin,
+    landingMin: fwEst!.landingMin,
+    handoffMin: fwEst!.handoffMin,
+    cruiseKnots: FIXED_WING_CRUISE_KNOTS,
+    originAirport: formatAirportLabel(originHit!.airport),
+    destAirport: formatAirportLabel(destHit!.airport),
+    rotorRangeExceeded,
+  });
 
+  if (rotorAvailable && fixedWingAvailable && fwEst) {
+    if (rotorEst.totalMinutes <= fwEst.totalMinutes) {
       return {
-        groundMinutes,
-        airMinutes,
-        recommendedMode,
-        timeSavedMinutes,
-        groundMiles,
-        routingSource,
-        weatherGated,
-        coverageGated,
-        airBreakdown: {
-          distanceNm: Math.round(air.distanceNm * 10) / 10,
-          cruiseMinutes: Math.round(air.cruiseMinutes),
+        airMinutes: rotorEst.totalMinutes,
+        weatherGated: false,
+        coverageGated: false,
+        airBreakdown: buildRotorBreakdown(false),
+        metar,
+      };
+    }
+    return {
+      airMinutes: fwEst.totalMinutes,
+      weatherGated: false,
+      coverageGated: false,
+      airBreakdown: buildFixedWingBreakdown(),
+      metar,
+    };
+  }
+
+  if (rotorAvailable) {
+    return {
+      airMinutes: rotorEst.totalMinutes,
+      weatherGated: false,
+      coverageGated: false,
+      airBreakdown: buildRotorBreakdown(false),
+      metar,
+    };
+  }
+
+  if (fixedWingAvailable && fwEst) {
+    return {
+      airMinutes: fwEst.totalMinutes,
+      weatherGated: false,
+      coverageGated: false,
+      airBreakdown: buildFixedWingBreakdown(),
+      metar,
+    };
+  }
+
+  const anyCovered = rotorCovered || fixedWingCovered;
+  const weatherGated =
+    anyCovered &&
+    (!rotorCovered || !hemsWeatherOk) &&
+    (!fixedWingCovered || !fixedWingWeatherOk);
+  const coverageGated = !anyCovered;
+
+  const airBreakdown: AirBreakdown =
+    fixedWingCovered && fwEst
+      ? buildFixedWingBreakdown()
+      : rotorCovered
+        ? buildRotorBreakdown(false)
+        : {
+          distanceNm: round1(straightNm),
+          cruiseMinutes: Math.round((straightNm / HEMS_CRUISE_KNOTS) * 60),
           activationMin: HEMS_ACTIVATION_MIN,
           groundToLaunchMin: HEMS_GROUND_TO_LAUNCH_MIN,
           landingMin: HEMS_LANDING_MIN,
           handoffMin: HEMS_HANDOFF_MIN,
           cruiseKnots: HEMS_CRUISE_KNOTS,
-        },
-      };
+          rotorRangeExceeded,
+        };
+
+  return {
+    airMinutes: null,
+    weatherGated,
+    coverageGated,
+    airBreakdown,
+    metar,
+  };
+}
+
+async function evaluateDualMode(
+  from: LatLng,
+  to: LatLng,
+  config: DualModeConfig,
+): Promise<{ estimate: TransportEstimate; metar: MetarSnapshot | null }> {
+  const awsLocationApiKey = config.awsLocationApiKey ?? process.env.AWS_LOCATION_API_KEY;
+  const awsLocationRegion =
+    config.awsLocationRegion ??
+    process.env.AWS_LOCATION_REGION ??
+    process.env.AWS_REGION ??
+    "us-east-2";
+  const osrmBaseUrl = config.osrmBaseUrl ?? process.env.OSRM_BASE_URL;
+  const airPreferenceThresholdMinutes = config.airPreferenceThresholdMinutes ?? 20;
+
+  const [{ groundMinutes, groundMiles, routingSource }, airEval] = await Promise.all([
+    resolveGroundLeg(from, to, awsLocationApiKey, awsLocationRegion, osrmBaseUrl),
+    evaluateAirOptions(from, to, Boolean(config.skipWeather)),
+  ]);
+
+  const { airMinutes, weatherGated, coverageGated, airBreakdown, metar } = airEval;
+
+  // Mode selection:
+  //   air when ground is unreachable but air is available (island/water-crossing case);
+  //   air when it saves at least airPreferenceThresholdMinutes vs ground;
+  //   ground otherwise.
+  const recommendedMode: "ground" | "air" =
+    airMinutes !== null &&
+      (groundMinutes === null || groundMinutes - airMinutes >= airPreferenceThresholdMinutes)
+      ? "air"
+      : "ground";
+
+  const selected = recommendedMode === "air" ? airMinutes : groundMinutes;
+  const alternate = recommendedMode === "air" ? groundMinutes : airMinutes;
+  const timeSavedMinutes =
+    selected !== null && alternate !== null ? Math.max(0, alternate - selected) : 0;
+
+  return {
+    estimate: {
+      groundMinutes,
+      airMinutes,
+      recommendedMode,
+      timeSavedMinutes,
+      groundMiles,
+      routingSource,
+      weatherGated,
+      coverageGated,
+      airBreakdown,
+    },
+    metar,
+  };
+}
+
+export function dualModeTransport(config: DualModeConfig = {}): TransportCalculator {
+  return {
+    async estimate(from: LatLng, to: LatLng): Promise<TransportEstimate> {
+      const { estimate } = await evaluateDualMode(from, to, config);
+      return estimate;
     },
   };
 }
@@ -198,44 +361,18 @@ export async function detailedEstimate(
   to: LatLng,
   config: DualModeConfig = {},
 ): Promise<ExtendedTransportEstimate> {
-  const awsLocationApiKey = config.awsLocationApiKey ?? process.env.AWS_LOCATION_API_KEY;
-  const awsLocationRegion =
-    config.awsLocationRegion ?? process.env.AWS_LOCATION_REGION ?? process.env.AWS_REGION ?? "us-east-2";
-  const osrmBaseUrl = config.osrmBaseUrl ?? process.env.OSRM_BASE_URL;
-  const { groundMinutes, groundMiles, routingSource } = await resolveGroundLeg(
-    from,
-    to,
-    awsLocationApiKey,
-    awsLocationRegion,
-    osrmBaseUrl,
-  );
-
-  const air = airTime(from, to);
-  const rawAirMinutes = Math.round(air.totalMinutes);
-  const base = coveringBase(from);
-  const coverageGated = base === null;
-
-  let metar: MetarSnapshot | null = null;
-  let weatherGated = false;
-  if (!config.skipWeather) {
-    metar = await nearestMetar(from.lat, from.lng).catch(() => null);
-    weatherGated = !meetsHemsMinimums(metar);
-  }
-
-  const airAvailable = !coverageGated && !weatherGated;
-  const airMinutes = airAvailable ? rawAirMinutes : null;
-
-  const recommendedMode: "ground" | "air" =
-    airMinutes !== null &&
-      (groundMinutes === null ||
-        groundMinutes - airMinutes >= (config.airPreferenceThresholdMinutes ?? 20))
-      ? "air"
-      : "ground";
-
-  const selected = recommendedMode === "air" ? airMinutes : groundMinutes;
-  const alternate = recommendedMode === "air" ? groundMinutes : airMinutes;
-  const timeSavedMinutes =
-    selected !== null && alternate !== null ? Math.max(0, alternate - selected) : 0;
+  const { estimate, metar } = await evaluateDualMode(from, to, config);
+  const {
+    groundMinutes,
+    airMinutes,
+    recommendedMode,
+    timeSavedMinutes,
+    groundMiles,
+    routingSource,
+    weatherGated = false,
+    coverageGated = false,
+    airBreakdown,
+  } = estimate;
 
   const rationaleParts: string[] = [];
   if (groundMinutes === null && recommendedMode === "air") {
@@ -247,8 +384,24 @@ export async function detailedEstimate(
       `ground estimated via ${HAVERSINE_ROAD_FACTOR}× Haversine road-factor fallback (live road router unavailable)`,
     );
   }
-  if (coverageGated) rationaleParts.push(`no HEMS base within range of ${from.lat.toFixed(2)},${from.lng.toFixed(2)}`);
-  if (weatherGated && metar) rationaleParts.push(`weather below HEMS VFR mins at ${metar.station ?? "nearest station"}`);
+  if (coverageGated) {
+    if (airBreakdown?.rotorRangeExceeded) {
+      rationaleParts.push(
+        `route exceeds rotor-wing HEMS range (>175 nm) and no fixed-wing airport pair within 75 nm of ${from.lat.toFixed(2)},${from.lng.toFixed(2)}`,
+      );
+    } else {
+      rationaleParts.push(
+        `no HEMS base or fixed-wing airport within range of ${from.lat.toFixed(2)},${from.lng.toFixed(2)}`,
+      );
+    }
+  }
+  if (weatherGated && metar) {
+    const minsLabel =
+      airBreakdown?.airSubmode === "fixed_wing" || airBreakdown?.rotorRangeExceeded
+        ? "IFR air-ambulance mins"
+        : "HEMS VFR mins";
+    rationaleParts.push(`weather below ${minsLabel} at ${metar.station ?? "nearest station"}`);
+  }
 
   return {
     groundMinutes,
@@ -259,12 +412,13 @@ export async function detailedEstimate(
     routingSource,
     weatherGated,
     coverageGated,
+    airBreakdown,
     metar,
     rationale: rationaleParts.join("; "),
   };
 }
 
-export type { TransportCalculator, TransportEstimate };
+export type { TransportCalculator, TransportEstimate, AirBreakdown };
 export { osrmRoute } from "./osrm.js";
 export {
   awsLocationRoute,
@@ -274,6 +428,8 @@ export {
 } from "./aws-location.js";
 export {
   airTime,
+  rotorAirTime,
+  fixedWingAirTime,
   haversineNm,
   HEMS_CRUISE_KNOTS,
   HEMS_ACTIVATION_MIN,
@@ -281,6 +437,35 @@ export {
   HEMS_LANDING_MIN,
   HEMS_HANDOFF_MIN,
   HEMS_PENALTY_MIN,
+  FIXED_WING_CRUISE_KNOTS,
+  FIXED_WING_MIN_LEG_NM,
+  FIXED_WING_MIN_AIRPORT_LEG_NM,
+  FIXED_WING_ACTIVATION_MIN,
+  FIXED_WING_AIRPORT_TRANSFER_OVERHEAD_MIN,
+  FIXED_WING_HANDOFF_MIN,
+  type AirLegEstimate,
+  type RotorAirLegEstimate,
+  type FixedWingAirLegEstimate,
 } from "./air.js";
-export { nearestMetar, meetsHemsMinimums, type MetarSnapshot } from "./noaa.js";
-export { coveringBase, HEMS_BASES, type HemsBase } from "./hems.js";
+export {
+  nearestMetar,
+  meetsHemsMinimums,
+  meetsFixedWingMinimums,
+  type MetarSnapshot,
+} from "./noaa.js";
+export {
+  coveringBase,
+  coveringBaseWithDistance,
+  HEMS_BASES,
+  HEMS_RADIUS_NM,
+  HEMS_MAX_LEG_NM,
+  HEMS_MAX_MISSION_NM,
+  type HemsBase,
+} from "./hems.js";
+export {
+  MEDICAL_AIRPORTS,
+  FIXED_WING_MAX_AIRPORT_NM,
+  nearestAirport,
+  formatAirportLabel,
+  type MedicalAirport,
+} from "./airports.js";

@@ -216,21 +216,30 @@ export interface ResolvedCase extends Omit<CaseInput, "patientLocation"> {
 
 export type DegradationTier = "A" | "B" | "C" | "D";
 
+export type AirSubmode = "rotor_wing" | "fixed_wing";
+
 export interface TransportBreakdown {
-  // Ground (OSRM) — null when OSRM is unavailable or the route is unreachable.
+  // Ground (AWS Location / OSRM / Haversine) — null when route is unreachable.
   groundMinutes: number | null;
   groundMiles: number | null;
-  // Air (HEMS model) — null when coverage- or weather-gated.
+  // Air (dual-tier: rotor-wing HEMS or fixed-wing air ambulance) — null when coverage- or weather-gated.
   airMinutes: number | null;
   airDistanceNm: number | null;
   airCruiseMinutes: number | null;
-  // Fixed HEMS penalties — echoed so the UI can render the breakdown without
+  // Fixed / component penalties — echoed so the UI can render the breakdown without
   // re-hardcoding the constants out of @triaggent/transport.
   activationMin: number;
   groundToLaunchMin: number;
   landingMin: number;
   handoffMin: number;
   cruiseKnots: number;
+  // Dual-tier air submode & route metadata.
+  airSubmode?: AirSubmode;
+  hemsBaseName?: string;
+  repositionMin?: number;
+  originAirport?: string;
+  destAirport?: string;
+  rotorRangeExceeded?: boolean;
   // Time saved (min) picking the recommended mode over the alternate. Lets
   // the UI render Spec §4 gate ("air_time_saved_minutes >= 20") without
   // recomputing the delta. 0 when only one mode is reachable.

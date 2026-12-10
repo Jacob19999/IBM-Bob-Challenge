@@ -1,4 +1,5 @@
 import type {
+  AirSubmode,
   CaseInput,
   ResolvedCase,
   CapabilityTag,
@@ -50,6 +51,12 @@ export interface AirBreakdown {
   landingMin: number;
   handoffMin: number;
   cruiseKnots: number;
+  airSubmode?: AirSubmode;
+  hemsBaseName?: string;
+  repositionMin?: number;
+  originAirport?: string;
+  destAirport?: string;
+  rotorRangeExceeded?: boolean;
 }
 
 export interface TransportEstimate {
@@ -98,6 +105,7 @@ export interface RoutingEngine {
 }
 
 export type {
+  AirSubmode,
   CaseInput,
   ResolvedCase,
   CapabilityTag,
