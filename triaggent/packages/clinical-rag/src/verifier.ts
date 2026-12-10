@@ -125,8 +125,10 @@ export function checkClinicalSafetyGuards(
     }
   }
 
-  // Guard 4: Contraindication guard (never positively recommend ice, butter, ointments, or flushing dry powder first)
-  if (claim.category !== "contraindication") {
+  // Guard 4: Contraindication guard (never positively recommend ice, butter, ointments, or flushing dry powder first).
+  // Applies to every category: a "contraindication" claim whose text reads as an
+  // instruction ("Apply ice—…" lifted from a "Don't" list) is just as unsafe.
+  {
     const negPrefix = /\b(?:do not|never|avoid|contraindicated|refrain|must not)\b/i.test(lower);
     if (
       !negPrefix &&

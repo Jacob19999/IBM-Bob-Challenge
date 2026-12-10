@@ -1,5 +1,6 @@
-import { getCorpusIndex } from "./corpus-loader.js";
+import { getCorpusIndex, tokenizeClinical } from "./corpus-loader.js";
 import { matchTokens } from "./graph-explorer.js";
+import { colloquialClinicalTerms } from "./query-retriever.js";
 import type {
   CandidateClaim,
   ClaimCategory,
@@ -27,6 +28,8 @@ const GENERIC_QUERY_TOKENS = new Set([
   "from", "have", "has", "any", "all", "ems", "case", "current", "active", "not", "do", "we", "i",
   "dont", "don't", "according", "evidence", "document", "documents", "question", "answer", "ok",
   "okay", "thanks", "hi", "hello", "know", "want", "like", "just", "now", "here", "will",
+  "guy", "guys", "dude", "man", "woman", "lady", "person", "someone", "somebody", "friend", "buddy",
+  "kid", "kids", "pt", "put", "got", "happened", "happen", "right", "true", "confirm", "type", "types", "kind",
 ]);
 
 /**
@@ -36,18 +39,72 @@ const GENERIC_QUERY_TOKENS = new Set([
 export function stemToken(t: string): string {
   let s = t.toLowerCase();
   if (s.length > 4 && /(ied|ies)$/.test(s)) s = `${s.slice(0, -3)}y`;
+  else if (s.length > 7 && s.endsWith("ments")) s = s.slice(0, -5);
+  else if (s.length > 6 && s.endsWith("ment")) s = s.slice(0, -4);
   else if (s.length > 5 && s.endsWith("ing")) s = s.slice(0, -3);
   else if (s.length > 5 && s.endsWith("ed") && !s.endsWith("eed")) s = s.slice(0, -2);
   else if (s.length > 4 && s.endsWith("s") && !s.endsWith("ss")) s = s.slice(0, -1);
+  if (s.length > 4 && s.endsWith("e") && !s.endsWith("ee")) s = s.slice(0, -1);
   return s.length > 7 ? s.slice(0, 7) : s;
 }
 
 const QUERY_NEGATION_RX = /\b(not|never|avoid|don'?t|shouldn'?t|mustn'?t|contraindicat\w*)\b/i;
-const TEXT_NEGATION_RX = /\b(do not|don't|never|avoid|should not|must not|is not recommended|contraindicated)\b/i;
+const TEXT_NEGATION_RX = /\b(do not|don't|never|avoid|should not|must not|not recommended|contraindicated|refrain)\b/i;
+
+// "Don't" lists (e.g. "### Don't / ✘ Apply ice—it can worsen the damage.")
+// put the negation in a heading or marker, so a bare item read on its own
+// would sound like an instruction. Such items are re-framed before they can
+// become claim text (the verified quote itself stays verbatim).
+const NEG_HEADING_RX =
+  /^\s*(?:#{1,6}\s*)?(?:don'?t|do not|avoid|what not to do|things to avoid|never|contraindications?)\b\s*:?\s*$/i;
+const NEG_ITEM_RX = /^\s*[✘✗❌×]\s*/;
+const HEADING_RX = /^\s*#{1,6}\s/;
+const IMPERATIVE_RX =
+  /^(apply|use|break|delay|pop|put|give|rub|place|remove|wrap|cover|induce|attempt|administer|flush|irrigate|leave|immerse|cool|drink|eat|touch|pull|peel)\b/i;
+/** Navigation / publication boilerplate that is never clinical content. */
+const BOILERPLATE_RX =
+  /official publication|revisor of statutes|table of (?:sections|chapters|contents)|\bauthenticate\b|search minnesota statutes|all rights reserved|copyright ©|creative commons|^doi:|https?:\/\/|begin your search|enter a name|web archive|archived for historical|this (?:web )?page|click here|skip to (?:main )?content/i;
+
+/** Corpus passage frequency at or below which a query term marks the question's subject. */
+const ANCHOR_MAX_DF = 45;
+
+/** Re-frame a bare "Don't" item ("Apply ice—…") as an explicit prohibition. */
+export function negatedItemText(text: string): string {
+  const body = text.replace(NEG_ITEM_RX, "").trim();
+  if (TEXT_NEGATION_RX.test(body) || !IMPERATIVE_RX.test(body)) return body;
+  return `Do not: ${body.charAt(0).toLowerCase()}${body.slice(1)}`;
+}
+
+/** Split a passage into sentences, flagging those that sit under a "Don't" list. */
+export function passageSentences(text: string): Array<{ s: string; negList: boolean }> {
+  const out: Array<{ s: string; negList: boolean }> = [];
+  let negSection = false;
+  for (const line of text.split(/\n+/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (NEG_HEADING_RX.test(trimmed)) {
+      negSection = true;
+      continue;
+    }
+    if (HEADING_RX.test(trimmed)) negSection = false;
+    const lineNeg = NEG_ITEM_RX.test(trimmed);
+    for (const part of trimmed.split(/(?<=[.!?])\s+/)) {
+      const s = part.trim();
+      if (!s) continue;
+      const negList = (negSection || lineNeg || NEG_ITEM_RX.test(s)) && !TEXT_NEGATION_RX.test(s);
+      out.push({ s, negList });
+    }
+  }
+  return out;
+}
 
 export function queryContentTokens(query: string): string[] {
   return Array.from(
-    new Set(matchTokens(query).filter((t) => !GENERIC_QUERY_TOKENS.has(t) && !/^\d+(\.\d+)?%?$/.test(t))),
+    new Set(
+      matchTokens(query).filter(
+        (t) => !GENERIC_QUERY_TOKENS.has(t) && (!/^\d+(\.\d+)?%?$/.test(t) || /^\d{2,}\.\d{2,}$/.test(t)),
+      ),
+    ),
   );
 }
 
@@ -161,6 +218,7 @@ export function edgeToCandidateClaim(
     if (category === "contraindication") category = "wound_thermal";
   }
 
+  const text = category === "contraindication" ? negatedItemText(quote) : quote;
   const relLabel = ed.relation.replaceAll("_", " ");
   const title =
     category === "contraindication"
@@ -172,7 +230,7 @@ export function edgeToCandidateClaim(
     category,
     epistemicKind: epistemicFor(category, ed.relation),
     title,
-    text: quote,
+    text,
     condition: ed.conditions[0] ? `${ed.conditions[0]} (${relLabel})` : relLabel,
     refs: [p.sourceNum],
     proposedQuotes: [{ sourceNum: p.sourceNum, quote: ev.quote }],
@@ -233,15 +291,71 @@ export function buildQueryCandidateClaims(
   const minHits = Math.min(2, primaryStems.size + (negatedQuery ? 1 : 0));
   const claims: CandidateClaim[] = [];
   const usedQuotes = new Set<string>();
+  // Rare query terms (e.g. "phenol", "ammonia", "ice") name the subject of the
+  // question: when any candidate mentions one, candidates that mention none
+  // are off-subject and dropped; when none does, only strong matches remain.
+  const index = getCorpusIndex();
+  const anchorStems = new Set(
+    primary
+      .filter((t) => {
+        const df = index.termDocFreq(t);
+        return df >= 1 && df <= ANCHOR_MAX_DF;
+      })
+      .map(stemToken),
+  );
+  // A rare term that is itself a clinical entity in the GV100 graph ("phenol",
+  // "ammonia", "ice") is the subject of the question on its own: a sentence
+  // naming it counts as two matched concepts.
+  const ENTITY_TYPES_EXCLUDED = new Set(["population", "hospital_capability", "transfer_requirement"]);
+  const entityStems = new Set(
+    primary
+      .filter((t) => {
+        const df = index.termDocFreq(t);
+        const node = index.nodesById.get(t);
+        return df >= 1 && df <= ANCHOR_MAX_DF && node !== undefined && !ENTITY_TYPES_EXCLUDED.has(node.type);
+      })
+      .map(stemToken),
+  );
 
-  const relevance = (text: string): { hits: number; extra: number } => {
+  interface Match {
+    matched: Set<string>;
+    extra: number;
+    neg: boolean;
+  }
+  const match = (text: string, negList = false): Match => {
     const stems = new Set(matchTokens(text).map(stemToken));
-    let hits = negatedQuery && TEXT_NEGATION_RX.test(text) ? 1 : 0;
+    const matched = new Set<string>();
+    for (const s of primaryStems) if (stems.has(s)) matched.add(s);
     let extra = 0;
-    for (const s of primaryStems) if (stems.has(s)) hits += 1;
     for (const s of extraStems) if (stems.has(s)) extra += 1;
-    return { hits, extra };
+    return { matched, extra, neg: negatedQuery && (negList || TEXT_NEGATION_RX.test(text)) };
   };
+  /** Distinct query concepts covered across several matches (a term counts once). */
+  const combine = (...ms: Match[]): { hits: number; anchor: boolean } => {
+    const u = new Set<string>();
+    for (const m of ms) for (const s of m.matched) u.add(s);
+    const entityHits = Array.from(u).filter((s) => entityStems.has(s)).length;
+    return {
+      hits: u.size + entityHits + (ms.some((m) => m.neg) ? 1 : 0),
+      anchor: Array.from(u).some((s) => anchorStems.has(s)),
+    };
+  };
+  // The document title + section heading are context for every sentence under
+  // them ("Ammonia › Signs and Symptoms"), counted only when they name ≥2 of
+  // the question's concepts.
+  const contextMatch = new Map<string, Match>();
+  const titleOf = (p: SnapshotPassage): Match => {
+    const key = `${p.doc_id}|${p.section_path}`;
+    let m = contextMatch.get(key);
+    if (!m) {
+      m = match(`${p.doc_title} ${p.section_path}`);
+      if (m.matched.size < 2) m = { matched: new Set(), extra: 0, neg: false };
+      contextMatch.set(key, m);
+    }
+    return m;
+  };
+  /** Candidates naming a rare query term rank first; others still compete. */
+  const ANCHOR_BONUS = 3;
 
   // 1. Graph edges grounded in the snapshot.
   const edgePool = new Map<string, ClinicalGraphEdge>();
@@ -249,20 +363,55 @@ export function buildQueryCandidateClaims(
     edgePool.set(`${ed.source}|${ed.relation}|${ed.target}`, ed);
   }
   const intentRelations = new Set(Array.from(intents).flatMap((i) => INTENT_RELATIONS[i]));
-  const scoredEdges = Array.from(edgePool.values())
+  const edgeCands = Array.from(edgePool.values())
     .map((ed) => {
-      const r = relevance(`${ed.source} ${ed.target} ${ed.conditions.join(" ")}`);
-      const q = relevance(ed.evidence[0]?.quote ?? "");
+      const r = match(`${ed.source} ${ed.target} ${ed.conditions.join(" ")}`);
+      const q = match(ed.evidence[0]?.quote ?? "", ed.relation === "do_not_do");
+      const u = combine(r, q);
       const intentBoost = intentRelations.has(ed.relation) ? 1.5 : 0;
-      const score = r.hits * 2 + q.hits + 0.5 * (r.extra + q.extra) + intentBoost;
+      const score = r.matched.size * 2 + u.hits + 0.5 * (r.extra + q.extra) + intentBoost;
       const eligible =
         primaryStems.size === 0
           ? intentBoost > 0
-          : r.hits + q.hits >= minHits || (r.hits >= 1 && intentBoost > 0);
-      return { ed, score, eligible };
+          : u.hits >= minHits || (r.matched.size >= 1 && intentBoost > 0);
+      return { ed, score: score + (u.anchor ? ANCHOR_BONUS : 0), eligible, hits: u.hits, anchor: u.anchor };
     })
-    .filter((x) => x.eligible)
-    .sort((a, b) => b.score - a.score);
+    .filter((x) => x.eligible);
+
+  // Sentence candidates are scored up front so the anchor gate sees both pools.
+  interface Cand {
+    p: SnapshotPassage;
+    s: string;
+    negList: boolean;
+    score: number;
+    hits: number;
+    anchor: boolean;
+  }
+  const cands: Cand[] = [];
+  if (primaryStems.size > 0) {
+    for (const p of snapshot.passages) {
+      const title = titleOf(p);
+      for (const { s, negList } of passageSentences(p.text)) {
+        // Skip markdown table rows (context-free) and publication boilerplate.
+        if (s.length < 30 || s.length > 340 || (s.match(/\|/g)?.length ?? 0) >= 2 || BOILERPLATE_RX.test(s)) continue;
+        const own = match(s, negList);
+        const u = combine(own, title);
+        if (u.hits < minHits) continue;
+        let score = combine(own).hits * 2 + (u.hits - combine(own).hits) * 0.75 + 0.5 * own.extra;
+        if (DIRECTIVE_RX.test(s)) score += 1;
+        const category = negList ? "contraindication" : categorizeClinicalText(s);
+        if (intents.has("contraindication") && category === "contraindication") score += 1.5;
+        score += Math.max(0, 0.6 - p.sourceNum * 0.03); // mild retrieval-rank prior
+        if (p.authority_tier.startsWith("5_")) score -= 1.5; // product/spec rules rank below clinical guidance
+        if (opts.population === "adult" && /\b(pediatric|paediatric|child|children|infant)/i.test(s)) score -= 2;
+        if (opts.population === "pediatric" && /\badults?\b/i.test(s) && !/\b(child|pediatric)/i.test(s)) score -= 2;
+        if (u.anchor) score += ANCHOR_BONUS;
+        cands.push({ p, s, negList, score, hits: u.hits, anchor: u.anchor });
+      }
+    }
+  }
+  const scoredEdges = edgeCands.sort((a, b) => b.score - a.score);
+  const sentenceCands = cands.sort((a, b) => b.score - a.score);
   for (const { ed } of scoredEdges) {
     if (claims.length >= maxGraph) break;
     const c = edgeToCandidateClaim(ed, passageById, `${prefix}_gv_${claims.length}`);
@@ -274,33 +423,8 @@ export function buildQueryCandidateClaims(
   }
 
   // 2. Best verbatim sentences.
-  if (primaryStems.size > 0) {
-    interface Cand {
-      p: SnapshotPassage;
-      s: string;
-      score: number;
-    }
-    const cands: Cand[] = [];
-    for (const p of snapshot.passages) {
-      const sentences = p.text
-        .split(/(?<=[.!?])\s+|\n+/)
-        .map((s) => s.trim())
-        // Skip markdown table rows — poor, context-free quotations.
-        .filter((s) => s.length >= 30 && s.length <= 340 && (s.match(/\|/g)?.length ?? 0) < 2);
-      for (const s of sentences) {
-        const r = relevance(s);
-        if (r.hits < minHits) continue;
-        let score = r.hits * 2 + 0.5 * r.extra;
-        if (DIRECTIVE_RX.test(s)) score += 1;
-        if (intents.has("contraindication") && categorizeClinicalText(s) === "contraindication") score += 1.5;
-        score += Math.max(0, 0.6 - p.sourceNum * 0.03); // mild retrieval-rank prior
-        if (p.authority_tier.startsWith("5_")) score -= 1.5; // product/spec rules rank below clinical guidance
-        if (opts.population === "adult" && /\b(pediatric|paediatric|child|children|infant)/i.test(s)) score -= 2;
-        if (opts.population === "pediatric" && /\badults?\b/i.test(s) && !/\b(child|pediatric)/i.test(s)) score -= 2;
-        cands.push({ p, s, score });
-      }
-    }
-    cands.sort((a, b) => b.score - a.score);
+  {
+    const cands = sentenceCands;
     const perPassage = new Map<number, number>();
     let added = 0;
     for (const c of cands) {
@@ -316,13 +440,13 @@ export function buildQueryCandidateClaims(
       if (n >= 2) continue;
       perPassage.set(c.p.sourceNum, n + 1);
       usedQuotes.add(key);
-      const category = categorizeClinicalText(c.s);
+      const category: ClaimCategory = c.negList ? "contraindication" : categorizeClinicalText(c.s);
       claims.push({
         id: `${prefix}_ext_${c.p.sourceNum}_${n}`,
         category,
         epistemicKind: epistemicFor(category),
         title: `${CATEGORY_TITLE[category]} — ${clip(c.p.section_path.split(/\s*[>›/]\s*/).pop() || c.p.doc_title, 48)}`,
-        text: key,
+        text: c.negList ? negatedItemText(key) : key,
         condition: `Per ${c.p.doc_title}`,
         refs: [c.p.sourceNum],
         proposedQuotes: [{ sourceNum: c.p.sourceNum, quote: c.s }],
@@ -341,9 +465,75 @@ export function buildQueryCandidateClaims(
  * absent from the 103-document corpus mean the question is about something the
  * corpus cannot speak to — the agent must abstain rather than answer around it.
  */
+let vocabCache: { tokens: Set<string>; stems: Set<string>; byInitial: Map<string, string[]> } | null = null;
+function corpusVocabulary() {
+  if (vocabCache) return vocabCache;
+  const tokens = new Set<string>();
+  for (const p of getCorpusIndex().passages) for (const t of tokenizeClinical(p.text)) tokens.add(t);
+  const stems = new Set(Array.from(tokens, stemToken));
+  const byInitial = new Map<string, string[]>();
+  for (const t of tokens) {
+    if (!/^[a-z]{4,}$/.test(t)) continue;
+    const list = byInitial.get(t[0]!) ?? [];
+    list.push(t);
+    byInitial.set(t[0]!, list);
+  }
+  vocabCache = { tokens, stems, byInitial };
+  return vocabCache;
+}
+
+/** Optimal-string-alignment distance (adjacent transpositions count once), capped. */
+function editDistance(a: string, b: string, cap: number): number {
+  if (Math.abs(a.length - b.length) > cap) return cap + 1;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j += 1) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    let rowMin = Infinity;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1);
+      d[i]![j] = v;
+      rowMin = Math.min(rowMin, v);
+    }
+    if (rowMin > cap) return cap + 1;
+  }
+  return d[a.length]![b.length]!;
+}
+
+/** A plausible misspelling of a corpus word ("hydroflouric", "escarotomy"). */
+function isLikelyTypo(word: string): boolean {
+  if (word.length < 5) return false;
+  const cap = word.length >= 8 ? 2 : 1;
+  return (corpusVocabulary().byInitial.get(word[0]!) ?? []).some((t) => editDistance(word, t, cap) <= cap);
+}
+
+const VERB_PREV = new Set(["i", "we", "you", "they", "he", "she", "it", "to", "can", "should", "must", "will", "would", "could", "did", "do", "does", "be", "been", "get", "got"]);
+
+/**
+ * Plain words the question is about that never occur in the corpus ("hot tar",
+ * "bicycle tire"): nouns that are not lay phrasing, verb forms or misspellings.
+ */
+function unknownSubjectWords(query: string): string[] {
+  const vocab = corpusVocabulary();
+  const words = query.toLowerCase().match(/[a-z][a-z'-]*[a-z]|[a-z]/g) ?? [];
+  const content = new Set(queryContentTokens(query));
+  const out: string[] = [];
+  words.forEach((w, i) => {
+    if (w.length < 3 || !content.has(w) || /['-]/.test(w)) return;
+    if (vocab.tokens.has(w) || vocab.stems.has(stemToken(w))) return;
+    if (/(?:ed|ing|ly|ize|ise)$/.test(w)) return; // verb / adverb forms
+    if (VERB_PREV.has(words[i - 1] ?? "")) return; // "I buy", "to fix"
+    if (colloquialClinicalTerms(w)) return; // "coffee", "zapped" map to clinical terms
+    if (isLikelyTypo(w)) return;
+    out.push(w);
+  });
+  return out;
+}
+
 export function findUnknownEntities(query: string): string[] {
   const index = getCorpusIndex();
-  const out: string[] = [];
+  const out: string[] = unknownSubjectWords(query);
   const raw = query.match(/[A-Za-z0-9][A-Za-z0-9-]*[A-Za-z0-9]/g) ?? [];
   for (const tok of raw) {
     const hasLetter = /[A-Za-z]/.test(tok);

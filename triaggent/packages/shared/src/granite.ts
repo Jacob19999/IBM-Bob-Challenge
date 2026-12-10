@@ -283,6 +283,26 @@ export function hasVisionProvider(): boolean {
   );
 }
 
+/**
+ * watsonx.ai image-capable chat models, tried in order. IBM retires models
+ * per region (llama-3-2-11b-vision now answers 404 model_not_supported in
+ * us-south), so a retired id falls through to the next instead of silently
+ * disabling burn-photo cues. WATSONX_VISION_MODEL_ID, when set, goes first.
+ */
+const WATSONX_VISION_MODELS = [
+  "meta-llama/llama-4-maverick-17b-128e-instruct-fp8",
+  "mistralai/mistral-small-3-1-24b-instruct-2503",
+  "meta-llama/llama-3-2-11b-vision-instruct",
+];
+/** Model id that last answered; skips retired ids on later calls. */
+let watsonxVisionModelCache: string | null = null;
+
+function watsonxVisionCandidates(): string[] {
+  const configured = (process.env.WATSONX_VISION_MODEL_ID ?? "").trim();
+  const list = [watsonxVisionModelCache, configured, ...WATSONX_VISION_MODELS].filter((m): m is string => Boolean(m));
+  return Array.from(new Set(list));
+}
+
 function extractChatText(data: unknown): string {
   const d = data as { choices?: Array<{ message?: { content?: unknown } }> };
   const content = d.choices?.[0]?.message?.content;
@@ -309,10 +329,9 @@ export async function graniteVisionChat(
   // 1. IBM watsonx.ai multimodal chat (OpenAI-compatible content parts)
   const wx = resolveWatsonxConfig();
   if (wx) {
-    const modelId = (process.env.WATSONX_VISION_MODEL_ID ?? "meta-llama/llama-3-2-11b-vision-instruct").trim();
     try {
       const token = await getWatsonxIamToken(wx.apiKey, timeoutMs);
-      if (token) {
+      for (const modelId of token ? watsonxVisionCandidates() : []) {
         const res = await fetch(`${wx.url}/ml/v1/text/chat?version=2023-05-29`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
@@ -330,8 +349,16 @@ export async function graniteVisionChat(
         });
         if (res.ok) {
           const text = extractChatText(await res.json());
-          if (text) return { text, model: modelId, provider: "ibm-watsonx-vision" };
+          if (text) {
+            watsonxVisionModelCache = modelId;
+            return { text, model: modelId, provider: "ibm-watsonx-vision" };
+          }
+          break; // the model answered but said nothing usable: try the next provider
         }
+        // 404 = model retired/not offered in this region; 400 = model rejects image
+        // input. Either way try the next candidate; anything else is not model-specific.
+        if (res.status !== 404 && res.status !== 400) break;
+        if (watsonxVisionModelCache === modelId) watsonxVisionModelCache = null;
       }
     } catch {
       // fall through to the next provider

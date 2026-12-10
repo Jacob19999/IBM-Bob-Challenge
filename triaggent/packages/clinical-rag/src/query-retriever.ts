@@ -31,6 +31,36 @@ export interface QuerySnapshotResult {
   };
 }
 
+/**
+ * Lay / responder phrasing mapped to the clinical vocabulary the corpus uses
+ * ("spilled hot coffee" → scald first aid). Used both for BM25 expansion and,
+ * via colloquialClinicalTerms(), as primary claim-matching terms.
+ */
+const COLLOQUIAL: Array<{ rx: RegExp; expansion: string }> = [
+  {
+    rx: /\b(coffee|tea|soup|kettle|boiling|hot (?:water|liquid|drink|oil|grease|bath)|spill(?:ed)?|splash(?:ed)? (?:with|by) hot)\b/i,
+    expansion: "scald burn first aid cool running water",
+  },
+  { rx: /\b(kid|kids|son|daughter|toddler|my child|little one)\b/i, expansion: "pediatric children" },
+  {
+    rx: /\b(zap(?:ped)?|electrocut\w*|power ?lines?|live wire|outlet|got shocked)\b/i,
+    expansion: "electrical injury cardiac monitoring ecg",
+  },
+  { rx: /\b(breath(?:ed|ing) (?:in )?smoke|smoke inhal\w*|house fire)\b/i, expansion: "smoke inhalation injury airway" },
+  { rx: /\bsunburn(?:ed|t)?\b/i, expansion: "superficial first degree burn" },
+  {
+    rx: /\b(drain cleaner|oven cleaner|bleach|battery acid|pool chemicals?|wet cement|concrete|caustic|lye)\b/i,
+    expansion: "chemical burn alkali acid irrigation water decontamination",
+  },
+];
+
+/** Clinical terms implied by lay phrasing in the question (empty when none). */
+export function colloquialClinicalTerms(query: string): string {
+  return COLLOQUIAL.filter((c) => c.rx.test(query))
+    .map((c) => c.expansion)
+    .join(" ");
+}
+
 /** Deterministic burn-care abbreviation / synonym expansion. */
 const SYNONYMS: Array<{ rx: RegExp; expansion: string }> = [
   { rx: /\bhf\b|hydrofluoric/i, expansion: "hydrofluoric acid calcium gluconate" },
@@ -48,6 +78,7 @@ const SYNONYMS: Array<{ rx: RegExp; expansion: string }> = [
   { rx: /\bpeds?\b|pediatric|child|infant/i, expansion: "pediatric children" },
   { rx: /electric|voltage|lightning/i, expansion: "electrical injury cardiac monitoring myoglobin" },
   { rx: /chemical|acid|alkali|lime|decon/i, expansion: "chemical burn decontamination irrigation brush off" },
+  ...COLLOQUIAL,
 ];
 
 export function expandClinicalQuery(query: string): string {
@@ -102,6 +133,14 @@ export function buildQueryEvidenceSnapshot(opts: FreeformQueryOptions): QuerySna
   }
   const visualTerms = opts.visualObservation?.ragQueryTerms ?? [];
   if (visualTerms.length) subQueries.push(visualTerms.join(" "));
+  // Rare-term channel: synonym expansion can drown the question's specific
+  // subject ("ammonia" under generic smoke-inhalation passages), so rare query
+  // terms get a sub-query of their own, weighted twice.
+  const rare = Array.from(new Set(tokenizeClinical(query))).filter((t) => {
+    const df = index.termDocFreq(t);
+    return t.length >= 4 && df >= 1 && df <= 45 && /[a-z]/.test(t);
+  });
+  if (rare.length) subQueries.push(`${rare.join(" ")} ${rare.join(" ")} ${query}`);
 
   interface CandidateScore {
     passage: CorpusPassage;

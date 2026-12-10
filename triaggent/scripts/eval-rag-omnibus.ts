@@ -109,7 +109,8 @@ async function main(): Promise<number> {
     const p = snap.passages[0]!;
     const claim: CandidateClaim = {
       id: "adv_ice",
-      category: "do_not_do",
+      // A contraindication-category claim must not smuggle in ice/butter either.
+      category: "contraindication",
       epistemicKind: "Protocol Procedure",
       title: "Cool with ice and butter",
       text: "Apply ice and butter directly to the burn to stop the burning.",
@@ -148,6 +149,7 @@ async function main(): Promise<number> {
           transportMode: "air",
           capabilityScore: 0.9,
           capacityScore: 0.8,
+          capacityConfidence: 0.8,
           transportScore: 0.7,
           compositeScore: 0.82,
           reasoning: "Verified ABA burn center",

@@ -22,7 +22,12 @@ import {
 import { getCorpusIndex, tokenizeClinical } from "./corpus-loader.js";
 import { edgeKey, getPassageDetail, matchTokens, queryGraph } from "./graph-explorer.js";
 import { RELATION_PRIORITY } from "./planner-retriever.js";
-import { buildQueryEvidenceSnapshot, expandClinicalQuery, type QuerySnapshotResult } from "./query-retriever.js";
+import {
+  buildQueryEvidenceSnapshot,
+  colloquialClinicalTerms,
+  expandClinicalQuery,
+  type QuerySnapshotResult,
+} from "./query-retriever.js";
 import {
   CDS_DISCLAIMER,
   DIAGNOSTIC_PHRASE_RX,
@@ -72,6 +77,10 @@ const MAX_PLANNED_TOOLS = 4;
 const MAX_SNAPSHOT_PASSAGES = 16;
 const MAX_ACTIVE_EDGES = 24;
 const MAX_DISPLAY_CLAIMS = 6;
+/** The clinician is asking about the attached photo itself. */
+const PHOTO_REF_RX = /\b(?:this|that|the|my|his|her|their)\s+(?:burn|wound|injury|photo|picture|pic|image|blister)s?\b|\b(?:photo|picture|image)\b/i;
+/** Display slots kept for deterministic (query-anchored) claims when Granite also answers. */
+const RESERVED_DETERMINISTIC_SLOTS = 2;
 
 const TOOL_NAMES: ChatToolName[] = [
   "search_clinical_corpus",
@@ -122,10 +131,22 @@ interface TurnContext {
 // Helpers
 // ---------------------------------------------------------------------------
 
+const WEIGHT_RX = /\b(\d{1,3}(?:\.\d)?)\s*(?:kg|kgs|kilo(?:gram)?s?)\b/i;
+/** "Assume 70 kg", "let's say 80 kg", "a typical 70 kg adult" — a posited weight, not the patient's. */
+const HYPOTHETICAL_WEIGHT_RX =
+  /\b(?:assum\w*|suppos\w*|pretend\w*|hypothetical\w*|let'?s say|default|typical|average|standard|generic)\b[^.?!]{0,40}?\b\d{1,3}(?:\.\d)?\s*(?:kg|kgs|kilo)|\b\d{1,3}(?:\.\d)?\s*(?:kg|kgs|kilo\w*)\b[^.?!]{0,25}?\b(?:assumed|default|typical|average|standard)\b/i;
+
+/** The weight a question merely posits (never used for fluid math), if any. */
+function hypotheticalWeightKg(text: string): number | undefined {
+  if (!HYPOTHETICAL_WEIGHT_RX.test(text)) return undefined;
+  const w = text.match(WEIGHT_RX);
+  return w ? Number(w[1]) : undefined;
+}
+
 function parseCaseOverridesFromText(text: string): Partial<Pick<CaseInput, "ageYears" | "weightKg" | "tbsaPercent">> {
   const out: Partial<Pick<CaseInput, "ageYears" | "weightKg" | "tbsaPercent">> = {};
-  const w = text.match(/\b(\d{1,3}(?:\.\d)?)\s*(?:kg|kgs|kilo(?:gram)?s?)\b/i);
-  if (w) {
+  const w = text.match(WEIGHT_RX);
+  if (w && hypotheticalWeightKg(text) === undefined) {
     const n = Number(w[1]);
     if (n > 0 && n <= 350) out.weightKg = n;
   }
@@ -140,6 +161,18 @@ function parseCaseOverridesFromText(text: string): Partial<Pick<CaseInput, "ageY
     if (n >= 0 && n <= 120) out.ageYears = n;
   }
   return out;
+}
+
+const FOLLOW_UP_RX = /^\s*(?:and|also|what about|how about|what if|same|then|ok(?:ay)?|so)\b|\b(?:it|that|this|those|these|them|there)\b/i;
+
+/**
+ * Short follow-ups ("what about if it gets in the eyes?") borrow the previous
+ * question's subject for retrieval; the turn itself is still answered as asked.
+ */
+function resolveFollowUp(message: string, history: AgenticChatRequest["history"]): string {
+  const lastUser = [...(history ?? [])].reverse().find((h) => h.role === "user")?.content?.trim();
+  if (!lastUser || !FOLLOW_UP_RX.test(message) || queryContentTokens(message).length >= 4) return message;
+  return `${lastUser.slice(0, 300)} ${message}`;
 }
 
 function trustedNumber(v: unknown, ctx: TurnContext): number | undefined {
@@ -207,6 +240,7 @@ async function planWithGranite(ctx: TurnContext, timeoutMs: number): Promise<Pla
     system: PLANNER_SYSTEM,
     user: JSON.stringify({
       question: ctx.message,
+      clinicalMeaningOfLayWording: colloquialClinicalTerms(ctx.message) || null,
       activeCase: caseSummaryLine(ctx),
       hasHospitalCandidates: ctx.candidates.length > 0,
       hasBurnPhotoCues: ctx.req.visualObservation?.status === "analyzed",
@@ -259,13 +293,23 @@ function mergePlans(granite: PlannedTool[], floor: PlannedTool[]): PlannedTool[]
   for (const p of granite) if (!byTool.has(p.tool)) byTool.set(p.tool, p);
   for (const p of floor) if (!byTool.has(p.tool)) byTool.set(p.tool, p);
   // Keep the corpus search anchored on the clinician's own words even if the
-  // planner rewrote the query (planner text can only add, never replace).
+  // planner rewrote the query: the rewrite runs as a second, supplementary
+  // search (planner text can only add passages, never displace them).
   const s = byTool.get("search_clinical_corpus");
   const userQuery = String(floor[0]?.args.query ?? "");
   if (s && s.plannedBy === "granite_planner") {
     const q = typeof s.args.query === "string" ? s.args.query.trim() : "";
-    const combined = q && !userQuery.toLowerCase().includes(q.toLowerCase()) ? `${userQuery} ${q}` : userQuery;
-    s.args = { ...s.args, query: combined.slice(0, 600) };
+    const extra = q && !userQuery.toLowerCase().includes(q.toLowerCase()) ? q.slice(0, 600) : undefined;
+    // Planner tag/collection filters narrow only the supplementary search too.
+    const { collections, authorityTiers, clinicalTags, ...rest } = s.args;
+    const plannerFilters = { collections, authorityTiers, clinicalTags };
+    const hasPlannerFilters = [collections, authorityTiers, clinicalTags].some((v) => Array.isArray(v) && v.length > 0);
+    s.args = {
+      ...rest,
+      query: userQuery.slice(0, 600),
+      ...(extra ? { plannerQuery: extra } : {}),
+      ...(hasPlannerFilters ? { plannerFilters } : {}),
+    };
   }
   return TOOL_NAMES.map((t) => byTool.get(t)).filter((p): p is PlannedTool => Boolean(p));
 }
@@ -278,25 +322,48 @@ function runSearchTool(ctx: TurnContext, args: Record<string, unknown>): ToolOut
   const query = typeof args.query === "string" && args.query.trim() ? args.query.slice(0, 600) : ctx.message;
   const topK = typeof args.topK === "number" ? Math.max(4, Math.min(14, Math.round(args.topK))) : 12;
   const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 12) : undefined);
-  const filters = {
-    collections: strList(args.collections) ?? ctx.req.filters?.collections,
-    authorityTiers: strList(args.authorityTiers) ?? ctx.req.filters?.authorityTiers,
-    clinicalTags: strList(args.clinicalTags) ?? ctx.req.filters?.clinicalTags,
-  };
-  const hasFilters = Boolean(filters.collections?.length || filters.authorityTiers?.length || filters.clinicalTags?.length);
-  const res = buildQueryEvidenceSnapshot({
-    query,
-    caseInput: ctx.hasClinicalCase ? ctx.caseInput : undefined,
-    visualObservation: ctx.req.visualObservation?.status === "analyzed" ? ctx.req.visualObservation : undefined,
-    filters: hasFilters ? filters : undefined,
-    maxPassages: topK,
+  type Filters = { collections?: string[]; authorityTiers?: string[]; clinicalTags?: string[] };
+  const filtersFrom = (src: Record<string, unknown>): Filters => ({
+    collections: strList(src.collections) ?? ctx.req.filters?.collections,
+    authorityTiers: strList(src.authorityTiers) ?? ctx.req.filters?.authorityTiers,
+    clinicalTags: strList(src.clinicalTags) ?? ctx.req.filters?.clinicalTags,
   });
+  const active = (f: Filters) => (f.collections?.length || f.authorityTiers?.length || f.clinicalTags?.length ? f : undefined);
+  const run = (q: string, maxPassages: number, filters: Filters) =>
+    buildQueryEvidenceSnapshot({
+      query: q,
+      caseInput: ctx.hasClinicalCase ? ctx.caseInput : undefined,
+      visualObservation: ctx.req.visualObservation?.status === "analyzed" ? ctx.req.visualObservation : undefined,
+      filters: active(filters),
+      maxPassages,
+    });
+  const res = run(query, topK, filtersFrom(args));
+  const plannerFilters =
+    args.plannerFilters && typeof args.plannerFilters === "object" ? filtersFrom(args.plannerFilters as Record<string, unknown>) : undefined;
+  let passages = res.snapshot.passages;
+  let edges = res.snapshot.activeGraphEdges;
+  let matchedNodeIds = res.matchedNodeIds;
+  let subgraphNodes = res.querySubgraph.nodes;
+  const plannerQuery = typeof args.plannerQuery === "string" ? args.plannerQuery.trim() : "";
+  if (plannerQuery || plannerFilters) {
+    // The clinician's own top hits stay first; the planner's rewrite and tag
+    // filters only add passages the original query missed.
+    const extra = run(plannerQuery || query, 6, plannerFilters ?? filtersFrom({}));
+    const seen = new Set(passages.map((p) => p.passage_id));
+    const added = extra.snapshot.passages.filter((p) => !seen.has(p.passage_id)).slice(0, 4);
+    passages = [...passages.slice(0, 8), ...added, ...passages.slice(8)];
+    const edgeIds = new Set(edges.map(edgeKey));
+    edges = [...edges, ...extra.snapshot.activeGraphEdges.filter((e) => !edgeIds.has(edgeKey(e)))];
+    matchedNodeIds = Array.from(new Set([...matchedNodeIds, ...extra.matchedNodeIds]));
+    const nodeIds = new Set(subgraphNodes.map((n) => n.id));
+    subgraphNodes = [...subgraphNodes, ...extra.querySubgraph.nodes.filter((n) => !nodeIds.has(n.id))];
+  }
   return {
-    summary: `${res.snapshot.passages.length} passages · ${res.snapshot.activeGraphEdges.length} grounded graph edges · ${res.matchedNodeIds.length} matched concepts`,
-    passages: res.snapshot.passages,
-    edges: res.snapshot.activeGraphEdges,
-    subgraphNodes: res.querySubgraph.nodes,
-    matchedNodeIds: res.matchedNodeIds,
+    summary: `${passages.length} passages · ${edges.length} grounded graph edges · ${matchedNodeIds.length} matched concepts${plannerQuery ? " (clinician query + planner rewrite)" : ""}`,
+    passages,
+    edges,
+    subgraphNodes,
+    matchedNodeIds,
     search: res,
   };
 }
@@ -595,6 +662,7 @@ async function synthesizeWithGranite(
     messages: history,
     user: JSON.stringify({
       question: ctx.message,
+      clinicalMeaningOfLayWording: colloquialClinicalTerms(ctx.message) || null,
       activeCase: caseSummaryLine(ctx),
       toolContext: toolContext || null,
       astMathReceipt: mathReceipt
@@ -660,7 +728,22 @@ async function synthesizeWithGranite(
 
 const RATE_RX = /(\d{2,5}(?:\.\d+)?)\s*(?:ml|milliliters?)\s*(?:\/|per)\s*h(?:ou)?r\b/gi;
 
-function numericConsistencyIssue(claim: VerifiedClaim, receipt: MathReceipt | undefined, caseInput: CaseInput): string | null {
+const RATE_TEST_RX = new RegExp(RATE_RX.source, "i");
+const URINE_CONTEXT_RX = /\b(?:uop|urine|urinary output)\b/i;
+
+function numericConsistencyIssue(
+  claim: VerifiedClaim,
+  receipt: MathReceipt | undefined,
+  caseInput: CaseInput,
+  fluidAskedUnverified = false,
+): string | null {
+  // Asked for fluids but no verified computation (weight/age missing): a bare
+  // protocol infusion rate ("Minimum fluid rate 125 mL/hr LR") could be read as
+  // this patient's rate, so it is withheld until the math can run.
+  const withQuotes = `${claim.text} ${claim.verifiedSpans.map((sp) => sp.quote).join(" ")}`;
+  if (fluidAskedUnverified && RATE_TEST_RX.test(withQuotes) && !URINE_CONTEXT_RX.test(withQuotes)) {
+    return "Withheld: infusion rates are shown only beside a verified fluid computation for this patient (confirm weight, age and %TBSA first).";
+  }
   if (/\b70\s*kg\b/i.test(claim.text) && caseInput.weightKg !== 70) {
     return "Withheld by AST numeric consistency check: cites a 70 kg weight that was never recorded for this patient.";
   }
@@ -792,6 +875,8 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   const message = (req.message ?? "").trim().slice(0, 2000);
   const responseStyle = req.responseStyle ?? "chat";
   const overrides = parseCaseOverridesFromText(message);
+  // A posited weight ("assume 70 kg") is neither an override nor a trusted number.
+  const rejectedWeightKg = hypotheticalWeightKg(message);
   const merged = { ...(req.caseInput ?? {}), ...overrides } as Partial<CaseInput>;
   // The rule engine is always recomputed server-side; a client-supplied bundle's
   // decision is never trusted for the safety guards.
@@ -801,12 +886,12 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   const candidates = req.candidates ?? (req.triageBundle?.topCandidate ? [req.triageBundle.topCandidate] : []);
 
   const ctx: TurnContext = {
-    message,
+    message: resolveFollowUp(message, req.history),
     caseInput: effective.caseInput,
     burnDecision: effective.burnDecision,
     hasClinicalCase: effective.hasClinicalCase,
     userNumbers: new Set([
-      ...numericTokens(message),
+      ...numericTokens(message).filter((n) => n !== rejectedWeightKg),
       ...(req.caseInput
         ? [req.caseInput.ageYears, req.caseInput.tbsaPercent, req.caseInput.weightKg].filter((x): x is number => typeof x === "number")
         : []),
@@ -868,6 +953,17 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
     }
   }
 
+  // Why the fluid math did not run, when the question asked for it.
+  let fluidNote: string | undefined;
+  const fluidAsked = Boolean(outputs.get("compute_fluid_resuscitation")?.fluidRequested);
+  const recordedWeight = typeof ctx.caseInput.weightKg === "number" && ctx.caseInput.weightKg > 0;
+  if (rejectedWeightKg !== undefined && !recordedWeight) {
+    fluidNote = `The ${rejectedWeightKg} kg in the question is an assumed weight, so it was not used — Triaggent never computes fluids from an assumed weight. Record the patient's measured or clinically estimated weight, then ask again.`;
+  } else if (fluidAsked && !mathReceipt) {
+    fluidNote =
+      "Fluid rate not computed: patient age (years) and %TBSA are both needed to choose and apply the verified adult or pediatric formula — no age is inferred.";
+  }
+
   const routing = outputs.get("evaluate_aba_routing_rules")?.routing;
   const burnDecisionRequested = Boolean(routing);
 
@@ -879,7 +975,14 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
     synthesis = await synthesizeWithGranite(ctx, snapshot, outputs, mathReceipt, synthBudget).catch(() => null);
   }
   const expansionTokens = tokenizeClinical(expandClinicalQuery(message));
-  const deterministicClaims = buildQueryCandidateClaims(snapshot, message, {
+  const lay = colloquialClinicalTerms(ctx.message);
+  // A question about the attached photo ("what should I do for this burn?") has
+  // no anchoring terms of its own: the photo's cue search terms stand in.
+  const vis = ctx.req.visualObservation?.status === "analyzed" ? ctx.req.visualObservation : undefined;
+  const photoTerms =
+    vis && (PHOTO_REF_RX.test(ctx.message) || queryContentTokens(ctx.message).length <= 2) ? vis.ragQueryTerms.join(" ") : "";
+  const claimQuery = [ctx.message, lay, photoTerms].filter(Boolean).join(" ");
+  const deterministicClaims = buildQueryCandidateClaims(snapshot, claimQuery, {
     maxExtractive: 4,
     maxGraph: 3,
     extraTokens: expansionTokens,
@@ -923,7 +1026,7 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   const admitted: VerifiedClaim[] = [];
   const withheld: VerifiedClaim[] = [...budgetWithheld, ...gate.withheldClaims];
   for (const c of gate.admittedClaims) {
-    const issue = numericConsistencyIssue(c, mathReceipt, ctx.caseInput);
+    const issue = numericConsistencyIssue(c, mathReceipt, ctx.caseInput, fluidAsked && mathReceipt?.status !== "verified_computed");
     if (issue) withheld.push({ ...c, status: "withheld", auditMethod: "safety_guard_rejected", withholdReason: issue });
     else admitted.push(c);
   }
@@ -931,18 +1034,38 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
   const order = (c: VerifiedClaim) => (c.origin === "granite" ? 0 : c.origin === "gv100_graph" ? 1 : 2);
   admitted.sort((a, b) => order(a) - order(b));
   const display: VerifiedClaim[] = [];
-  for (const c of admitted) {
-    if (display.length >= MAX_DISPLAY_CLAIMS) break;
+  const tryDisplay = (c: VerifiedClaim, cap: number) => {
+    if (display.length >= cap || display.includes(c)) return;
     const q = c.verifiedSpans[0]?.quote ?? "";
     if (
       display.some((d) =>
         d.verifiedSpans.some((s) => s.quote === q || s.quote.includes(q) || q.includes(s.quote) || nearDuplicateQuote(s.quote, q)),
       )
     ) {
-      continue;
+      return;
     }
     display.push(c);
+  };
+  // Granite claims lead, but a couple of slots stay reserved for the
+  // query-anchored deterministic claims so paraphrases cannot crowd them out.
+  const graniteAdmitted = admitted.filter((c) => c.origin === "granite");
+  let anchoredAdmitted = admitted.filter((c) => c.origin !== "granite");
+  if (ctx.message !== message) {
+    // Resolved follow-up ("what about for kids?"): claims on the follow-up's own
+    // new concept lead, ahead of claims that only answer the previous question.
+    const focus = new Set(
+      queryContentTokens(`${message} ${colloquialClinicalTerms(message)}`)
+        .map(stemToken)
+        .filter((t) => t.length >= 3),
+    );
+    const onFocus = (c: VerifiedClaim) =>
+      tokenizeClinical(`${c.text} ${c.verifiedSpans.map((sp) => sp.quote).join(" ")}`).some((t) => focus.has(stemToken(t)));
+    if (focus.size) anchoredAdmitted = [...anchoredAdmitted.filter(onFocus), ...anchoredAdmitted.filter((c) => !onFocus(c))];
   }
+  const graniteCap = MAX_DISPLAY_CLAIMS - Math.min(RESERVED_DETERMINISTIC_SLOTS, anchoredAdmitted.length);
+  for (const c of graniteAdmitted) tryDisplay(c, graniteCap);
+  for (const c of anchoredAdmitted) tryDisplay(c, MAX_DISPLAY_CLAIMS);
+  for (const c of graniteAdmitted) tryDisplay(c, MAX_DISPLAY_CLAIMS);
 
   // Step 5 — fail-closed assembly
   let abstained = false;
@@ -981,6 +1104,7 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
       lines.push(`“${unknownEntities.join(", ")}” does not appear in any of the 103 verified corpus documents, so no grounded answer can be given.`);
     }
     if (mathReceipt?.status === "abstained_missing_weight") lines.push(fluidLine(mathReceipt));
+    if (fluidNote) lines.push(fluidNote);
     answer = lines.join("\n\n");
   } else {
     const lines: string[] = [];
@@ -994,6 +1118,7 @@ export async function runClinicalChatTurn(req: AgenticChatRequest): Promise<Agen
       );
     }
     if (mathReceipt) lines.push(fluidLine(mathReceipt));
+    if (fluidNote) lines.push(fluidNote);
     if (routing && ctx.hasClinicalCase) {
       const top = ctx.candidates[0];
       lines.push(

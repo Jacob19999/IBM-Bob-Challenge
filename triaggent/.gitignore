@@ -76,3 +76,7 @@ data/clinical-corpus/graph/passage_embeddings*.npy
 scripts/corpus/.venv/
 **/__pycache__/
 
+
+# Downloaded eval fixtures (see scripts/fetch-burn-test-images.ts)
+data/test-images/
+data/clinical-corpus/eval_*_subset.json
