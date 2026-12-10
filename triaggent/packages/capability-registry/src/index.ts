@@ -40,37 +40,22 @@ export function supabaseCapabilityRegistry(): CapabilityRegistry {
       const rows = (data ?? []) as RpcRow[];
       const required = new Set(q.requiredTags);
 
-      const toCandidate = (r: RpcRow) => ({
-        hospitalId: r.hospital_id,
-        name: r.name,
-        location: { lat: r.lat, lng: r.lng },
-        city: r.city ?? undefined,
-        state: r.state ?? undefined,
-        capabilities: (r.capabilities ?? []) as CapabilityTag[],
-        distanceMiles: r.distance_meters / MILES_TO_METERS,
-      });
-
-      const strict = rows.filter((r) => {
-        if (required.size === 0) return true;
-        const have = new Set((r.capabilities ?? []) as CapabilityTag[]);
-        for (const tag of required) if (!have.has(tag)) return false;
-        return true;
-      });
-
-      if (strict.length > 0 || required.size <= 1) {
-        return strict.map(toCandidate);
-      }
-
-      // If no single center holds every required tag (e.g., rural or out-of-state
-      // queries where Postgres has partial tag metadata), keep real UUID rows
-      // that satisfy at least one required tag so downstream scoring can weigh them.
       return rows
         .filter((r) => {
+          if (required.size === 0) return true;
           const have = new Set((r.capabilities ?? []) as CapabilityTag[]);
-          for (const tag of required) if (have.has(tag)) return true;
-          return false;
+          for (const tag of required) if (!have.has(tag)) return false;
+          return true;
         })
-        .map(toCandidate);
+        .map((r) => ({
+          hospitalId: r.hospital_id,
+          name: r.name,
+          location: { lat: r.lat, lng: r.lng },
+          city: r.city ?? undefined,
+          state: r.state ?? undefined,
+          capabilities: (r.capabilities ?? []) as CapabilityTag[],
+          distanceMiles: r.distance_meters / MILES_TO_METERS,
+        }));
     },
   };
 }
@@ -85,8 +70,7 @@ export function resilientCapabilityRegistry(): CapabilityRegistry {
     async findWithinRadius(q: CapabilityQuery) {
       if (hasSupabaseServiceConfig()) {
         try {
-          const rows = await supabaseCapabilityRegistry().findWithinRadius(q);
-          if (rows.length > 0) return rows;
+          return await supabaseCapabilityRegistry().findWithinRadius(q);
         } catch {
           // Fall through cleanly to offline MN registry if Supabase is unreachable.
         }
