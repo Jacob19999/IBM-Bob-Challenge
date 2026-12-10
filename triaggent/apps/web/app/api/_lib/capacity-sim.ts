@@ -568,8 +568,9 @@ export async function buildCapacityCheckupDialogue(opts: {
     text: `${update.hospitalName} transfer desk, ${update.coordinatorName} speaking. How can I help you?`,
   };
 
-  const caseClause = opts.patientSummary?.trim()
-    ? ` We are routing ${pcount > 1 ? `${pcount} patients (${opts.patientSummary.trim()})` : `a patient (${opts.patientSummary.trim()})`}.`
+  const normalizedSummary = opts.patientSummary?.trim().replace(/\b(\d+)\s*yo\b/gi, "$1 year old");
+  const caseClause = normalizedSummary
+    ? ` We are routing ${pcount > 1 ? `${pcount} patients (${normalizedSummary})` : `a patient (${normalizedSummary})`}.`
     : pcount > 1
       ? ` We are checking capacity for ${pcount} burn patients.`
       : "";

@@ -417,7 +417,7 @@ export function HospitalCallModal({
   const derivedPatientSummary = useMemo(() => {
     if (patientSummary?.trim()) return patientSummary.trim();
     if (!caseFields) return undefined;
-    return `${caseFields.ageYears}yo, ${caseFields.tbsaPercent}% TBSA ${caseFields.mechanism}${caseFields.inhalationInjury ? ", inhalation suspected" : ""}`;
+    return `${caseFields.ageYears} year old, ${caseFields.tbsaPercent}% TBSA ${caseFields.mechanism}${caseFields.inhalationInjury ? ", inhalation suspected" : ""}`;
   }, [patientSummary, caseFields]);
 
   function updateDeliveryMode(next: CallDeliveryMode) {

@@ -1130,6 +1130,10 @@ export function IntakeForm() {
       burnRegions,
       electricalVoltage,
       inhalationSigns,
+      poorlyControlledPain,
+      concomitantTrauma,
+      traumaDominant: concomitantTrauma ? traumaDominant : false,
+      transferOriginType,
       chemicalAgent: chemicalAgent.trim() || undefined,
       notes: notes.trim() || undefined,
       patientLocation: body.patientLocation as Record<string, unknown>,
@@ -1941,7 +1945,7 @@ export function IntakeForm() {
               .map((m) => m.replace(/_/g, " "))
               .join(" + ");
             const parts = [
-              `${caseSnapshot.ageYears}yo${caseSnapshot.weightKg ? ` (${caseSnapshot.weightKg}kg)` : ""}`,
+              `${caseSnapshot.ageYears} year old${caseSnapshot.weightKg ? ` (${caseSnapshot.weightKg}kg)` : ""}`,
               `${caseSnapshot.tbsaPercent}% TBSA ${mechs} burn`,
             ];
             if (caseSnapshot.burnDepth && caseSnapshot.burnDepth !== "unknown") {
@@ -2032,6 +2036,10 @@ interface CaseSnapshot {
   burnRegions?: string[];
   electricalVoltage?: string;
   inhalationSigns?: string[];
+  poorlyControlledPain?: boolean;
+  concomitantTrauma?: boolean;
+  traumaDominant?: boolean;
+  transferOriginType?: TransferOriginType;
   chemicalAgent?: string;
   notes?: string;
   patientLocation: Record<string, unknown>;

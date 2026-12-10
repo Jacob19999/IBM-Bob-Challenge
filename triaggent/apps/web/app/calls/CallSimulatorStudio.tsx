@@ -186,7 +186,7 @@ export function CallSimulatorStudio() {
   const parsedTbsa = Math.min(100, Math.max(0, Number(tbsaPercent) || 24));
   const patientSummary = useMemo(
     () =>
-      `${parsedAge}yo, ${parsedTbsa}% TBSA ${mechanism} burn${inhalationInjury ? ", inhalation injury suspected" : ""}`,
+      `${parsedAge} year old, ${parsedTbsa}% TBSA ${mechanism} burn${inhalationInjury ? ", inhalation injury suspected" : ""}`,
     [parsedAge, parsedTbsa, mechanism, inhalationInjury],
   );
 

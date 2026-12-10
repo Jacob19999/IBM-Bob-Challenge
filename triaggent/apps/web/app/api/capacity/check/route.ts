@@ -206,8 +206,9 @@ export async function POST(req: Request) {
   });
 
   if (input.hospitalRoleplay) {
-    const caseClause = input.patientSummary?.trim()
-      ? ` We are checking bed availability for ${input.patientCount > 1 ? `${input.patientCount} patients (${input.patientSummary.trim()})` : `a patient (${input.patientSummary.trim()})`}.`
+    const normalizedSummary = input.patientSummary?.trim().replace(/\b(\d+)\s*yo\b/gi, "$1 year old");
+    const caseClause = normalizedSummary
+      ? ` We are checking bed availability for ${input.patientCount > 1 ? `${input.patientCount} patients (${normalizedSummary})` : `a patient (${normalizedSummary})`}.`
       : "";
     const openingAgentLine = `Hi, this is an automated AI agent calling via Triaggent for ${ctx.name} on behalf of a referring physician. This call may be recorded.${caseClause} Do you currently have open ${ctx.tierProfile.bedUnitPlural} in your ${ctx.tierProfile.unitName}, how many are available, and what is your realistic ETA for a transfer decision?`;
 

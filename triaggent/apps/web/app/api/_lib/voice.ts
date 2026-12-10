@@ -183,7 +183,7 @@ export async function placeRetellCapacityCall(input: {
   const hospitalName = input.metadata.hospital_name;
   const tierLabel = input.hospitalTierLabel ?? "Receiving Hospital";
   const bedType = input.bedTypeLabel ?? "burn beds";
-  const caseText = input.caseSummary?.trim();
+  const caseText = input.caseSummary?.trim().replace(/\b(\d+)\s*yo\b/gi, "$1 year old");
   const caseClause = caseText
     ? ` We have a patient case: ${caseText}.`
     : " We are checking current transfer bed availability.";
