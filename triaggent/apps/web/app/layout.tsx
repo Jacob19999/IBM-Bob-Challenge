@@ -57,7 +57,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { ClerkShell } = await import("./clerk-shell");
   return (
     <ClerkShell htmlClassName={`${inter.variable} ${plex.variable}`} bodyClassName={bodyClass}>
-      <AppExperienceProvider>{children}</AppExperienceProvider>
+      {children}
     </ClerkShell>
   );
 }

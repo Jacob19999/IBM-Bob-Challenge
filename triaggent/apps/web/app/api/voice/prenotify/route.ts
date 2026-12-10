@@ -18,6 +18,7 @@ import {
 } from "@triaggent/shared";
 import { hasSupabaseServiceConfig } from "@triaggent/capability-registry";
 import { auditNonBlocking } from "../../_lib/audit";
+import { isClerkGuest } from "../../_lib/account";
 import {
   buildPrenotifSimulatedDialogue,
   persistPrenotifCallOutcome,
@@ -101,6 +102,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "validation failed", details: parsed.error.flatten() }, { status: 422 });
   }
   const input = parsed.data;
+  const guest = await isClerkGuest();
+  if (guest && input.deliveryMode === "dial_phone") {
+    return NextResponse.json({ error: "Sign in before placing a phone call. The website simulator is available to guests." }, { status: 401 });
+  }
 
   // RAG handoff summary: rebuilt server-side from a corpus-rehydrated bundle
   // when possible; otherwise the client summary is sanitized (verbatim-corpus
@@ -233,7 +238,7 @@ export async function POST(req: Request) {
   });
   const audio = await synthesizeSpeech(script);
   const callLogId = `sim_${randomUUID().slice(0, 12)}`;
-  await persistPrenotifCallOutcome({
+  if (!guest) await persistPrenotifCallOutcome({
     callId: callLogId,
     caseId: input.caseId,
     hospitalId: input.hospitalId,

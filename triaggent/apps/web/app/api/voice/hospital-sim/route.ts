@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isClerkGuest } from "../../_lib/account";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { graniteChat } from "@triaggent/shared";
@@ -84,6 +85,7 @@ export async function POST(req: Request) {
   }
 
   const input = parsed.data;
+  const guest = await isClerkGuest();
   const ctx = await lookupHospitalContext(input.hospitalId, input.hospitalName);
   const callId = input.callId?.trim() || `sim_${randomUUID().slice(0, 12)}`;
 
@@ -125,7 +127,7 @@ export async function POST(req: Request) {
         previousBeds: input.currentCapacity?.bedsAvailable ?? null,
       });
       capacityUpdatedNow = true;
-      await persistCapacityUpdate(activeCapacity, {
+      if (!guest) await persistCapacityUpdate(activeCapacity, {
         caseId: input.caseId,
         callId: `${callId}_${Date.now().toString(36)}`,
         source: "manual",
@@ -239,7 +241,7 @@ HARD RULES:
 
     if (isAck) {
       const outcome = input.deflectedBefore ? "prenotif_deflected" : "prenotif_acknowledged";
-      await persistPrenotifCallOutcome({
+      if (!guest) await persistPrenotifCallOutcome({
         callId,
         caseId: input.caseId,
         hospitalId: ctx.hospitalId,
@@ -292,7 +294,7 @@ HARD RULES:
     expiresAt: expires.toISOString(),
   };
 
-  await persistCapacityUpdate(capacityUpdate, {
+  if (!guest) await persistCapacityUpdate(capacityUpdate, {
     caseId: input.caseId,
     callId,
     source: "retell",

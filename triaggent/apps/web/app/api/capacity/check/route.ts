@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { supabaseService } from "@triaggent/shared";
 import { hasSupabaseServiceConfig } from "@triaggent/capability-registry";
+import { isClerkGuest } from "../../_lib/account";
 import {
   buildCapacityCheckupDialogue,
   generateRealisticBedUpdate,
@@ -48,6 +49,10 @@ export async function POST(req: Request) {
   }
 
   const input = parsed.data;
+  const guest = await isClerkGuest();
+  if (guest && input.deliveryMode === "dial_phone") {
+    return NextResponse.json({ error: "Sign in before placing a phone call. The website simulator is available to guests." }, { status: 401 });
+  }
   const ctx = await lookupHospitalContext(input.hospitalId, input.hospitalName);
   const sentAt = new Date().toISOString();
   const callId = `cap_${randomUUID().slice(0, 12)}`;
@@ -233,7 +238,7 @@ export async function POST(req: Request) {
     patientCount: input.patientCount,
   });
 
-  await persistCapacityUpdate(capacityUpdate, {
+  if (!guest) await persistCapacityUpdate(capacityUpdate, {
     caseId: input.caseId,
     callId,
     source: "retell",

@@ -300,7 +300,7 @@ const US_STATES: Array<[string, string]> = [
   ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"],
 ];
 
-export function IntakeForm() {
+export function IntakeForm({ cacheScope }: { cacheScope?: string }) {
   const [mode, setMode] = useState<LocationMode>("zip");
   const [zip, setZip] = useState("");
   const [splitZipChoice, setSplitZipChoice] = useState<SplitZipOption | null>(null);
@@ -619,7 +619,7 @@ export function IntakeForm() {
         }
       }
     }
-    const cached = loadIntakeCache();
+    const cached = loadIntakeCache(cacheScope);
     if (!cached) {
       hydratedRef.current = true;
       return;
@@ -695,7 +695,7 @@ export function IntakeForm() {
       postHydrateGraceRef.current = false;
     }, 250);
     return () => clearTimeout(graceTimer);
-  }, []);
+  }, [cacheScope]);
 
   // Write-through — any change to tracked state after hydration is
   // flushed to localStorage on the next microtask. JSON.stringify is
@@ -740,9 +740,10 @@ export function IntakeForm() {
       confirmedHospitalId,
       confirmedTransportMode,
       transferred,
-    });
+    }, cacheScope);
     setCacheSavedAt(savedAt);
   }, [
+    cacheScope,
     mode,
     zip,
     splitZipChoice,
@@ -834,11 +835,11 @@ export function IntakeForm() {
     setPrenotifByHospitalId({});
     clearAllBgCallPolls();
     setCacheSavedAt(null);
-    clearIntakeCache();
+    clearIntakeCache(cacheScope);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, [clearAllBgCallPolls]);
+  }, [cacheScope, clearAllBgCallPolls]);
 
   function patientLocationPayload() {
     // Prefer client-resolved coords — server short-circuits {lat,lng} without

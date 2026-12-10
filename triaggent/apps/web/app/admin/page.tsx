@@ -100,7 +100,8 @@ async function loadCases(): Promise<{
 }
 
 export default async function AdminPage() {
-  const operations = hasSupabaseServiceConfig() ? await loadCases() : null;
+  const guest = CLERK_ENABLED && !(await (await import("@clerk/nextjs/server")).auth()).userId;
+  const operations = !guest && hasSupabaseServiceConfig() ? await loadCases() : null;
   return (
     <main className="min-h-screen bg-canvas pb-20 md:pb-0">
       {!CLERK_ENABLED && <TopBar />}
@@ -134,7 +135,9 @@ export default async function AdminPage() {
           />
         ) : (
           <p data-tour="ops-views" className="rounded-card border border-ink-200 bg-white px-4 py-3 text-sm text-ink-700 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1]">
-            Regional operations data is unavailable in this environment.
+            {guest ? (
+              <>Sign in to open Regional Ops. You can continue the public walkthrough from here.</>
+            ) : "Regional operations data is unavailable in this environment."}
           </p>
         )}
       </div>

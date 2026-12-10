@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseService } from "@triaggent/shared";
+import { isClerkGuest } from "../api/_lib/account";
 
 // Server actions triggered from the /admin page. Right now there's only one —
 // wiping the Case 2 hospital's cached capacity_signal so the next Case 2 run
@@ -18,6 +19,7 @@ export interface ResetResult {
 }
 
 export async function resetCase2(): Promise<ResetResult> {
+  if (await isClerkGuest()) return { ok: false, cleared: 0, message: "Sign in to reset demo capacity." };
   const db = supabaseService();
   const { data, error } = await db
     .from("capacity_signals")

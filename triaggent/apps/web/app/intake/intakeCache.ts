@@ -11,14 +11,16 @@
 // the same cached inputs to overwrite the cache with a fresh rank; the
 // New-patient button clears the cache entirely and resets the form.
 //
-// Scope: single-user browser. We intentionally don't namespace by Clerk
-// userId because (a) localStorage is per-profile already and (b) the
-// existing demo flow runs Clerk-less. If a shared kiosk ever lands we can
-// add user-scoped keys without changing call-sites (the key lives here).
+// In Clerk environments, a guest draft and each account's draft have
+// separate keys. Clerk-less demos retain their existing draft key.
 
 const CACHE_KEY = "burnroute:intake:cache:v1";
 const LEGACY_CACHE_KEY = "triaggent:intake:cache:v1";
 const CACHE_VERSION = 1;
+
+function cacheKey(scope?: string) {
+  return scope ? `${CACHE_KEY}:${scope}` : CACHE_KEY;
+}
 
 // Matches the shape Results / RankedCandidate consume. Kept structural /
 // loose so a minor downstream field addition doesn't invalidate caches
@@ -69,12 +71,12 @@ export interface IntakeCachePayload {
   transferred?: boolean;
 }
 
-export function loadIntakeCache(): IntakeCachePayload | null {
+export function loadIntakeCache(scope?: string): IntakeCachePayload | null {
   if (typeof window === "undefined") return null;
   try {
     const raw =
-      window.localStorage.getItem(CACHE_KEY) ??
-      window.localStorage.getItem(LEGACY_CACHE_KEY);
+      window.localStorage.getItem(cacheKey(scope)) ??
+      (scope ? null : window.localStorage.getItem(LEGACY_CACHE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as IntakeCachePayload;
     if (!parsed || parsed.version !== CACHE_VERSION) return null;
@@ -85,7 +87,7 @@ export function loadIntakeCache(): IntakeCachePayload | null {
   }
 }
 
-export function saveIntakeCache(payload: Omit<IntakeCachePayload, "version" | "savedAt">): void {
+export function saveIntakeCache(payload: Omit<IntakeCachePayload, "version" | "savedAt">, scope?: string): void {
   if (typeof window === "undefined") return;
   try {
     const full: IntakeCachePayload = {
@@ -93,18 +95,18 @@ export function saveIntakeCache(payload: Omit<IntakeCachePayload, "version" | "s
       savedAt: new Date().toISOString(),
       ...payload,
     };
-    window.localStorage.setItem(CACHE_KEY, JSON.stringify(full));
+    window.localStorage.setItem(cacheKey(scope), JSON.stringify(full));
   } catch {
     // Quota exceeded / private-mode — fail silently. The in-memory state
     // still drives the UI for the current session.
   }
 }
 
-export function clearIntakeCache(): void {
+export function clearIntakeCache(scope?: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(CACHE_KEY);
-    window.localStorage.removeItem(LEGACY_CACHE_KEY);
+    window.localStorage.removeItem(cacheKey(scope));
+    if (!scope) window.localStorage.removeItem(LEGACY_CACHE_KEY);
   } catch {
     /* noop */
   }

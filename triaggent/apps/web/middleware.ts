@@ -8,14 +8,37 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 // at runtime is enough to keep demo mode working.
 const CLERK_ENABLED = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
-// Anything matching isPublic bypasses the auth gate. The marketing
-// homepage at "/" is public; intake form, admin, and APIs stay gated.
+// Guests can use the demo, including its browser simulator. Case mutations
+// and operations APIs still require an authenticated session when enabled.
 const isPublic = createRouteMatcher([
   "/",
+  "/intake",
+  "/calls",
+  "/knowledge",
+  "/admin",
   "/methodology",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/clerk-(.*)",
+  "/clerk_(.*)",
+  "/__clerk(.*)",
+  "/api/rank",
+  "/api/triage",
+  "/api/chat",
+  "/api/knowledge/(.*)",
+  "/api/geo/(.*)",
+  "/api/hospitals/search",
+  "/api/capacity",
+  "/api/capacity/check",
+  "/api/transfer-paperwork",
+  "/api/vision/analyze",
+  "/api/voice/capabilities",
+  "/api/voice/briefing",
+  "/api/voice/hospital-sim",
+  "/api/voice/prenotify",
+  "/api/voice/stt",
+  "/api/voice/tts",
+  "/api/voice/tts/stream",
   "/api/voice/retell-webhook",
   "/api/voice/retell-tool",
 ]);

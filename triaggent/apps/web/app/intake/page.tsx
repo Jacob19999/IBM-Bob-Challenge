@@ -8,7 +8,9 @@ import { TopBar } from "../components/ui";
 
 const CLERK_ENABLED = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
-export default function IntakePage() {
+export default async function IntakePage() {
+  const session = CLERK_ENABLED ? await (await import("@clerk/nextjs/server")).auth() : null;
+  const cacheScope = session ? (session.userId ? `account:${session.userId}` : "guest") : undefined;
   // overflow-x-clip: a stray wide popover must never widen the page on phones
   // (clip, unlike hidden, creates no scroll container, so sticky headers still work).
   return (
@@ -45,9 +47,14 @@ export default function IntakePage() {
               Enter location, age, burn size, and mechanism for routing and cited
               stabilization guidance. No patient identifiers required.
             </p>
+            {cacheScope === "guest" && (
+              <p className="mt-1.5 text-xs text-ink-600 dark:text-[#cbd5e1]">
+                Explore as a guest, or sign in to keep your own draft on this browser.
+              </p>
+            )}
           </div>
         </div>
-        <IntakeForm />
+        <IntakeForm key={cacheScope} cacheScope={cacheScope} />
       </div>
     </main>
   );

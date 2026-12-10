@@ -324,7 +324,7 @@ export async function POST(req: Request) {
     const topHospitalId = recommendation.candidates[0]?.hospitalId;
     const recommendedHospitalUuid =
       topHospitalId && UUID_RE.test(topHospitalId) ? topHospitalId : null;
-    if (hasSupabaseServiceConfig()) {
+    if (hasSupabaseServiceConfig() && (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || physicianId)) {
       const persistTask = (async () => {
         const db = supabaseService();
         const row: Record<string, unknown> = {
