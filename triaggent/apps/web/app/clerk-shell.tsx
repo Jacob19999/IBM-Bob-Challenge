@@ -3,7 +3,6 @@ import { ClerkProvider, SignInButton, UserButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { BrandLogo } from "./components/ui/BrandLogo";
 import { AppHeaderNav } from "./components/AppHeaderNav";
-import { Analytics } from "@vercel/analytics/next";
 import { AppExperienceProvider } from "./components/AppExperienceProvider";
 
 // Server component wrapper that only renders when Clerk env vars are configured.
@@ -47,7 +46,7 @@ export async function ClerkShell({
                     </>
                   ) : (
                     <SignInButton mode="modal">
-                    <button className="whitespace-nowrap rounded-full bg-ink-900 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-ink-700 dark:bg-[#eef2f6] dark:text-[#0b0f14] dark:hover:bg-white sm:px-3.5 sm:text-xs">
+                      <button className="whitespace-nowrap rounded-full bg-ink-900 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-ink-700 dark:bg-[#eef2f6] dark:text-[#0b0f14] dark:hover:bg-white sm:px-3.5 sm:text-xs">
                         Sign in <span className="hidden xl:inline">(optional)</span>
                       </button>
                     </SignInButton>
@@ -57,7 +56,6 @@ export async function ClerkShell({
             </header>
             {children}
           </AppExperienceProvider>
-          <Analytics />
         </body>
       </html>
     </ClerkProvider>

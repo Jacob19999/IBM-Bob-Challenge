@@ -494,7 +494,10 @@ export function KnowledgeGraphCanvas({
       };
 
       ctx.save();
-      ctx.globalAlpha = compactLabels && !isSelectedEdge && !isHighlightedEdge ? alpha * 0.62 : alpha;
+      const focusConnection = focusNodeId === e.source || focusNodeId === e.target;
+      ctx.globalAlpha = compactLabels && !isSelectedEdge && !isHighlightedEdge
+        ? Math.max(alpha * 0.65, focusConnection && !activeNodeId && !activeEdgeKey ? 0.2 : 0.1)
+        : alpha;
       ctx.strokeStyle = em.color;
       const baseW = 1 + Math.min(2.2, Math.log2(1 + Math.max(0, e.support_count)) * 0.65);
       ctx.lineWidth = isSelectedEdge ? baseW + 1.8 : isIncidentToActive || isHighlightedEdge ? baseW + 0.6 : baseW;
@@ -575,7 +578,7 @@ export function KnowledgeGraphCanvas({
       }
 
       ctx.save();
-      ctx.globalAlpha = dim ? 0.16 : 1;
+      ctx.globalAlpha = dim ? (compactLabels && !activeNodeId && !activeEdgeKey ? 0.38 : 0.16) : 1;
 
       // Ambient glow for Focus node or Query-matched nodes
       if ((isFocus || isHighlight || isSelected) && !dim) {
