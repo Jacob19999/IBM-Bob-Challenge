@@ -95,7 +95,7 @@ function analyzeCapacityCall(data: RetellCallEvent["call"]): {
 
 export async function POST(req: Request) {
   const raw = await req.text();
-  const secret = process.env.RETELL_WEBHOOK_SECRET?.trim();
+  const secret = process.env.RETELL_WEBHOOK_SECRET?.trim() || process.env.RETELL_API_KEY?.trim();
   if (secret && !verifyRetellSignature(raw, req.headers.get("x-retell-signature"), secret)) {
     return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }

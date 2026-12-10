@@ -11,6 +11,8 @@ import { PRENOTIF_AGENT } from "@triaggent/voice-agents";
 
 const RETELL_BASE = "https://api.retellai.com";
 const TOKEN = process.env.RETELL_API_KEY;
+const APP_BASE_URL = process.env.APP_BASE_URL?.replace(/\/$/, "") || "https://burn-route.vercel.app";
+const WEBHOOK_URL = `${APP_BASE_URL}/api/voice/retell-webhook`;
 if (!TOKEN) {
   console.error("RETELL_API_KEY not set");
   process.exit(1);
@@ -48,7 +50,7 @@ async function createAgent(llmId: string): Promise<string> {
       voice_id: "11labs-Adrian",
       agent_name: PRENOTIF_AGENT.name,
       language: "en-US",
-      webhook_url: "https://api.triaggent.com/webhooks/retell",
+      webhook_url: WEBHOOK_URL,
       // Hard cap the conversation — safety rail against any hallucinated Q&A.
       max_call_duration_ms: 90_000,
       post_call_analysis_data: [

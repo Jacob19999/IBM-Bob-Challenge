@@ -201,7 +201,7 @@ export async function createRetellWebCall(input: {
   metadata: Record<string, string>;
   dynamicVariables: Record<string, string>;
 }): Promise<{ access_token: string; call_id: string }> {
-  const res = await fetch(`${RETELL_BASE}/v2/create-web-call`, {
+  const res = await fetch(`${RETELL_BASE}/v3/create-web-call`, {
     method: "POST",
     headers: { Authorization: `Bearer ${input.apiKey}`, "content-type": "application/json" },
     body: JSON.stringify({
@@ -215,12 +215,28 @@ export async function createRetellWebCall(input: {
   return (await res.json()) as { access_token: string; call_id: string };
 }
 
-/** HMAC-SHA256(raw body) hex, constant-time compare — mirrors services/api retell-webhook. */
+/** Verify Retell's `x-retell-signature` (`v=<unix_ms>,d=<hex>` over `rawBody + v`, or plain hex for local tests). */
 export function verifyRetellSignature(rawBody: string, signature: string | null, secret: string): boolean {
   if (!signature) return false;
+  const trimmed = signature.trim();
+  const match = /^v=(\d+),d=([0-9a-fA-F]+)$/.exec(trimmed);
+  if (match) {
+    const timestamp = match[1];
+    const digest = match[2];
+    if (!timestamp || !digest) return false;
+    const tsMs = Number(timestamp);
+    if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 5 * 60 * 1000) {
+      return false;
+    }
+    const expected = createHmac("sha256", secret).update(rawBody + timestamp).digest("hex");
+    const a = Buffer.from(expected, "utf8");
+    const b = Buffer.from(digest.toLowerCase(), "utf8");
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
+  }
   const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
   const a = Buffer.from(expected, "utf8");
-  const b = Buffer.from(signature.trim(), "utf8");
+  const b = Buffer.from(trimmed.toLowerCase(), "utf8");
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
 }

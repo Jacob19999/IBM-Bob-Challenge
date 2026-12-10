@@ -31,6 +31,14 @@ const VARS: Array<{ key: string; value: string; type: "plain" | "encrypted" }> =
   { key: "AWS_LOCATION_API_KEY", value: process.env.AWS_LOCATION_API_KEY ?? "", type: "encrypted" },
   { key: "ANTHROPIC_API_KEY", value: process.env.ANTHROPIC_API_KEY ?? "", type: "encrypted" },
   { key: "NEXT_PUBLIC_CARTO_API_KEY", value: process.env.NEXT_PUBLIC_CARTO_API_KEY ?? "", type: "plain" },
+  { key: "RETELL_API_KEY", value: process.env.RETELL_API_KEY ?? "", type: "encrypted" },
+  { key: "RETELL_WEBHOOK_SECRET", value: process.env.RETELL_WEBHOOK_SECRET ?? "", type: "encrypted" },
+  { key: "RETELL_AGENT_ID", value: process.env.RETELL_AGENT_ID ?? "", type: "plain" },
+  { key: "RETELL_PRENOTIF_AGENT_ID", value: process.env.RETELL_PRENOTIF_AGENT_ID ?? "", type: "plain" },
+  { key: "RETELL_CLINICAL_AGENT_ID", value: process.env.RETELL_CLINICAL_AGENT_ID ?? "", type: "plain" },
+  { key: "RETELL_FROM_NUMBER", value: process.env.RETELL_FROM_NUMBER ?? "", type: "plain" },
+  { key: "RETELL_DEMO_OVERRIDE_TO", value: process.env.RETELL_DEMO_OVERRIDE_TO ?? "", type: "plain" },
+  { key: "APP_BASE_URL", value: process.env.APP_BASE_URL ?? "", type: "plain" },
 ];
 
 const API = `https://api.vercel.com/v10/projects/${projectId}/env?teamId=${orgId}`;

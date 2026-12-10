@@ -6,10 +6,12 @@ import { CAPACITY_SCRIPT } from "@triaggent/voice-agents";
 
 // Creates (or idempotently updates) the Retell "Triaggent Capacity Check" agent.
 // Saves the agent_id to stdout — paste into .env.local as RETELL_AGENT_ID.
-// Webhook URL: https://api.triaggent.com/webhooks/retell (set at agent or account level).
+// Webhook URL defaults to https://burn-route.vercel.app/api/voice/retell-webhook.
 
 const RETELL_BASE = "https://api.retellai.com";
 const TOKEN = process.env.RETELL_API_KEY;
+const APP_BASE_URL = process.env.APP_BASE_URL?.replace(/\/$/, "") || "https://burn-route.vercel.app";
+const WEBHOOK_URL = `${APP_BASE_URL}/api/voice/retell-webhook`;
 if (!TOKEN) {
   console.error("RETELL_API_KEY not set");
   process.exit(1);
@@ -54,7 +56,7 @@ async function createAgent(llmId: string): Promise<string> {
       voice_id: "11labs-Adrian",
       agent_name: "Triaggent Capacity Check",
       language: "en-US",
-      webhook_url: "https://api.triaggent.com/webhooks/retell",
+      webhook_url: WEBHOOK_URL,
       post_call_analysis_data: [
         { type: "boolean", name: "bed_available", description: "True if any burn-unit bed is available right now." },
         { type: "number", name: "bed_count", description: "Number of open burn-unit beds mentioned. 0 if none." },
