@@ -41,6 +41,7 @@ export interface LiveFacility {
   capacitySource: string | null;
   signalAt: string | null;
   abaVerified: boolean;
+  capabilities: string[];
 }
 
 export interface LiveResponse {

@@ -14,6 +14,7 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { beiColor, pillarColor, scoreColor } from "./bei-colors";
+import { CAP_LABEL, primaryTierFor, TIER_META } from "../nationwide/tiers";
 import type {
   LiveFacility,
   LivePatient,
@@ -149,15 +150,28 @@ export function MinnesotaMap({ layer, facilities, physicians, activePatients, fo
 
   const facilityMarkers = useMemo(() => {
     const items = facilities.map((f) => {
+      const caps = f.capabilities ?? [];
+      if (caps.length > 0) {
+        const tier = primaryTierFor(caps);
+        const meta = TIER_META[tier];
+        return {
+          facility: f,
+          color: meta.color,
+          radius: tier === "burn" ? 9 : tier === "l1" ? 7 : tier === "l2" ? 6 : tier === "l3" ? 5 : tier === "l4_l5" ? 4.2 : 3.5,
+          fillOpacity: meta.rank >= 2 ? 0.95 : meta.rank === 1 ? 0.85 : 0.65,
+          weight: meta.rank >= 2 ? 1.5 : 0.9,
+          rank: meta.rank,
+        };
+      }
       const src = (f.verifiedSource ?? "").toLowerCase();
       if (f.abaVerified) {
-        return { facility: f, color: "#E85D04", radius: 9, fillOpacity: 0.95, weight: 1.5, rank: 3 };
+        return { facility: f, color: "#E85D04", radius: 9, fillOpacity: 0.95, weight: 1.5, rank: 5 };
       }
       if (src.includes("definitive")) {
-        return { facility: f, color: "#F48C06", radius: 7, fillOpacity: 0.95, weight: 1.5, rank: 2 };
+        return { facility: f, color: "#F48C06", radius: 7, fillOpacity: 0.95, weight: 1.5, rank: 4 };
       }
       if (src.includes("stabilization")) {
-        return { facility: f, color: "#457B9D", radius: 6, fillOpacity: 0.9, weight: 1.5, rank: 1 };
+        return { facility: f, color: "#457B9D", radius: 6, fillOpacity: 0.9, weight: 1.5, rank: 3 };
       }
       return { facility: f, color: "#64748b", radius: 3.5, fillOpacity: 0.55, weight: 0.8, rank: 0 };
     });
@@ -304,16 +318,36 @@ export function MinnesotaMap({ layer, facilities, physicians, activePatients, fo
 function FacilityPopup({ f }: { f: LiveFacility }) {
   const occupancy = f.occupancyPct != null ? `${(f.occupancyPct * 100).toFixed(0)}%` : "—";
   const beds = f.bedsAvailable != null ? `${f.bedsAvailable}` : "—";
+  const caps = f.capabilities ?? [];
   return (
-    <div style={{ fontSize: 12, minWidth: 180 }}>
+    <div style={{ fontSize: 12, minWidth: 190, maxWidth: 260 }}>
       <div style={{ fontWeight: 700 }}>{f.name}</div>
       <div style={{ color: "#64748b", marginTop: 2 }}>
         {f.city ?? "—"}, {f.state ?? "—"}
       </div>
+      {caps.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 3, marginTop: 5 }}>
+          {caps.map((c) => (
+            <span
+              key={c}
+              style={{
+                background: c.includes("burn") ? "#7c2d12" : c.includes("trauma") ? "#7f1d1d" : "#1e293b",
+                color: c.includes("burn") ? "#fed7aa" : c.includes("trauma") ? "#fecaca" : "#cbd5e1",
+                borderRadius: 9999,
+                padding: "1px 6px",
+                fontSize: 10,
+                fontWeight: 600,
+              }}
+            >
+              {CAP_LABEL[c] ?? c}
+            </span>
+          ))}
+        </div>
+      )}
       <div style={{ marginTop: 6 }}>
         <div>
           Beds available: <b>{beds}</b>
-          {f.bedsBurn != null ? ` / ${f.bedsBurn} burn beds` : ""}
+          {f.bedsBurn != null && f.bedsBurn > 0 ? ` / ${f.bedsBurn} burn beds` : f.bedsTotal != null ? ` / ${f.bedsTotal} total` : ""}
         </div>
         <div>Occupancy: <b>{occupancy}</b></div>
         <div style={{ marginTop: 4, color: "#64748b" }}>

@@ -34,6 +34,7 @@ export async function GET() {
       if (bedsTotal != null && bedsTotal > 0 && bedsAvailable != null) {
         occupancyPct = Math.max(0, Math.min(1, (bedsTotal - bedsAvailable) / bedsTotal));
       }
+      const capabilities = Array.isArray(r.capabilities) ? (r.capabilities as string[]) : [];
       return {
         hospitalId: r.hospital_id,
         name: r.name,
@@ -48,7 +49,10 @@ export async function GET() {
         occupancyPct,
         capacitySource: r.capacity_source ?? null,
         signalAt: r.signal_at ?? null,
-        abaVerified: (r.verified_source ?? "").toLowerCase().includes("aba"),
+        abaVerified:
+          (r.verified_source ?? "").toLowerCase().includes("aba") ||
+          capabilities.includes("aba_verified_burn"),
+        capabilities,
       };
     });
 

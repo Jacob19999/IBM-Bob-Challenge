@@ -7,6 +7,18 @@ import { CasesTab, type CaseRow } from "./CasesTab";
 // Lazy-load the Minnesota tab so Leaflet (which requires window) never tries
 // to render during SSR. Mirrors the pattern used by apps/web/app/intake/IntakeForm.tsx
 // for the intake RouteMap.
+const NationwideTab = dynamic(
+  () => import("./nationwide/NationwideTab").then((m) => m.NationwideTab),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[70vh] w-full items-center justify-center rounded-card border border-ink-100 bg-white text-[14px] text-ink-400">
+        Loading nationwide trauma &amp; burn network…
+      </div>
+    ),
+  },
+);
+
 const MinnesotaTab = dynamic(() => import("./minnesota/MinnesotaTab").then((m) => m.MinnesotaTab), {
   ssr: false,
   loading: () => (
@@ -16,12 +28,14 @@ const MinnesotaTab = dynamic(() => import("./minnesota/MinnesotaTab").then((m) =
   ),
 });
 
-type Tab = "cases" | "mn";
+type Tab = "cases" | "us" | "mn";
 
 function readInitialTab(): Tab {
   if (typeof window === "undefined") return "cases";
-  const q = new URLSearchParams(window.location.search);
-  return q.get("tab") === "mn" ? "mn" : "cases";
+  const q = new URLSearchParams(window.location.search).get("tab");
+  if (q === "mn") return "mn";
+  if (q === "us") return "us";
+  return "cases";
 }
 
 export function AdminTabs({
@@ -43,6 +57,7 @@ export function AdminTabs({
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       if (next === "mn") url.searchParams.set("tab", "mn");
+      else if (next === "us") url.searchParams.set("tab", "us");
       else url.searchParams.delete("tab");
       window.history.replaceState({}, "", url.toString());
     }
@@ -60,6 +75,9 @@ export function AdminTabs({
         <TabButton active={tab === "cases"} onClick={() => selectTab("cases")}>
           Active cases
         </TabButton>
+        <TabButton active={tab === "us"} onClick={() => selectTab("us")}>
+          Nationwide
+        </TabButton>
         <TabButton active={tab === "mn"} onClick={() => selectTab("mn")}>
           Minnesota
         </TabButton>
@@ -68,6 +86,7 @@ export function AdminTabs({
       {tab === "cases" && (
         <CasesTab cases={cases} hospitals={hospitals} physicians={physicians} />
       )}
+      {tab === "us" && <NationwideTab onOpenMinnesota={() => selectTab("mn")} />}
       {tab === "mn" && <MinnesotaTab />}
     </div>
   );

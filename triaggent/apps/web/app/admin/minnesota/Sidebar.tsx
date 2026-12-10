@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { BEI_GRADIENT } from "./bei-colors";
 import type { MapLayerKey } from "./MinnesotaMap";
+import { matchesSingleFilter } from "../nationwide/tiers";
 import type { LivePatient, LiveResponse, PastCase, PastCaseDetail } from "./types";
 import {
   AGE_OPTIONS,
@@ -18,9 +19,23 @@ import {
   type TbsaFilter,
 } from "./filters";
 
+export type MnFacilityTierKey = "burn" | "l1" | "l2" | "l3" | "l4" | "ed";
+
+const MN_TIER_OPTIONS: Array<{ key: MnFacilityTierKey; label: string; color: string }> = [
+  { key: "burn", label: "Burn", color: "#E85D04" },
+  { key: "l1", label: "Level 1", color: "#EF4444" },
+  { key: "l2", label: "Level 2", color: "#F59E0B" },
+  { key: "l3", label: "Level 3", color: "#EAB308" },
+  { key: "l4", label: "Level 4", color: "#38BDF8" },
+  { key: "ed", label: "Community ED", color: "#64748B" },
+];
+
 interface Props {
   layer: MapLayerKey;
   onLayerChange: (l: MapLayerKey) => void;
+  facilityTiers: Set<MnFacilityTierKey>;
+  onToggleFacilityTier: (key: MnFacilityTierKey) => void;
+  visibleFacilitiesCount: number;
   live: LiveResponse | null;
   past: PastCase[];
   focusedDetail: PastCaseDetail | null;
@@ -48,6 +63,9 @@ const LAYER_OPTIONS: Array<{ value: MapLayerKey; label: string }> = [
 export function Sidebar({
   layer,
   onLayerChange,
+  facilityTiers,
+  onToggleFacilityTier,
+  visibleFacilitiesCount,
   live,
   past,
   focusedDetail,
@@ -71,6 +89,20 @@ export function Sidebar({
     resetFilters,
     filtersActive,
   } = filters;
+
+  const mnTierCounts = useMemo(() => {
+    const c: Record<MnFacilityTierKey, number> = { burn: 0, l1: 0, l2: 0, l3: 0, l4: 0, ed: 0 };
+    for (const f of live?.facilities ?? []) {
+      const caps = f.capabilities ?? [];
+      if (caps.includes("aba_verified_burn") || caps.includes("pediatric_burn")) c.burn++;
+      if (caps.includes("level_1_trauma") || caps.includes("pediatric_trauma_l1")) c.l1++;
+      if (caps.includes("level_2_trauma") || caps.includes("pediatric_trauma_l2")) c.l2++;
+      if (caps.includes("level_3_trauma") || caps.includes("pediatric_trauma_l3")) c.l3++;
+      if (caps.includes("level_4_trauma") || caps.includes("level_5_trauma")) c.l4++;
+      if (caps.length === 0 || matchesSingleFilter(caps, "ed")) c.ed++;
+    }
+    return c;
+  }, [live?.facilities]);
 
   const topCapacity = useMemo(() => {
     if (!live) return [];
@@ -167,6 +199,40 @@ export function Sidebar({
               )}
             </Section>
           )}
+
+          <Section
+            title="Facility Tiers"
+            sub={`${visibleFacilitiesCount} of ${live?.facilities.length ?? 0} shown`}
+          >
+            <div className="grid grid-cols-2 gap-1.5">
+              {MN_TIER_OPTIONS.map((opt) => {
+                const active = facilityTiers.has(opt.key);
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => onToggleFacilityTier(opt.key)}
+                    className={`flex items-center justify-between rounded border px-2 py-1 text-left text-[11px] transition ${
+                      active
+                        ? "border-slate-600 bg-slate-800/90 text-white"
+                        : "border-slate-800/80 bg-slate-900/60 text-slate-500 hover:border-slate-700 hover:text-slate-300"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: opt.color, opacity: active ? 1 : 0.35 }}
+                      />
+                      <span>{opt.label}</span>
+                    </span>
+                    <span className="text-[10px] tabular-nums text-slate-400">
+                      {mnTierCounts[opt.key]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </Section>
 
           <Section title="Live Capacity (top 5)">
             {topCapacity.length === 0 && (

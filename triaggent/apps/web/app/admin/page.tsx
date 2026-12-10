@@ -113,7 +113,7 @@ export default async function AdminPage() {
               BurnRoute operations
             </h1>
             <p className="mt-1.5 text-[14px] text-ink-500">
-              Active case audit trail · Minnesota regional burn &amp; trauma network
+              Active case audit trail · Nationwide trauma network · Minnesota detailed BEI heatmap
             </p>
           </div>
           <div className="flex items-center gap-3">

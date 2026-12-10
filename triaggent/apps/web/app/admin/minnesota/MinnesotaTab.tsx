@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseAnon } from "@triaggent/shared";
 import { MinnesotaMap, type MapLayerKey } from "./MinnesotaMap";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, type MnFacilityTierKey } from "./Sidebar";
+import { matchesSingleFilter } from "../nationwide/tiers";
 import { usePatientFilters } from "./filters";
 import type { LiveResponse, PastCase, PastCaseDetail } from "./types";
 
@@ -23,6 +24,9 @@ export function MinnesotaTab() {
   const [focusedDetail, setFocusedDetail] = useState<PastCaseDetail | null>(null);
   const [focusLoading, setFocusLoading] = useState(false);
   const [layer, setLayer] = useState<MapLayerKey>("bei");
+  const [facilityTiers, setFacilityTiers] = useState<Set<MnFacilityTierKey>>(
+    () => new Set<MnFacilityTierKey>(["burn", "l1", "l2", "l3", "l4"]),
+  );
   const [liveError, setLiveError] = useState<string | null>(null);
   const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -140,7 +144,32 @@ export function MinnesotaTab() {
     [filteredActive],
   );
 
-  const visibleFacilities = live?.facilities ?? [];
+  const toggleFacilityTier = useCallback((key: MnFacilityTierKey) => {
+    setFacilityTiers((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const visibleFacilities = useMemo(() => {
+    const allFacilities = live?.facilities ?? [];
+    if (facilityTiers.size === 0) return [];
+    return allFacilities.filter((f) => {
+      const caps = f.capabilities ?? [];
+      if (caps.length === 0) return facilityTiers.has("ed");
+      for (const t of facilityTiers) {
+        if (t === "burn" && (caps.includes("aba_verified_burn") || caps.includes("pediatric_burn"))) return true;
+        if (t === "l1" && (caps.includes("level_1_trauma") || caps.includes("pediatric_trauma_l1"))) return true;
+        if (t === "l2" && (caps.includes("level_2_trauma") || caps.includes("pediatric_trauma_l2"))) return true;
+        if (t === "l3" && (caps.includes("level_3_trauma") || caps.includes("pediatric_trauma_l3"))) return true;
+        if (t === "l4" && (caps.includes("level_4_trauma") || caps.includes("level_5_trauma"))) return true;
+        if (t === "ed" && matchesSingleFilter(caps, "ed")) return true;
+      }
+      return false;
+    });
+  }, [live?.facilities, facilityTiers]);
   const visiblePhysicians = focusedDetail ? [] : live?.physicians ?? [];
 
   return (
@@ -163,6 +192,9 @@ export function MinnesotaTab() {
         <Sidebar
           layer={layer}
           onLayerChange={setLayer}
+          facilityTiers={facilityTiers}
+          onToggleFacilityTier={toggleFacilityTier}
+          visibleFacilitiesCount={visibleFacilities.length}
           live={live}
           past={past}
           focusedDetail={focusedDetail}
