@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 
 config({ path: resolve(process.cwd(), "../.env.local") });
+config({ path: resolve(process.cwd(), "../.env") });
 
 const TOKEN = process.env.VERCEL_TOKEN;
 if (!TOKEN) {
@@ -39,6 +40,8 @@ const VARS: Array<{ key: string; value: string; type: "plain" | "encrypted" }> =
   { key: "RETELL_FROM_NUMBER", value: process.env.RETELL_FROM_NUMBER ?? "", type: "plain" },
   { key: "RETELL_DEMO_OVERRIDE_TO", value: process.env.RETELL_DEMO_OVERRIDE_TO ?? "", type: "plain" },
   { key: "APP_BASE_URL", value: process.env.APP_BASE_URL ?? "", type: "plain" },
+  { key: "ELEVENLABS_API_KEY", value: process.env.ELEVENLABS_API_KEY ?? "", type: "encrypted" },
+  { key: "ELEVENLABS_VOICE_ID", value: process.env.ELEVENLABS_VOICE_ID ?? "", type: "plain" },
 ];
 
 const API = `https://api.vercel.com/v10/projects/${projectId}/env?teamId=${orgId}`;

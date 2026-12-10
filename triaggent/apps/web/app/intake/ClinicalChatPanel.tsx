@@ -10,7 +10,7 @@ import type {
   SnapshotPassage,
   VerifiedClaim,
 } from "@triaggent/clinical-rag/types";
-import { toPlainSpeech } from "@triaggent/clinical-rag/text-utils";
+import { speakUnits, toPlainSpeech } from "@triaggent/clinical-rag/text-utils";
 import type { CaseInput } from "@triaggent/shared";
 import { AlertIcon, Badge, Button, ChevronDownIcon, PhoneIcon, PlayIcon, SparklesIcon } from "../components/ui";
 import { BurnPhotoUploader } from "../components/BurnPhotoUploader";
@@ -236,7 +236,7 @@ export function ClinicalChatPanel({
   const [pendingImage, setPendingImage] = useState<{ base64: string; mimeType: "image/jpeg"; previewUrl: string } | null>(null);
   const [uploaderKey, setUploaderKey] = useState(0);
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [speechState, setSpeechState] = useState<{ turnId: string; status: "loading" | "playing" } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const chips = useMemo(() => starterChips(caseInput), [caseInput]);
@@ -256,6 +256,7 @@ export function ClinicalChatPanel({
     const message = text.trim();
     if (!message || busy) return;
     stopSpeaking();
+    setSpeechState(null);
     const image = pendingImage;
     const userTurn: UserTurn = { id: `u${Date.now()}`, role: "user", content: message, photoPreview: image?.previewUrl };
     const history = turns
@@ -305,213 +306,217 @@ export function ClinicalChatPanel({
   }
 
   async function readAloud(turn: AssistantTurn) {
-    if (speakingId === turn.id) {
-      stopSpeaking();
-      setSpeakingId(null);
-      return;
+      if (speechState?.turnId === turn.id) {
+        stopSpeaking();
+        setSpeechState(null);
+        return;
+      }
+      setSpeechState({ turnId: turn.id, status: "loading" });
+      const text = turn.response?.spokenText ?? speakUnits(toPlainSpeech(turn.content));
+      const handle = await speak(text, {
+        onStateChange: (status) =>
+          setSpeechState((cur) => (cur?.turnId === turn.id ? { turnId: turn.id, status } : cur)),
+      });
+      await handle.done;
+      setSpeechState((cur) => (cur?.turnId === turn.id ? null : cur));
     }
-    setSpeakingId(turn.id);
-    const text = turn.response?.spokenText ?? toPlainSpeech(turn.content);
-    const handle = await speak(text);
-    await handle.done;
-    setSpeakingId((id) => (id === turn.id ? null : id));
-  }
 
-  return (
-    <div className="space-y-3">
-      {/* Context bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-clinical border border-ink-100 bg-white px-3 py-2.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]">
-        <div className="min-w-0 space-y-1">
-          <div className="text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">{contextLine}</div>
-          <div className="flex flex-wrap gap-1.5">
-            <Badge tone="info" size="sm">Grounded in 103 Docs + 6,896-Node Graph</Badge>
-            {visualObservation?.status === "analyzed" && <Badge tone="warn" size="sm">Photo cues attached (unconfirmed)</Badge>}
-          </div>
-        </div>
-        <Button type="button" variant="emergency" size="sm" onClick={() => setVoiceOpen(true)}>
-          <PhoneIcon className="h-4 w-4" /> BurnRoute Agent
-        </Button>
-      </div>
-
-      {/* Transcript */}
+    return (
       <div className="space-y-3">
-        {turns.length === 0 && (
-          <div className="rounded-clinical border border-dashed border-ink-200 bg-canvas-50 p-4 dark:border-[#2a3444] dark:bg-[#131820]">
-            <div className="text-[13px] font-semibold text-ink-800 dark:text-[#eef2f6]">Ask BurnRoute Agent</div>
-            <p className="mt-1 text-[12px] text-ink-600 dark:text-[#94a3b8]">
-              Answers cite verbatim protocol text [n] or show AST-verified math. If the corpus does not support an answer, the
-              copilot abstains.
-            </p>
-          </div>
-        )}
-        {turns.map((t) =>
-          t.role === "user" ? (
-            <div key={t.id} className="flex justify-end">
-              <div className="max-w-[85%] space-y-1.5 rounded-2xl bg-nav-600 px-3.5 py-2.5 text-[13px] text-white">
-                {t.photoPreview && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={t.photoPreview} alt="Attached burn photo" className="h-20 w-20 rounded-lg object-cover" />
-                )}
-                <div className="whitespace-pre-wrap">{t.content}</div>
-              </div>
+        {/* Context bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-clinical border border-ink-100 bg-white px-3 py-2.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]">
+          <div className="min-w-0 space-y-1">
+            <div className="text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">{contextLine}</div>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge tone="info" size="sm">Grounded in 103 Docs + 6,896-Node Graph</Badge>
+              {visualObservation?.status === "analyzed" && <Badge tone="warn" size="sm">Photo cues attached (unconfirmed)</Badge>}
             </div>
-          ) : (
-            <AssistantMessage
-              key={t.id}
-              turn={t}
-              speaking={speakingId === t.id}
-              onReadAloud={() => void readAloud(t)}
-              onFollowUp={(q) => void send(q)}
-              onOpenPassage={onOpenPassage}
-            />
-          ),
-        )}
-        {busy && (
-          <div className="flex items-center gap-2 rounded-xl border border-ink-100 bg-white px-3 py-2 text-[12px] text-ink-600 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1]">
-            <SparklesIcon className="h-3.5 w-3.5 animate-pulse text-nav-600 dark:text-nav-500" /> Planning tools, retrieving evidence and verifying
-            spans…
           </div>
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      {/* Starter chips */}
-      <div className="flex flex-wrap gap-1.5">
-        {chips.map((c) => (
-          <button
-            key={c}
-            type="button"
-            disabled={busy}
-            onClick={() => void send(c)}
-            className="rounded-full border border-ink-200 bg-white px-3 py-1 text-[12px] font-medium text-ink-700 hover:border-nav-300 hover:bg-nav-50 disabled:opacity-50 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1] dark:hover:border-nav-500/60 dark:hover:bg-[#1a2230]"
-          >
-            {c}
-          </button>
-        ))}
-      </div>
-
-      {/* Composer */}
-      <form
-        className="space-y-2 rounded-clinical border border-ink-100 bg-white p-2.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send(draft);
-        }}
-      >
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void send(draft);
-            }
-          }}
-          rows={2}
-          maxLength={2000}
-          placeholder="Ask about fluids, airway, contraindications, transfer criteria…"
-          className="w-full resize-none rounded-xl border border-ink-100 bg-white px-3 py-2 text-[13px] text-ink-900 placeholder:text-ink-400 focus:border-nav-400 focus:outline-none dark:border-[#26303d] dark:bg-[#0d1117] dark:text-[#eef2f6] dark:placeholder:text-[#64748b]"
-        />
-        <div className="flex items-center justify-between gap-2">
-          <BurnPhotoUploader
-            key={uploaderKey}
-            variant="compact"
-            caseContext={caseInput ?? undefined}
-            value={null}
-            onChange={() => undefined}
-            onImageReady={setPendingImage}
-            disabled={busy}
-          />
-          <Button type="submit" variant="primary" size="sm" disabled={busy || !draft.trim()}>
-            Send
+          <Button type="button" variant="emergency" size="sm" onClick={() => setVoiceOpen(true)}>
+            <PhoneIcon className="h-4 w-4" /> BurnRoute Agent
           </Button>
         </div>
-      </form>
 
-      <VoiceCallModal
-        open={voiceOpen}
-        onClose={() => setVoiceOpen(false)}
-        caseId={caseId}
-        caseInput={caseInput ?? undefined}
-        triageBundle={triage}
-        visualObservation={visualObservation}
-        onOpenSource={(p, q) => onOpenPassage(p, q)}
-      />
-    </div>
-  );
-}
-
-function AssistantMessage({
-  turn,
-  speaking,
-  onReadAloud,
-  onFollowUp,
-  onOpenPassage,
-}: {
-  turn: AssistantTurn;
-  speaking: boolean;
-  onReadAloud: () => void;
-  onFollowUp: (q: string) => void;
-  onOpenPassage: (passage: SnapshotPassage, quote?: string, snapshot?: EvidenceSnapshot) => void;
-}) {
-  const r = turn.response;
-  if (!r) {
-    return (
-      <div className="rounded-clinical border border-stop-200 bg-stop-50 p-3 text-[12px] text-stop-800 dark:border-stop-700/60 dark:bg-stop-800/20 dark:text-stop-100">
-        {turn.content} {turn.error && <span className="font-mono text-[11px]">({turn.error})</span>}
-      </div>
-    );
-  }
-  const openByNum = (sourceNum: number, quote?: string) => {
-    const p = r.snapshot.passages.find((x) => x.sourceNum === sourceNum);
-    if (p) onOpenPassage(p, quote, r.snapshot);
-  };
-  return (
-    <div className="space-y-2.5 rounded-clinical border border-ink-100 bg-white p-3.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {r.abstained ? (
-            <Badge tone="warn" size="sm">Abstained — insufficient verified evidence</Badge>
-          ) : (
-            <Badge tone="go" size="sm">Verified · {r.claims.length} cited claims</Badge>
+        {/* Transcript */}
+        <div className="space-y-3">
+          {turns.length === 0 && (
+            <div className="rounded-clinical border border-dashed border-ink-200 bg-canvas-50 p-4 dark:border-[#2a3444] dark:bg-[#131820]">
+              <div className="text-[13px] font-semibold text-ink-800 dark:text-[#eef2f6]">Ask BurnRoute Agent</div>
+              <p className="mt-1 text-[12px] text-ink-600 dark:text-[#94a3b8]">
+                Answers cite verbatim protocol text [n] or show AST-verified math. If the corpus does not support an answer, the
+                copilot abstains.
+              </p>
+            </div>
           )}
-          {r.mathReceipt?.status === "verified_computed" && <Badge tone="go" size="sm">AST Math Verified</Badge>}
-          {r.mathReceipt?.status === "abstained_missing_weight" && <Badge tone="warn" size="sm">Weight Pending</Badge>}
+          {turns.map((t) =>
+            t.role === "user" ? (
+              <div key={t.id} className="flex justify-end">
+                <div className="max-w-[85%] space-y-1.5 rounded-2xl bg-nav-600 px-3.5 py-2.5 text-[13px] text-white">
+                  {t.photoPreview && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={t.photoPreview} alt="Attached burn photo" className="h-20 w-20 rounded-lg object-cover" />
+                  )}
+                  <div className="whitespace-pre-wrap">{t.content}</div>
+                </div>
+              </div>
+            ) : (
+              <AssistantMessage
+                key={t.id}
+                turn={t}
+                speechStatus={speechState?.turnId === t.id ? speechState.status : "idle"}
+                onReadAloud={() => void readAloud(t)}
+                onFollowUp={(q) => void send(q)}
+                onOpenPassage={onOpenPassage}
+              />
+            ),
+          )}
+          {busy && (
+            <div className="flex items-center gap-2 rounded-xl border border-ink-100 bg-white px-3 py-2 text-[12px] text-ink-600 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1]">
+              <SparklesIcon className="h-3.5 w-3.5 animate-pulse text-nav-600 dark:text-nav-500" /> Planning tools, retrieving evidence and verifying
+              spans…
+            </div>
+          )}
+          <div ref={bottomRef} />
         </div>
-        <button
-          type="button"
-          onClick={onReadAloud}
-          className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-700 hover:bg-ink-50 dark:border-[#26303d] dark:bg-[#18202c] dark:text-[#cbd5e1] dark:hover:bg-[#222c3a]"
-        >
-          <PlayIcon className="h-3 w-3" /> {speaking ? "Stop" : "Read aloud"}
-        </button>
-      </div>
-      <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-900 dark:text-[#eef2f6]">{r.answer}</div>
-      {r.mathReceipt && <MathReceiptCompact receipt={r.mathReceipt} onOpenSource={openByNum} />}
-      {r.claims.length > 0 && (
-        <div className="space-y-2">
-          {r.claims.map((c) => (
-            <CitedResponseCard key={c.id} claim={c} onOpenSource={openByNum} />
-          ))}
-        </div>
-      )}
-      <ToolTraceAccordion response={r} />
-      <WithheldAccordion claims={r.withheldClaims} />
-      {r.followUpPrompts.length > 0 && (
+
+        {/* Starter chips */}
         <div className="flex flex-wrap gap-1.5">
-          {r.followUpPrompts.map((q) => (
+          {chips.map((c) => (
             <button
-              key={q}
+              key={c}
               type="button"
-              onClick={() => onFollowUp(q)}
-              className="rounded-full border border-nav-200 bg-nav-50 px-2.5 py-0.5 text-[11px] font-medium text-nav-800 hover:bg-nav-100 dark:border-nav-700/60 dark:bg-nav-900/40 dark:text-nav-100 dark:hover:bg-nav-900/60"
+              disabled={busy}
+              onClick={() => void send(c)}
+              className="rounded-full border border-ink-200 bg-white px-3 py-1 text-[12px] font-medium text-ink-700 hover:border-nav-300 hover:bg-nav-50 disabled:opacity-50 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#cbd5e1] dark:hover:border-nav-500/60 dark:hover:bg-[#1a2230]"
             >
-              {q}
+              {c}
             </button>
           ))}
         </div>
-      )}
-      <div className="text-[10px] text-ink-400 dark:text-[#838d97]">{r.disclaimer}</div>
-    </div>
-  );
-}
+
+        {/* Composer */}
+        <form
+          className="space-y-2 rounded-clinical border border-ink-100 bg-white p-2.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send(draft);
+          }}
+        >
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void send(draft);
+              }
+            }}
+            rows={2}
+            maxLength={2000}
+            placeholder="Ask about fluids, airway, contraindications, transfer criteria…"
+            className="w-full resize-none rounded-xl border border-ink-100 bg-white px-3 py-2 text-[13px] text-ink-900 placeholder:text-ink-400 focus:border-nav-400 focus:outline-none dark:border-[#26303d] dark:bg-[#0d1117] dark:text-[#eef2f6] dark:placeholder:text-[#64748b]"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <BurnPhotoUploader
+              key={uploaderKey}
+              variant="compact"
+              caseContext={caseInput ?? undefined}
+              value={null}
+              onChange={() => undefined}
+              onImageReady={setPendingImage}
+              disabled={busy}
+            />
+            <Button type="submit" variant="primary" size="sm" disabled={busy || !draft.trim()}>
+              Send
+            </Button>
+          </div>
+        </form>
+
+        <VoiceCallModal
+          open={voiceOpen}
+          onClose={() => setVoiceOpen(false)}
+          caseId={caseId}
+          caseInput={caseInput ?? undefined}
+          triageBundle={triage}
+          visualObservation={visualObservation}
+          onOpenSource={(p, q) => onOpenPassage(p, q)}
+        />
+      </div>
+    );
+  }
+
+  function AssistantMessage({
+    turn,
+    speechStatus,
+    onReadAloud,
+    onFollowUp,
+    onOpenPassage,
+  }: {
+    turn: AssistantTurn;
+    speechStatus: "idle" | "loading" | "playing";
+    onReadAloud: () => void;
+    onFollowUp: (q: string) => void;
+    onOpenPassage: (passage: SnapshotPassage, quote?: string, snapshot?: EvidenceSnapshot) => void;
+  }) {
+    const r = turn.response;
+    if (!r) {
+      return (
+        <div className="rounded-clinical border border-stop-200 bg-stop-50 p-3 text-[12px] text-stop-800 dark:border-stop-700/60 dark:bg-stop-800/20 dark:text-stop-100">
+          {turn.content} {turn.error && <span className="font-mono text-[11px]">({turn.error})</span>}
+        </div>
+      );
+    }
+    const openByNum = (sourceNum: number, quote?: string) => {
+      const p = r.snapshot.passages.find((x) => x.sourceNum === sourceNum);
+      if (p) onOpenPassage(p, quote, r.snapshot);
+    };
+    return (
+      <div className="space-y-2.5 rounded-clinical border border-ink-100 bg-white p-3.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {r.abstained ? (
+              <Badge tone="warn" size="sm">Abstained — insufficient verified evidence</Badge>
+            ) : (
+              <Badge tone="go" size="sm">Verified · {r.claims.length} cited claims</Badge>
+            )}
+            {r.mathReceipt?.status === "verified_computed" && <Badge tone="go" size="sm">AST Math Verified</Badge>}
+            {r.mathReceipt?.status === "abstained_missing_weight" && <Badge tone="warn" size="sm">Weight Pending</Badge>}
+          </div>
+          <button
+            type="button"
+            onClick={onReadAloud}
+            className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-700 hover:bg-ink-50 dark:border-[#26303d] dark:bg-[#18202c] dark:text-[#cbd5e1] dark:hover:bg-[#222c3a]"
+          >
+            <PlayIcon className={`h-3 w-3 ${speechStatus === "loading" ? "animate-pulse" : ""}`} />{" "}
+            {speechStatus === "loading" ? "Loading…" : speechStatus === "playing" ? "Stop" : "Read aloud"}
+          </button>
+        </div>
+        <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-900 dark:text-[#eef2f6]">{r.answer}</div>
+        {r.mathReceipt && <MathReceiptCompact receipt={r.mathReceipt} onOpenSource={openByNum} />}
+        {r.claims.length > 0 && (
+          <div className="space-y-2">
+            {r.claims.map((c) => (
+              <CitedResponseCard key={c.id} claim={c} onOpenSource={openByNum} />
+            ))}
+          </div>
+        )}
+        <ToolTraceAccordion response={r} />
+        <WithheldAccordion claims={r.withheldClaims} />
+        {r.followUpPrompts.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {r.followUpPrompts.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => onFollowUp(q)}
+                className="rounded-full border border-nav-200 bg-nav-50 px-2.5 py-0.5 text-[11px] font-medium text-nav-800 hover:bg-nav-100 dark:border-nav-700/60 dark:bg-nav-900/40 dark:text-nav-100 dark:hover:bg-nav-900/60"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="text-[10px] text-ink-400 dark:text-[#838d97]">{r.disclaimer}</div>
+      </div>
+    );
+  }
