@@ -484,7 +484,9 @@ function runAbaTool(ctx: TurnContext): ToolOutput {
   if (!ctx.hasClinicalCase) {
     return {
       summary: "No active case — age, %TBSA and mechanism are needed to evaluate ABA referral criteria.",
-      passages: abaCriteriaPassages(),
+      // Without a case the criteria text only helps a question about the criteria;
+      // on other transfer questions ("what does statute 144.606 say…") it is noise.
+      passages: ABA_CRITERIA_QUESTION_RX.test(ctx.message) ? abaCriteriaPassages() : undefined,
     };
   }
   const aba = classifyAbaCriteria(ctx.caseInput);
