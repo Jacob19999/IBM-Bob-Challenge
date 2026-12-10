@@ -1,0 +1,75 @@
+# Claude
+.claude/settings.local.json
+
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+
+# Env
+.env
+.env.local
+.env.*.local
+.env*.local
+env.local
+env.*.local
+!.env.example
+
+# Coverage
+coverage/
+*.lcov
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# AWS CDK
+cdk.out/
+cdk.context.json
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# Supabase
+supabase/.temp/
+supabase/.branches/
+
+# Data (large reference files)
+data/nird-seed/*.csv
+!data/nird-seed/.gitkeep
+
+# OSRM
+*.osm.pbf
+*.osrm*
+.claude/
+
+# Clinical corpus raw downloads & large GPU archives
+data/clinical-corpus/raw/
+data/clinical-corpus/triaggent_gpu_kit.tar.gz
+data/clinical-corpus/graph/passage_embeddings*.npy
+
+# Vercel local links & Python corpus virtualenv
+.vercel/
+**/.vercel/
+scripts/corpus/.venv/
+**/__pycache__/
+

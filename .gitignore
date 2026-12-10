@@ -1,9 +1,50 @@
-# Triaggent is its own repo (eatingcereal/BurnRoute.ai); keep it out of this one
-triaggent/
+# Agent / editor metadata (local workspace rules)
+.agents/
+.cursor/
+.kiro/
+.claude/
+AGENTS.md
+CLAUDE.md
 
-node_modules/
-.env
-.env.*
-!.env.example
+# Secrets & local envs
+**/.env
+**/.env.local
+**/.env.*.local
+**/.env*.local
+!**/.env.example
+
+# Vercel local links
+.vercel/
+**/.vercel/
+
+# Node / Next.js / Turbo build outputs
+**/node_modules/
+**/.next/
+**/.turbo/
+**/dist/
+**/out/
+**/*.tsbuildinfo
+.pnpm-store/
+*.log
+
+# Python corpus virtualenv & caches
+triaggent/scripts/corpus/.venv/
+**/__pycache__/
+
+# Large offline corpus/raw data & IaC/OSRM artifacts
+triaggent/data/nird-seed/*.csv
+!triaggent/data/nird-seed/.gitkeep
+triaggent/data/clinical-corpus/raw/
+triaggent/data/clinical-corpus/triaggent_gpu_kit.tar.gz
+triaggent/data/clinical-corpus/graph/passage_embeddings*.npy
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+cdk.out/
+cdk.context.json
+*.osm.pbf
+*.osrm*
+
 .DS_Store
 Thumbs.db

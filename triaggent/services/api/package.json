@@ -1,0 +1,27 @@
+{
+  "name": "@triaggent/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist .turbo"
+  },
+  "dependencies": {
+    "@aws-lambda-powertools/logger": "^2.33.0",
+    "@triaggent/capability-registry": "workspace:*",
+    "@triaggent/criteria-pack-burn": "workspace:*",
+    "@triaggent/routing-engine": "workspace:*",
+    "@triaggent/shared": "workspace:*",
+    "@triaggent/transport": "workspace:*",
+    "@triaggent/voice-agents": "workspace:*",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.146",
+    "@types/node": "^22.10.1",
+    "typescript": "^5.6.3"
+  }
+}
