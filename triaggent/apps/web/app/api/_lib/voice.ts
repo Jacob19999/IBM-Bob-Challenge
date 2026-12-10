@@ -107,7 +107,10 @@ export async function synthesizeSpeech(text: string, timeoutMs = 20_000): Promis
         signal: AbortSignal.timeout(timeoutMs),
       },
     );
-    if (!res.ok) return fallback;
+    if (!res.ok) {
+      console.warn(`[voice] ElevenLabs TTS returned HTTP ${res.status}; falling back to browser speech`);
+      return fallback;
+    }
     const buf = Buffer.from(await res.arrayBuffer());
     return { ttsProvider: "elevenlabs", audioBase64: buf.toString("base64"), mimeType: "audio/mpeg" };
   } catch {

@@ -13,41 +13,96 @@ export interface SpeechHandle {
 }
 
 let active: SpeechHandle | null = null;
+let playbackSeq = 0;
+let activeAbort: AbortController | null = null;
+
+const MAX_TTS_CACHE = 24;
+const TTS_CACHE = new Map<string, { audioBase64: string; mimeType: string }>();
 
 export function stopSpeaking(): void {
+  playbackSeq += 1;
+  activeAbort?.abort();
+  activeAbort = null;
   active?.stop();
   active = null;
   if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
+function waitForVoices(timeoutMs = 350): Promise<SpeechSynthesisVoice[]> {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return Promise.resolve([]);
+  }
+  const existing = window.speechSynthesis.getVoices();
+  if (existing.length > 0) return Promise.resolve(existing);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.speechSynthesis.removeEventListener?.("voiceschanged", onVoices);
+      resolve(window.speechSynthesis.getVoices());
+    };
+    const onVoices = () => finish();
+    window.speechSynthesis.addEventListener?.("voiceschanged", onVoices);
+    window.setTimeout(finish, timeoutMs);
+  });
+}
+
+function pickByTiers(
+  pool: SpeechSynthesisVoice[],
+  tiers: ReadonlyArray<(v: SpeechSynthesisVoice) => boolean>,
+): SpeechSynthesisVoice | null {
+  for (const match of tiers) {
+    const found = pool.find(match);
+    if (found) return found;
+  }
+  return null;
+}
+
 function pickVoiceForRole(role?: SpeechRole): { voice: SpeechSynthesisVoice | null; pitch: number; rate: number } {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-    return { voice: null, pitch: 1, rate: 1.02 };
+    return { voice: null, pitch: 1, rate: 1.0 };
   }
   const voices = window.speechSynthesis.getVoices();
   const english = voices.filter((v) => /^en/i.test(v.lang));
   const pool = english.length > 0 ? english : voices;
   if (role === "hospital") {
     const preferred =
-      pool.find((v) => /aria|jenny|samantha|victoria|zira|karen|google us english/i.test(v.name)) ??
+      pickByTiers(pool, [
+        (v) => /microsoft.*(aria|jenny|emma|ava|sonia).*online.*natural/i.test(v.name),
+        (v) => /online.*natural|\bnatural\b/i.test(v.name),
+        (v) => /google us english|samantha|victoria|karen|serena/i.test(v.name),
+        (v) => !/david|mark|desktop|espeak/i.test(v.name),
+      ]) ??
       pool[1] ??
       pool[0] ??
       null;
-    return { voice: preferred, pitch: 1.06, rate: 1.0 };
+    return { voice: preferred, pitch: 1.04, rate: 1.0 };
   }
   if (role === "clinician") {
     const preferred =
-      pool.find((v) => /guy|david|mark|alex|daniel/i.test(v.name)) ??
+      pickByTiers(pool, [
+        (v) => /microsoft.*(andrew|brian|guy|ryan).*online.*natural/i.test(v.name),
+        (v) => /online.*natural|\bnatural\b/i.test(v.name),
+        (v) => /google uk english male|daniel|alex|aaron/i.test(v.name),
+        (v) => !/zira|desktop|espeak/i.test(v.name),
+      ]) ??
       pool[2] ??
       pool[0] ??
       null;
-    return { voice: preferred, pitch: 0.94, rate: 1.02 };
+    return { voice: preferred, pitch: 0.96, rate: 1.0 };
   }
   const preferred =
-    pool.find((v) => /google us english|natural|david|mark|samantha/i.test(v.name)) ??
+    pickByTiers(pool, [
+      (v) => /microsoft.*(ava|aria|andrew|emma|brian|jenny|guy).*online.*natural/i.test(v.name),
+      (v) => /online.*natural|\bnatural\b/i.test(v.name),
+      (v) => /google us english|google uk english/i.test(v.name),
+      (v) => /samantha|ava|allison|serena|daniel|alex|aaron|nicky/i.test(v.name),
+      (v) => !/david|mark|zira|desktop|espeak/i.test(v.name),
+    ]) ??
     pool[0] ??
     null;
-  return { voice: preferred, pitch: 1.0, rate: 1.04 };
+  return { voice: preferred, pitch: 1.0, rate: 1.0 };
 }
 
 export function browserSpeak(
@@ -96,16 +151,24 @@ export function browserSpeak(
 
 export function playAudioBase64(base64: string, mimeType = "audio/mpeg"): SpeechHandle {
   const audio = new Audio(`data:${mimeType};base64,${base64}`);
+  let settled = false;
+  let finish = () => undefined;
   const done = new Promise<void>((resolve) => {
-    audio.onended = () => resolve();
-    audio.onerror = () => resolve();
-    audio.onpause = () => resolve();
+    finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    audio.onended = finish;
+    audio.onerror = finish;
+    audio.onpause = finish;
   });
-  void audio.play().catch(() => undefined);
+  void audio.play().catch(finish);
   return {
     stop: () => {
       audio.pause();
       audio.src = "";
+      finish();
     },
     done,
     provider: "elevenlabs",
@@ -115,29 +178,72 @@ export function playAudioBase64(base64: string, mimeType = "audio/mpeg"): Speech
 /** Speak text with the best available engine. */
 export async function speak(
   text: string,
-  opts: { onSentence?: (index: number) => void; sentences?: string[]; role?: SpeechRole } = {},
+  opts: {
+    onSentence?: (index: number) => void;
+    sentences?: string[];
+    role?: SpeechRole;
+    onStateChange?: (state: "loading" | "playing") => void;
+  } = {},
 ): Promise<SpeechHandle> {
   stopSpeaking();
+  const seq = playbackSeq;
   // Use browser voice differentiation for simulated hospital turns so the
   // receiving hospital coordinator sounds distinct from the Triaggent agent.
   if (opts.role !== "hospital") {
+    const cacheKey = text.slice(0, 1800);
+    const cached = TTS_CACHE.get(cacheKey);
+    if (cached) {
+      TTS_CACHE.delete(cacheKey);
+      TTS_CACHE.set(cacheKey, cached);
+      opts.onStateChange?.("playing");
+      active = playAudioBase64(cached.audioBase64, cached.mimeType);
+      return active;
+    }
+
+    opts.onStateChange?.("loading");
+    const controller = new AbortController();
+    activeAbort = controller;
     try {
       const res = await fetch("/api/voice/tts", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: text.slice(0, 1800) }),
+        body: JSON.stringify({ text: cacheKey }),
+        signal: controller.signal,
       });
+      if (seq !== playbackSeq) {
+        return { stop: () => undefined, done: Promise.resolve(), provider: "none" };
+      }
       if (res.ok) {
         const json = (await res.json()) as { audioBase64: string | null; mimeType: string | null };
+        if (seq !== playbackSeq) {
+          return { stop: () => undefined, done: Promise.resolve(), provider: "none" };
+        }
         if (json.audioBase64) {
-          active = playAudioBase64(json.audioBase64, json.mimeType ?? "audio/mpeg");
+          const mimeType = json.mimeType ?? "audio/mpeg";
+          if (TTS_CACHE.size >= MAX_TTS_CACHE) {
+            const oldestKey = TTS_CACHE.keys().next().value;
+            if (oldestKey !== undefined) TTS_CACHE.delete(oldestKey);
+          }
+          TTS_CACHE.set(cacheKey, { audioBase64: json.audioBase64, mimeType });
+          opts.onStateChange?.("playing");
+          active = playAudioBase64(json.audioBase64, mimeType);
           return active;
         }
       }
     } catch {
+      if (seq !== playbackSeq) {
+        return { stop: () => undefined, done: Promise.resolve(), provider: "none" };
+      }
       /* fall through to browser speech */
+    } finally {
+      if (activeAbort === controller) activeAbort = null;
     }
   }
+  await waitForVoices();
+  if (seq !== playbackSeq) {
+    return { stop: () => undefined, done: Promise.resolve(), provider: "none" };
+  }
+  opts.onStateChange?.("playing");
   active = browserSpeak(text, opts);
   return active;
 }
