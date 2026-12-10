@@ -167,6 +167,9 @@ export function GuidedTour({
   const mobileOffset = pathname === "/intake"
     ? "bottom-[calc(6rem+env(safe-area-inset-bottom))]"
     : "bottom-[calc(4rem+env(safe-area-inset-bottom))]";
+  const desktopSide = step.waitFor === "rank"
+    ? "md:left-5 md:right-auto md:ml-0"
+    : "md:left-auto md:right-5";
 
   return (
     <resultViewContext.Provider value={open && onStepPage ? step.view : undefined}>
@@ -176,7 +179,7 @@ export function GuidedTour({
         onKeyDown={(event) => {
           if (event.key === "Escape") finish();
         }}
-        className={`fixed inset-x-3 ${mobileOffset} z-40 ml-auto w-auto max-w-sm overflow-hidden rounded-card border border-ink-200 bg-white shadow-2xl dark:border-[#354253] dark:bg-[#131820] md:bottom-5 md:left-auto md:right-5 md:w-[368px]`}
+        className={`fixed inset-x-3 ${mobileOffset} ${desktopSide} z-40 ml-auto w-auto max-w-sm overflow-hidden rounded-card border border-ink-200 bg-white shadow-2xl dark:border-[#354253] dark:bg-[#131820] md:bottom-5 md:w-[368px]`}
       >
         <div
           role="progressbar"
