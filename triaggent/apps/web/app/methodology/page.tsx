@@ -67,8 +67,9 @@ export default function MethodologyPage() {
         </h1>
         <p className="mt-4 max-w-3xl text-[15px] leading-relaxed text-ink-600 sm:text-[17px]">
           BurnRoute pairs deterministic American Burn Association transfer rules (B01–B17) with
-          road-routed OSRM ground times, weather-gated HEMS air modeling, and an offline-indexed
-          Verified Clinical RAG copilot backed by exact character-offset citations.
+          nationwide road routing (Amazon Location Routes v2, OSRM, and a labeled Haversine 1.28× fallback),
+          weather-gated HEMS air modeling, and an offline-indexed Verified Clinical RAG copilot backed by
+          exact character-offset citations.
         </p>
 
         {/* Action row — includes interactive Technical Architecture modal button */}
@@ -240,18 +241,21 @@ export default function MethodologyPage() {
               </div>
               <div>
                 <SectionLabel>Ground</SectionLabel>
-                <h3 className="font-display text-[18px] font-semibold text-ink-900">OSRM road routing</h3>
+                <h3 className="font-display text-[18px] font-semibold text-ink-900">
+                  Amazon Location + OSRM + Haversine 1.28×
+                </h3>
               </div>
             </div>
             <p className="mt-4 text-[14px] leading-relaxed text-ink-500">
-              Driving time and mileage come from OSRM over the live OpenStreetMap road network. If
-              OSRM is unreachable, BurnRoute falls back cleanly to Haversine road-factor estimation and
-              labels the fallback tier explicitly.
+              Driving time and mileage come from Amazon Location Service Routes v2 across all 50 US
+              states (with OSRM fallback). If live road routers are unreachable, BurnRoute falls back
+              cleanly to a 1.28× Haversine road-factor estimate and labels the fallback tier directly
+              on the recommendation card.
             </p>
             <ul className="mt-4 space-y-2 text-[13px] text-ink-600">
-              <BulletRow>Real road network, turn-by-turn feasible</BulletRow>
-              <BulletRow>Baseline mode for every triage case</BulletRow>
-              <BulletRow>Explicitly flags <code className="font-mono text-[11px]">routingSource</code> on every candidate</BulletRow>
+              <BulletRow>All 50 US states via Amazon Location Routes v2</BulletRow>
+              <BulletRow>OSRM secondary road-network fallback</BulletRow>
+              <BulletRow>Explicitly flags <code className="font-mono text-[11px]">routingSource</code> (including <code className="font-mono text-[11px]">Fallback · Haversine</code>)</BulletRow>
             </ul>
           </Card>
 
@@ -329,7 +333,7 @@ export default function MethodologyPage() {
             <WorkflowRow
               n={3}
               icon={<MapPinIcon className="h-5 w-5" />}
-              title="Parallel ground (OSRM) + air (HEMS) routing"
+              title="Parallel ground (AWS Location / OSRM / Haversine) + air (HEMS) routing"
               body="Up to 5 candidates receive road ETAs and weather/coverage-gated air ETAs simultaneously."
             />
             <WorkflowRow

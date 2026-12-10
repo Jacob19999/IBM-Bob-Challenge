@@ -2870,6 +2870,15 @@ function PrimaryRecommendation({
           when air minutes are available or when the ranker blocked air —
           keeps the card quiet when air is simply irrelevant. */}
       <AirStateChip breakdown={bd} transportMode={c.transportMode} />
+      {bd?.routingSource === "Haversine" && (
+        <div className="mt-2 flex items-start gap-2 rounded-xl border border-warn-200 bg-warn-50 px-3 py-2 text-[12px] text-warn-900">
+          <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-warn-700" />
+          <span>
+            <strong className="font-semibold">Estimated ground ETA (Haversine 1.28× fallback):</strong>{" "}
+            Live road routing was unavailable for this route. Confirm actual drive time with EMS dispatch.
+          </span>
+        </div>
+      )}
       {(airMinutes !== null || airKnownUnavailable) && (
         <AirModeCaveat className="mt-2" />
       )}
@@ -3171,27 +3180,32 @@ function TransportStat({
       )}
       {/* Spec §3.4 "routing source" line — made visible on the card so the
           dispatcher can see whether the ground number came from a live
-          OSRM response or a haversine fallback. Air hides this: the HEMS
+          road router or a Haversine fallback. Air hides this: the HEMS
           model is always the same great-circle calc. */}
       {mode === "ground" && breakdown?.routingSource && (
-        <span
-          className={`text-[10px] font-bold uppercase tracking-eyebrow ${
-            breakdown.routingSource === "AWS Location" || breakdown.routingSource === "OSRM"
-              ? recommended
-                ? "text-emergency-600/80"
-                : "text-ink-500"
-              : "text-warn-700"
-          }`}
-          title={
-            breakdown.routingSource === "AWS Location"
-              ? "Routed live via Amazon Location Service"
-              : breakdown.routingSource === "OSRM"
-                ? "Routed live via OSRM"
-                : "Road router unreachable — great-circle haversine fallback"
-          }
-        >
-          Source: {breakdown.routingSource}
-        </span>
+        breakdown.routingSource === "Haversine" ? (
+          <Badge
+            tone="warn"
+            size="sm"
+            icon={<AlertIcon className="h-3 w-3" />}
+            title="Live road router unavailable — estimated via 1.28× Haversine road-factor fallback"
+          >
+            Fallback · Haversine
+          </Badge>
+        ) : (
+          <span
+            className={`text-[10px] font-bold uppercase tracking-eyebrow ${
+              recommended ? "text-emergency-600/80" : "text-ink-500"
+            }`}
+            title={
+              breakdown.routingSource === "AWS Location"
+                ? "Routed live via Amazon Location Service"
+                : "Routed live via OSRM"
+            }
+          >
+            Source: {breakdown.routingSource}
+          </span>
+        )
       )}
       <TransportBreakdownTooltip
         mode={mode}
@@ -3243,27 +3257,41 @@ function TransportBreakdownTooltip({
       {mode === "ground" ? (
         <dl className="space-y-1.5 text-[12px] text-ink-700">
           <BreakdownRow
-            label="Road distance"
+            label={breakdown?.routingSource === "Haversine" ? "Est. road distance (1.28×)" : "Road distance"}
             value={typeof miles === "number" ? `${miles} mi` : "—"}
           />
           <BreakdownRow
             label="Driving time"
             value={minutes !== null ? `${minutes} min` : "—"}
           />
-          <BreakdownRow
-            label="Traffic"
-            value={
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  aria-hidden
-                  className="inline-block h-2 w-2 rounded-full bg-[#34a853]"
-                />
-                <span className="text-[#188038]">Light</span>
-              </span>
-            }
-          />
+          {breakdown?.routingSource === "Haversine" ? (
+            <BreakdownRow
+              label="Mode"
+              value={
+                <span className="inline-flex items-center gap-1.5 font-semibold text-warn-800">
+                  <span aria-hidden className="inline-block h-2 w-2 rounded-full bg-warn-500" />
+                  <span>Fallback · Haversine 1.28×</span>
+                </span>
+              }
+            />
+          ) : (
+            <BreakdownRow
+              label="Traffic"
+              value={
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden
+                    className="inline-block h-2 w-2 rounded-full bg-[#34a853]"
+                  />
+                  <span className="text-[#188038]">Light</span>
+                </span>
+              }
+            />
+          )}
           <div className="mt-2 border-t border-ink-100 pt-2 text-[11px] text-ink-500">
-            Source: {breakdown?.routingSource ?? "AWS Location / OSRM"}.
+            {breakdown?.routingSource === "Haversine"
+              ? "Live road router unavailable — confirm drive time with EMS dispatch."
+              : `Source: ${breakdown?.routingSource ?? "AWS Location / OSRM"}.`}
           </div>
         </dl>
       ) : (
@@ -3688,9 +3716,18 @@ function BackupCard({
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-ink-500">
               {displayedSub && <span className="tabular-nums">{displayedSub}</span>}
               {mode === "ground" && bd?.routingSource && (
-                <span className="font-semibold uppercase tracking-eyebrow">
-                  {bd.routingSource}
-                </span>
+                bd.routingSource === "Haversine" ? (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full border border-warn-200 bg-warn-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-eyebrow text-warn-800"
+                    title="Estimated via 1.28× Haversine road-factor fallback"
+                  >
+                    Fallback · Haversine
+                  </span>
+                ) : (
+                  <span className="font-semibold uppercase tracking-eyebrow">
+                    {bd.routingSource}
+                  </span>
+                )
               )}
               <span>
                 <span className="font-semibold uppercase tracking-eyebrow">Signal:</span> {signal}

@@ -20,7 +20,8 @@ export async function osrmRoute(
 ): Promise<OsrmRoute | null> {
   const coords = `${from.lng},${from.lat};${to.lng},${to.lat}`;
   const url = `${baseUrl.replace(/\/$/, "")}/route/v1/driving/${coords}?overview=false&alternatives=false&steps=false`;
-  const res = await fetch(url, { signal });
+  const effectiveSignal = signal ?? AbortSignal.timeout(4500);
+  const res = await fetch(url, { signal: effectiveSignal });
   if (!res.ok) return null;
   const data = (await res.json()) as OsrmResponse;
   if (data.code !== "Ok" || !data.routes?.length) return null;

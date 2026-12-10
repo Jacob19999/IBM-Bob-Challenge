@@ -181,7 +181,7 @@ function SystemArchTab() {
           },
           {
             name: "Clinical Command Tabs",
-            detail: "Tab 1 Routing & Transport (OSRM/HEMS + Leaflet), Tab 2 Source-Cited Copilot, Tab 3 Protocol Graph & Verification Receipt.",
+            detail: "Tab 1 Routing & Transport (AWS Location/OSRM/HEMS + Leaflet), Tab 2 Source-Cited Copilot, Tab 3 Protocol Graph & Verification Receipt.",
           },
           {
             name: "Source Span Reader & Ops",
@@ -230,7 +230,7 @@ function SystemArchTab() {
             },
             {
               name: "Dual-Mode Transport",
-              detail: "OSRM live road duration vs HEMS air model (135 KTAS + 37 min overhead), gated by NOAA METAR weather.",
+              detail: "Amazon Location Routes v2 (all 50 states) -> OSRM -> Haversine 1.28x fallback vs HEMS air model (135 KTAS + 37 min overhead), gated by NOAA METAR weather.",
             },
           ]}
         />
@@ -354,9 +354,9 @@ function ResilienceTab() {
       tier: "Resilient MN Fallback",
     },
     {
-      dep: "OSRM Road Routing",
-      normal: "Turn-by-turn road duration & distance over OpenStreetMap road network.",
-      fallback: "Haversine road-factor estimation labeled explicitly as routingSource: 'Haversine'.",
+      dep: "Amazon Location / OSRM Road Routing",
+      normal: "Turn-by-turn nationwide road duration & distance via Amazon Location Routes v2 (with OSRM fallback).",
+      fallback: "1.28× Haversine road-factor estimation surfaced explicitly in UI as 'Fallback · Haversine'.",
       tier: "Labeled Fallback",
     },
     {
