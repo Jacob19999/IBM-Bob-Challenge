@@ -5,6 +5,11 @@ import { UUID_RE } from "../_lib/capacity-sim";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+};
 
 // Polled by IntakeForm & HospitalCallModal while a live Retell capacity call
 // is in flight. Returns the freshest non-expired capacity_signals row per hospital.
@@ -18,14 +23,17 @@ export async function GET(req: Request) {
     .slice(0, 20);
 
   if (ids.length === 0) {
-    return NextResponse.json({ signals: [] });
+    return NextResponse.json({ signals: [] }, { headers: NO_STORE_HEADERS });
   }
 
   const uuidIds = ids.filter((id) => UUID_RE.test(id));
   if (!hasSupabaseServiceConfig() || uuidIds.length === 0) {
-    return NextResponse.json({
-      signals: ids.map((hid) => ({ hospital_id: hid, available: null, source: null })),
-    });
+    return NextResponse.json(
+      {
+        signals: ids.map((hid) => ({ hospital_id: hid, available: null, source: null })),
+      },
+      { headers: NO_STORE_HEADERS },
+    );
   }
 
   try {
@@ -44,13 +52,16 @@ export async function GET(req: Request) {
       if (!byHid.has(hid)) byHid.set(hid, row as Record<string, unknown>);
     }
 
-    return NextResponse.json({
-      signals: ids.map((hid) => byHid.get(hid) ?? { hospital_id: hid, available: null, source: null }),
-    });
+    return NextResponse.json(
+      {
+        signals: ids.map((hid) => byHid.get(hid) ?? { hospital_id: hid, available: null, source: null }),
+      },
+      { headers: NO_STORE_HEADERS },
+    );
   } catch (err) {
     return NextResponse.json(
       { error: "capacity fetch failed", detail: err instanceof Error ? err.message : String(err) },
-      { status: 500 },
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 }

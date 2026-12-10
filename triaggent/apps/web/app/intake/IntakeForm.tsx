@@ -529,6 +529,24 @@ export function IntakeForm() {
   const [prenotifByHospitalId, setPrenotifByHospitalId] = useState<
     Record<string, PrenotifCompletePayload>
   >({});
+  const bgCallPollsRef = useRef<Map<string, number>>(new Map());
+
+  const stopBgCallPoll = useCallback((retellCallId: string) => {
+    const timer = bgCallPollsRef.current.get(retellCallId);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      bgCallPollsRef.current.delete(retellCallId);
+    }
+  }, []);
+
+  const clearAllBgCallPolls = useCallback(() => {
+    for (const timer of bgCallPollsRef.current.values()) {
+      window.clearTimeout(timer);
+    }
+    bgCallPollsRef.current.clear();
+  }, []);
+
+  useEffect(() => () => clearAllBgCallPolls(), [clearAllBgCallPolls]);
 
   useEffect(() => {
     const syncCallSettings = () => {
@@ -807,12 +825,13 @@ export function IntakeForm() {
     setGeoError(null);
     setActiveCallModal(null);
     setPrenotifByHospitalId({});
+    clearAllBgCallPolls();
     setCacheSavedAt(null);
     clearIntakeCache();
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, []);
+  }, [clearAllBgCallPolls]);
 
   function patientLocationPayload() {
     // Prefer client-resolved coords — server short-circuits {lat,lng} without
@@ -840,11 +859,17 @@ export function IntakeForm() {
   }
 
   const handleCapacityUpdate = useCallback((update: SimulatedCapacityUpdatePayload) => {
+    const targetName = update.hospitalName.trim().toLowerCase();
     setResult((prev) => {
       if (!prev) return prev;
       const pcount = prev.patientCount ?? 1;
       const nextCandidates = prev.candidates.map((c) => {
-        if (c.hospitalId !== update.hospitalId) return c;
+        if (
+          c.hospitalId !== update.hospitalId &&
+          c.name.trim().toLowerCase() !== targetName
+        ) {
+          return c;
+        }
         const sufficient = update.bedsAvailable >= pcount;
         return {
           ...c,
@@ -877,6 +902,82 @@ export function IntakeForm() {
       };
     });
   }, []);
+
+  const startBgLiveCallPoll = useCallback(
+    (info: {
+      retellCallId: string;
+      hospitalId: string;
+      hospitalName: string;
+      callType: HospitalCallType;
+    }) => {
+      stopBgCallPoll(info.retellCallId);
+      if (info.callType === "capacity" || info.callType === "transfer_center") {
+        setResult((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            candidates: prev.candidates.map((c) =>
+              c.hospitalId === info.hospitalId
+                ? { ...c, capacityCallState: "calling" as const }
+                : c,
+            ),
+          };
+        });
+      }
+
+      const deadline = Date.now() + 180_000;
+      const tick = async () => {
+        if (Date.now() > deadline) {
+          bgCallPollsRef.current.delete(info.retellCallId);
+          return;
+        }
+        try {
+          const url = new URL("/api/voice/call-status", window.location.origin);
+          url.searchParams.set("callId", info.retellCallId);
+          url.searchParams.set("hospitalId", info.hospitalId);
+          url.searchParams.set("hospitalName", info.hospitalName);
+          url.searchParams.set("callType", info.callType);
+          url.searchParams.set("_t", String(Date.now()));
+          const res = await fetch(url.toString(), { cache: "no-store" });
+          if (res.ok) {
+            const json = (await res.json()) as {
+              status: "in_progress" | "analyzing" | "completed";
+              capacityUpdate?: SimulatedCapacityUpdatePayload;
+              prenotifOutcome?: string;
+              transcriptTurns?: SimulatedCallTurnPayload[];
+            };
+            if (json.status === "completed") {
+              if (json.capacityUpdate) {
+                handleCapacityUpdate(json.capacityUpdate);
+              }
+              if (json.prenotifOutcome) {
+                setPrenotifByHospitalId((prev) => ({
+                  ...prev,
+                  [info.hospitalId]: {
+                    retellCallId: info.retellCallId,
+                    sentAt: new Date().toISOString(),
+                    destinationKind: "judge_phone",
+                    outcome: json.prenotifOutcome,
+                    turns: json.transcriptTurns,
+                  },
+                }));
+              }
+              bgCallPollsRef.current.delete(info.retellCallId);
+              return;
+            }
+          }
+        } catch {
+          /* continue background polling */
+        }
+        const nextTimer = window.setTimeout(() => void tick(), 3000);
+        bgCallPollsRef.current.set(info.retellCallId, nextTimer);
+      };
+
+      const firstTimer = window.setTimeout(() => void tick(), 3000);
+      bgCallPollsRef.current.set(info.retellCallId, firstTimer);
+    },
+    [handleCapacityUpdate, stopBgCallPoll],
+  );
 
   // Polls /capacity every 4s, up to 90s, merging fresh signals into the
   // candidates. Stops early when every awaiting hospital is resolved or
@@ -1564,9 +1665,8 @@ export function IntakeForm() {
               )}
             </div>
 
-            <label className={`flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-[14px] transition sm:px-4 ${
-              inhalation ? "border-warn-500 bg-warn-50" : "border-ink-200 bg-canvas-50 hover:bg-white"
-            }`}>
+            <label className={`flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-[14px] transition sm:px-4 ${inhalation ? "border-warn-500 bg-warn-50" : "border-ink-200 bg-canvas-50 hover:bg-white"
+              }`}>
               <input
                 type="checkbox"
                 checked={inhalation}
@@ -1875,6 +1975,7 @@ export function IntakeForm() {
             setCallDeliveryMode(trimmed ? "dial_phone" : m);
           }}
           onCapacityUpdate={handleCapacityUpdate}
+          onLiveCallStarted={startBgLiveCallPoll}
           onPrenotifComplete={(payload) =>
             setPrenotifByHospitalId((prev) => ({
               ...prev,

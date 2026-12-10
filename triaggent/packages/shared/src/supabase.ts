@@ -3,12 +3,15 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 let _anon: SupabaseClient | null = null;
 let _service: SupabaseClient | null = null;
 
+const noStoreFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...init, cache: "no-store" } as Parameters<typeof fetch>[1]);
+
 export function supabaseAnon(): SupabaseClient {
   if (_anon) return _anon;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) throw new Error("Supabase anon env vars missing");
-  _anon = createClient(url, key);
+  _anon = createClient(url, key, { global: { fetch: noStoreFetch } });
   return _anon;
 }
 
@@ -17,6 +20,9 @@ export function supabaseService(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Supabase service env vars missing");
-  _service = createClient(url, key, { auth: { persistSession: false } });
+  _service = createClient(url, key, {
+    auth: { persistSession: false },
+    global: { fetch: noStoreFetch },
+  });
   return _service;
 }

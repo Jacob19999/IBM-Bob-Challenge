@@ -187,6 +187,7 @@ export function HospitalCallModal({
   onCapacityUpdate,
   onPrenotifComplete,
   onCallLogged,
+  onLiveCallStarted,
 }: {
   open: boolean;
   embedded?: boolean;
@@ -214,6 +215,12 @@ export function HospitalCallModal({
   onCapacityUpdate?: (update: SimulatedCapacityUpdatePayload) => void;
   onPrenotifComplete?: (payload: PrenotifCompletePayload) => void;
   onCallLogged?: (entry: LoggedCallEntry) => void;
+  onLiveCallStarted?: (info: {
+    retellCallId: string;
+    hospitalId: string;
+    hospitalName: string;
+    callType: HospitalCallType;
+  }) => void;
 }) {
   const [callType, setCallType] = useState<HospitalCallType>(initialCallType);
   const [deliveryMode, setDeliveryMode] = useState<CallDeliveryMode>(
@@ -328,6 +335,20 @@ export function HospitalCallModal({
     setDeflectedBefore(false);
     setListening(false);
     setMicError(null);
+  }, []);
+
+  // Cleanup any in-flight modal timer/audio if the dialog unmounts
+  useEffect(() => {
+    return () => {
+      cancelledRef.current = true;
+      ringStopRef.current?.();
+      stopSpeaking();
+      recRef.current?.abort();
+      if (pollTimerRef.current !== null) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
   }, []);
 
   // Reset when modal closes or target hospital / callType changes
@@ -464,7 +485,8 @@ export function HospitalCallModal({
           url.searchParams.set("hospitalId", hospitalId);
           url.searchParams.set("hospitalName", hospitalName);
           url.searchParams.set("callType", activeType);
-          const res = await fetch(url.toString());
+          url.searchParams.set("_t", String(Date.now()));
+          const res = await fetch(url.toString(), { cache: "no-store" });
           if (res.ok) {
             const json = (await res.json()) as {
               status: "in_progress" | "analyzing" | "completed";
@@ -620,6 +642,12 @@ export function HospitalCallModal({
               `Dialing ${json.maskedPhone ?? "your phone"} via Retell AI for ${hospital.name}${derivedPatientSummary ? ` (${derivedPatientSummary})` : ""}. Answer to speak with the triage agent — the capacity board will update as soon as you hang up.`,
             );
             setBusy(false);
+            onLiveCallStarted?.({
+              retellCallId: json.retellCallId,
+              hospitalId: hospital.id,
+              hospitalName: hospital.name,
+              callType: "transfer_center",
+            });
             pollLiveCallStatus(json.retellCallId, hospital.id, hospital.name, "transfer_center");
             return;
           }
@@ -711,6 +739,12 @@ export function HospitalCallModal({
           );
           setBusy(false);
           if (json.retellCallId) {
+            onLiveCallStarted?.({
+              retellCallId: json.retellCallId,
+              hospitalId: hospital.id,
+              hospitalName: hospital.name,
+              callType: "capacity",
+            });
             pollLiveCallStatus(json.retellCallId, hospital.id, hospital.name, "capacity");
           }
           return;
@@ -857,6 +891,12 @@ export function HospitalCallModal({
         });
         setBusy(false);
         if (json.retellCallId) {
+          onLiveCallStarted?.({
+            retellCallId: json.retellCallId,
+            hospitalId: hospital.id,
+            hospitalName: hospital.name,
+            callType: "prenotify",
+          });
           pollLiveCallStatus(json.retellCallId, hospital.id, hospital.name, "prenotify");
         }
         return;

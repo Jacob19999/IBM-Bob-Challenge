@@ -13,7 +13,19 @@ import { getRetellCall, type RetellCallRecord } from "../../_lib/voice";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 export const maxDuration = 30;
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+};
+
+function jsonNoStore(body: unknown, init?: { status?: number }) {
+  return NextResponse.json(body, {
+    status: init?.status ?? 200,
+    headers: NO_STORE_HEADERS,
+  });
+}
 
 interface CallLogDbRow {
   id: string;
@@ -93,7 +105,7 @@ export async function GET(req: Request) {
   const callTypeParam = (url.searchParams.get("callType") ?? "capacity").trim();
 
   if (!callId) {
-    return NextResponse.json({ error: "callId is required" }, { status: 400 });
+    return jsonNoStore({ error: "callId is required" }, { status: 400 });
   }
 
   // 1. Check Supabase call_log first (populated by webhook)
@@ -104,8 +116,9 @@ export async function GET(req: Request) {
         .from("call_log")
         .select("id, retell_call_id, case_id, hospital_id, call_type, outcome, started_at, ended_at, duration_seconds, raw_webhook")
         .eq("retell_call_id", callId)
-        .maybeSingle();
-      logRow = (data as CallLogDbRow | null) ?? null;
+        .order("ended_at", { ascending: false, nullsFirst: false })
+        .limit(1);
+      logRow = ((data as CallLogDbRow[] | null)?.[0]) ?? null;
     } catch {
       logRow = null;
     }
@@ -149,7 +162,70 @@ export async function GET(req: Request) {
   );
 
   if (!isEnded) {
-    return NextResponse.json({
+    // Secondary fallback: if capacity_signals already received the webhook payload for this callId,
+    // return completed immediately even before Retell's get-call reflects the update.
+    if (effectiveCallType === "capacity" && hasSupabaseServiceConfig() && ctx.resolvedUuid) {
+      try {
+        const { data: sigRows } = await supabaseService()
+          .from("capacity_signals")
+          .select("available, beds_available, confidence, observed_at, expires_at, raw_payload")
+          .eq("hospital_id", ctx.resolvedUuid)
+          .contains("raw_payload", { call_id: callId })
+          .order("observed_at", { ascending: false })
+          .limit(1);
+        const sig = sigRows?.[0] as
+          | {
+              available?: string;
+              beds_available?: number | null;
+              confidence?: number;
+              observed_at?: string;
+              expires_at?: string;
+              raw_payload?: { eta_minutes?: number | null };
+            }
+          | undefined;
+        if (sig && (sig.available === "available" || sig.available === "full")) {
+          const fallbackBeds =
+            typeof sig.beds_available === "number"
+              ? sig.beds_available
+              : sig.available === "full"
+                ? 0
+                : 1;
+          const etaFromPayload =
+            typeof sig.raw_payload?.eta_minutes === "number" ? sig.raw_payload.eta_minutes : null;
+          return jsonNoStore({
+            status: "completed",
+            callId,
+            callType: "capacity",
+            hospitalId: ctx.hospitalId,
+            hospitalName: ctx.name,
+            outcome: sig.available === "available" ? "bed_available" : "no_bed",
+            durationSeconds: null,
+            callSummary: `Live Retell call confirmed ${fallbackBeds} open bed(s).`,
+            transcriptTurns,
+            capacityUpdate: {
+              hospitalId: ctx.hospitalId,
+              hospitalName: ctx.name,
+              tierLabel: ctx.tierProfile.tierLabel,
+              bedTypeLabel: ctx.tierProfile.bedTypeLabel,
+              available: sig.available,
+              bedsAvailable: fallbackBeds,
+              pediatricBedsAvailable: null,
+              etaMinutes: etaFromPayload,
+              confidence: Number(sig.confidence ?? 0.9),
+              coordinatorName: "Phone Respondent",
+              coordinatorRole: `${ctx.tierProfile.tierLabel} (Live Call)`,
+              unitNote: "Confirmed via live Retell AI phone call.",
+              observedAt: sig.observed_at ?? new Date().toISOString(),
+              expiresAt: sig.expires_at ?? new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+            },
+          });
+        }
+      } catch {
+        /* ignore fallback error */
+      }
+    }
+
+    return jsonNoStore({
       status: "in_progress",
       callId,
       callType: effectiveCallType,
@@ -179,7 +255,7 @@ export async function GET(req: Request) {
 
   // Wait up to ~10s after hangup for Retell post-call analysis before falling back to transcript parsing
   if (!hasAnalysis && !logRow?.outcome && msSinceEnd < 10_000) {
-    return NextResponse.json({
+    return jsonNoStore({
       status: "analyzing",
       callId,
       callType: effectiveCallType,
@@ -223,7 +299,7 @@ export async function GET(req: Request) {
       });
     }
 
-    return NextResponse.json({
+    return jsonNoStore({
       status: "completed",
       callId,
       callType: "prenotification",
@@ -324,7 +400,7 @@ export async function GET(req: Request) {
     }
   }
 
-  return NextResponse.json({
+  return jsonNoStore({
     status: "completed",
     callId,
     callType: "capacity",

@@ -153,6 +153,7 @@ export async function getRetellCall(callId: string): Promise<RetellCallRecord | 
     const res = await fetch(`${RETELL_BASE}/v2/get-call/${encodeURIComponent(callId.trim())}`, {
       method: "GET",
       headers: { Authorization: `Bearer ${apiKey}` },
+      cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return null;
