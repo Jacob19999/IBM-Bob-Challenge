@@ -9,8 +9,10 @@ import { TopBar } from "../components/ui";
 const CLERK_ENABLED = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
 export default function IntakePage() {
+  // overflow-x-clip: a stray wide popover must never widen the page on phones
+  // (clip, unlike hidden, creates no scroll container, so sticky headers still work).
   return (
-    <main className="min-h-screen bg-canvas">
+    <main className="min-h-screen overflow-x-clip bg-canvas">
       {!CLERK_ENABLED && <TopBar />}
       <div className="mx-auto max-w-5xl px-3.5 py-4 sm:px-4 sm:py-6 md:px-8 md:py-10">
         {/* Compact mobile quick-nav strip (since MobileBottomNav hides on /intake to protect sticky Run Triage CTA) */}

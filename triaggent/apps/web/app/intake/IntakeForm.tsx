@@ -3579,10 +3579,15 @@ function TransportBreakdownTooltip({
   distanceNm: number | null;
   breakdown?: TransportBreakdown;
 }) {
+  // The stats grid is 2 columns on phones, so the air card sits in the right
+  // column there: anchor its popover to the card's right edge, or the 18rem
+  // panel runs past the screen edge and widens the whole page. From md up the
+  // grid has 4 columns and left-anchoring fits.
+  const anchor = mode === "air" ? "right-0 md:left-0 md:right-auto" : "left-0";
   return (
     <div
       role="tooltip"
-      className="pointer-events-none absolute left-0 top-full z-30 mt-2 hidden w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-ink-200 bg-white p-3 opacity-0 shadow-xl transition-opacity duration-150 group-hover:block group-hover:opacity-100 group-focus-within:block group-focus-within:opacity-100"
+      className={`pointer-events-none absolute ${anchor} top-full z-30 mt-2 hidden w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-ink-200 bg-white p-3 opacity-0 shadow-xl transition-opacity duration-150 group-hover:block group-hover:opacity-100 group-focus-within:block group-focus-within:opacity-100`}
     >
       <div className="mb-2 flex items-center justify-between">
         <span className="text-[11px] font-bold uppercase tracking-eyebrow text-ink-500">
