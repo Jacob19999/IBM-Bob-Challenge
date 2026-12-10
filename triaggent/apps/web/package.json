@@ -19,6 +19,7 @@
     "@triaggent/routing-engine": "workspace:*",
     "@triaggent/shared": "workspace:*",
     "@triaggent/transport": "workspace:*",
+    "@vercel/analytics": "^2.0.1",
     "leaflet": "^1.9.4",
     "next": "^14.2.18",
     "react": "^18.3.1",

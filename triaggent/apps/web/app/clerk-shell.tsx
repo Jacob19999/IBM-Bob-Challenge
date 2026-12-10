@@ -3,6 +3,7 @@ import { ClerkProvider, SignInButton, UserButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { BrandLogo } from "./components/ui/BrandLogo";
 import { AppHeaderNav } from "./components/AppHeaderNav";
+import { Analytics } from "@vercel/analytics/next";
 import { AppExperienceProvider } from "./components/AppExperienceProvider";
 
 // Server component wrapper that only renders when Clerk env vars are configured.
@@ -56,6 +57,7 @@ export async function ClerkShell({
             </header>
             {children}
           </AppExperienceProvider>
+          <Analytics />
         </body>
       </html>
     </ClerkProvider>

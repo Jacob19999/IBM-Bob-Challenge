@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, IBM_Plex_Sans } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { AppExperienceProvider } from "./components/AppExperienceProvider";
 import "./globals.css";
 
@@ -50,6 +51,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </head>
         <body className={bodyClass}>
           <AppExperienceProvider>{children}</AppExperienceProvider>
+          <Analytics />
         </body>
       </html>
     );
