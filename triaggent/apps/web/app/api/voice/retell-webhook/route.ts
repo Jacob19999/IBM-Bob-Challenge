@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseService } from "@triaggent/shared";
 import { hasSupabaseServiceConfig } from "@triaggent/capability-registry";
 import { auditNonBlocking } from "../../_lib/audit";
-import { UUID_RE } from "../../_lib/capacity-sim";
+import { resolveHospitalUuidByNameOrSlug, UUID_RE } from "../../_lib/capacity-sim";
 import { verifyRetellSignature } from "../../_lib/voice";
 
 export const runtime = "nodejs";
@@ -116,7 +116,10 @@ export async function POST(req: Request) {
   const maybeUuid = (v: unknown): string | null =>
     typeof v === "string" && UUID_RE.test(v) ? v : null;
   let caseId = maybeUuid(meta.case_id);
-  const hospitalId = maybeUuid(meta.hospital_id);
+  const hospitalId = await resolveHospitalUuidByNameOrSlug(
+    typeof meta.hospital_id === "string" ? meta.hospital_id : null,
+    typeof meta.hospital_name === "string" ? meta.hospital_name : null,
+  );
   const callType = meta.call_type === "prenotification" ? "prenotification" : "capacity";
   const isPrenotif = callType === "prenotification";
 

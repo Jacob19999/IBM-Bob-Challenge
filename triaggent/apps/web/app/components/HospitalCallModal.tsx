@@ -29,6 +29,7 @@ import {
   saveJudgePhone,
   speak,
   stopSpeaking,
+  subscribeCallSettings,
   type CallDeliveryMode,
   type SpeechRole,
 } from "./speech";
@@ -40,6 +41,8 @@ export interface CallModalHospital {
   name: string;
   city?: string | null;
   state?: string | null;
+  tierLabel?: string;
+  capabilities?: string[];
   transportMinutes?: number;
   transportMode?: "ground" | "air";
   transferProtocol?: {
@@ -52,6 +55,8 @@ export interface CallModalHospital {
 export interface SimulatedCapacityUpdatePayload {
   hospitalId: string;
   hospitalName: string;
+  tierLabel?: string;
+  bedTypeLabel?: string;
   available: "available" | "full";
   bedsAvailable: number;
   pediatricBedsAvailable: number | null;
@@ -145,6 +150,23 @@ const CALLER_LABEL: Record<HospitalCallType, string> = {
   transfer_center: "Referring Physician / EMS",
 };
 
+function deriveClientTierLabel(h: CallModalHospital): string {
+  if (h.tierLabel) return h.tierLabel;
+  const caps = new Set(h.capabilities ?? []);
+  const lower = h.name.toLowerCase();
+  if (caps.has("aba_verified_burn") || lower.includes("burn center")) return "ABA Verified Burn Center";
+  if (caps.has("pediatric_burn") || caps.has("pediatric_trauma_l1") || lower.includes("children")) {
+    return "Pediatric Burn / PICU";
+  }
+  if (caps.has("level_1_trauma")) return "Level 1 Trauma Center";
+  if (caps.has("level_2_trauma") || caps.has("pediatric_trauma_l2")) return "Level 2 Trauma Center";
+  if (caps.has("level_3_trauma") || caps.has("pediatric_trauma_l3")) return "Level 3 Trauma Center";
+  if (caps.has("level_4_trauma") || caps.has("level_5_trauma")) return "Level 4/5 Trauma Center";
+  if (caps.has("critical_access") || lower.includes("critical access")) return "Critical Access Hospital";
+  if (caps.has("emergency_department")) return "Community Emergency Dept";
+  return "Receiving Center";
+}
+
 export function HospitalCallModal({
   open,
   embedded = false,
@@ -220,6 +242,7 @@ export function HospitalCallModal({
     callId: string;
     maskedPhone?: string | null;
     retellCallId?: string;
+    phase?: "active" | "analyzing";
   } | null>(null);
 
   // Interactive conversation / roleplay state
@@ -254,6 +277,14 @@ export function HospitalCallModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialJudgePhone]);
+
+  // Keep synced with global judge phone override changes across components
+  useEffect(() => {
+    return subscribeCallSettings(() => {
+      setJudgePhone(loadJudgePhone());
+      setDeliveryMode(loadCallDeliveryMode());
+    });
+  }, []);
 
   // Fetch voice capabilities once when opened
   useEffect(() => {
@@ -415,57 +446,105 @@ export function HospitalCallModal({
     await h.done;
   }, []);
 
-  const pollLiveCapacity = useCallback(
-    (hospitalId: string) => {
-      const deadline = Date.now() + 90_000;
+  const pollLiveCallStatus = useCallback(
+    (retellCallId: string, hospitalId: string, hospitalName: string, activeType: HospitalCallType) => {
+      const deadline = Date.now() + 180_000;
       const tick = async () => {
-        if (cancelledRef.current || Date.now() > deadline) {
-          if (!cancelledRef.current) setLineStatus("ended");
+        if (cancelledRef.current) return;
+        if (Date.now() > deadline) {
+          if (!cancelledRef.current) {
+            setNotice("Timed out waiting for post-call analysis. Check Regional Ops or retry.");
+            setLineStatus("ended");
+          }
           return;
         }
         try {
-          const res = await fetch(`/api/capacity?hospitalIds=${encodeURIComponent(hospitalId)}`);
-          const json = (await res.json()) as {
-            signals?: Array<{
-              hospital_id: string;
-              available?: string | null;
-              beds_available?: number | null;
-              confidence?: number;
-              observed_at?: string;
-              expires_at?: string;
-              raw_payload?: Record<string, unknown>;
-            }>;
-          };
-          const sig = json.signals?.[0];
-          if (sig && (sig.available === "available" || sig.available === "full")) {
-            const raw = sig.raw_payload ?? {};
-            const update: SimulatedCapacityUpdatePayload = {
-              hospitalId,
-              hospitalName: hospital.name,
-              available: sig.available,
-              bedsAvailable: typeof sig.beds_available === "number" ? sig.beds_available : sig.available === "available" ? 1 : 0,
-              pediatricBedsAvailable: typeof raw.pediatric_beds === "number" ? raw.pediatric_beds : null,
-              etaMinutes: typeof raw.eta_minutes === "number" ? raw.eta_minutes : null,
-              confidence: Number(sig.confidence ?? 0.85),
-              coordinatorName: typeof raw.coordinator === "string" ? raw.coordinator : "Phone Respondent",
-              coordinatorRole: typeof raw.role === "string" ? raw.role : "Transfer Center",
-              unitNote: typeof raw.unit_note === "string" ? raw.unit_note : "Live Retell phone call completed.",
-              observedAt: sig.observed_at ?? new Date().toISOString(),
-              expiresAt: sig.expires_at ?? new Date(Date.now() + 30 * 60_000).toISOString(),
+          const url = new URL("/api/voice/call-status", window.location.origin);
+          url.searchParams.set("callId", retellCallId);
+          url.searchParams.set("hospitalId", hospitalId);
+          url.searchParams.set("hospitalName", hospitalName);
+          url.searchParams.set("callType", activeType);
+          const res = await fetch(url.toString());
+          if (res.ok) {
+            const json = (await res.json()) as {
+              status: "in_progress" | "analyzing" | "completed";
+              outcome?: string;
+              durationSeconds?: number | null;
+              callSummary?: string | null;
+              transcriptTurns?: SimulatedCallTurnPayload[];
+              capacityUpdate?: SimulatedCapacityUpdatePayload;
+              prenotifOutcome?: string;
             };
-            setCapacityResult(update);
-            onCapacityUpdate?.(update);
-            setLineStatus("ended");
-            return;
+            if (cancelledRef.current) return;
+
+            if (Array.isArray(json.transcriptTurns) && json.transcriptTurns.length > 0) {
+              setTurns(json.transcriptTurns);
+            }
+
+            if (json.status === "analyzing") {
+              setLiveCallMeta((prev) => (prev ? { ...prev, phase: "analyzing" } : prev));
+              setNotice("Call ended — extracting bed capacity & transcript…");
+            } else if (json.status === "completed") {
+              if (json.capacityUpdate) {
+                setCapacityResult(json.capacityUpdate);
+                setCoordinator({
+                  name: json.capacityUpdate.coordinatorName,
+                  role: json.capacityUpdate.coordinatorRole,
+                });
+                onCapacityUpdate?.(json.capacityUpdate);
+                onCallLogged?.({
+                  id: retellCallId,
+                  timestamp: new Date().toISOString(),
+                  callType: activeType,
+                  deliveryMode: "dial_phone",
+                  hospitalId,
+                  hospitalName,
+                  coordinatorName: json.capacityUpdate.coordinatorName,
+                  summary:
+                    json.capacityUpdate.available === "full"
+                      ? "0 beds (Full / diversion)"
+                      : `${json.capacityUpdate.bedsAvailable} bed(s) open · ${json.capacityUpdate.etaMinutes ?? "—"}m ETA`,
+                  bedsAvailable: json.capacityUpdate.bedsAvailable,
+                  available: json.capacityUpdate.available,
+                  etaMinutes: json.capacityUpdate.etaMinutes,
+                });
+              }
+              if (json.prenotifOutcome) {
+                setPrenotifOutcome(json.prenotifOutcome);
+                onPrenotifComplete?.({
+                  retellCallId,
+                  sentAt: new Date().toISOString(),
+                  destinationKind: "judge_phone",
+                  outcome: json.prenotifOutcome,
+                  turns: json.transcriptTurns,
+                });
+                onCallLogged?.({
+                  id: retellCallId,
+                  timestamp: new Date().toISOString(),
+                  callType: "prenotify",
+                  deliveryMode: "dial_phone",
+                  hospitalId,
+                  hospitalName,
+                  summary:
+                    json.prenotifOutcome === "prenotif_deflected"
+                      ? "Clinical Q deflected → Acknowledged"
+                      : `Phone pre-notification (${json.prenotifOutcome})`,
+                  outcome: json.prenotifOutcome,
+                });
+              }
+              setNotice(json.callSummary ? `Call complete: ${json.callSummary}` : "Live phone call completed and saved.");
+              setLineStatus("ended");
+              return;
+            }
           }
         } catch {
           /* continue polling */
         }
-        pollTimerRef.current = window.setTimeout(() => void tick(), 3000);
+        pollTimerRef.current = window.setTimeout(() => void tick(), 2500);
       };
-      pollTimerRef.current = window.setTimeout(() => void tick(), 3000);
+      pollTimerRef.current = window.setTimeout(() => void tick(), 2500);
     },
-    [hospital.name, onCapacityUpdate],
+    [onCapacityUpdate, onCallLogged, onPrenotifComplete],
   );
 
   const startCall = useCallback(async () => {
@@ -496,13 +575,57 @@ export function HospitalCallModal({
     startedAtRef.current = Date.now();
 
     try {
-      // 1. Transfer Center Call — Judge calls the receiving hospital (AI simulates hospital answering)
+      // 1. Transfer Center Call — if Global Phone Override / dial_phone is active and Retell is live,
+      // dial the judge's phone with the case summary; otherwise simulate the receiving hospital answering in browser.
       if (callType === "transfer_center") {
         if (deliveryMode === "dial_phone") {
-          setNotice(
-            "Interactive Transfer Desk calls simulate the receiving hospital answering directly in the browser. Switch to Bed Capacity Check or Pre-Notification to place an automated outbound Retell call to your phone.",
-          );
+          const res = await fetch("/api/capacity/check", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              caseId,
+              hospitalId: hospital.id,
+              hospitalName: hospital.name,
+              deliveryMode: "dial_phone",
+              judgePhone: judgePhone.trim() || undefined,
+              callPurpose: "transfer_center",
+              scenario: "random",
+              patientSummary: derivedPatientSummary,
+              patientCount,
+              previousBeds: capacityResult?.bedsAvailable ?? null,
+            }),
+          });
+          const json = (await res.json()) as {
+            mode: string;
+            callId: string;
+            retellCallId?: string;
+            maskedPhone?: string;
+            reason?: string;
+            capacityUpdate?: SimulatedCapacityUpdatePayload;
+            turns?: SimulatedCallTurnPayload[];
+            error?: string;
+          };
+          if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+
+          if (json.mode === "live_retell" && json.retellCallId) {
+            setActiveCallId(json.callId);
+            setLineStatus("polling");
+            setLiveCallMeta({
+              callId: json.callId,
+              maskedPhone: json.maskedPhone,
+              retellCallId: json.retellCallId,
+              phase: "active",
+            });
+            setNotice(
+              `Dialing ${json.maskedPhone ?? "your phone"} via Retell AI for ${hospital.name}${derivedPatientSummary ? ` (${derivedPatientSummary})` : ""}. Answer to speak with the triage agent — the capacity board will update as soon as you hang up.`,
+            );
+            setBusy(false);
+            pollLiveCallStatus(json.retellCallId, hospital.id, hospital.name, "transfer_center");
+            return;
+          }
+          if (json.reason) setNotice(json.reason);
         }
+
         const res = await fetch("/api/voice/hospital-sim", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -553,6 +676,7 @@ export function HospitalCallModal({
             deliveryMode,
             judgePhone: deliveryMode === "dial_phone" ? judgePhone.trim() : undefined,
             hospitalRoleplay: isRoleplay,
+            callPurpose: "capacity",
             scenario,
             patientSummary: derivedPatientSummary,
             patientCount,
@@ -580,12 +704,15 @@ export function HospitalCallModal({
             callId: json.callId,
             maskedPhone: json.maskedPhone,
             retellCallId: json.retellCallId,
+            phase: "active",
           });
           setNotice(
-            `Dialing ${json.maskedPhone ?? "your phone"} via Retell AI. Answer to act as ${hospital.name}'s transfer coordinator — the routing card will update automatically when you hang up.`,
+            `Dialing ${json.maskedPhone ?? "your phone"} via Retell AI. Answer to act as ${hospital.name}'s transfer coordinator — the routing card and transcript will update automatically when you hang up.`,
           );
           setBusy(false);
-          pollLiveCapacity(hospital.id);
+          if (json.retellCallId) {
+            pollLiveCallStatus(json.retellCallId, hospital.id, hospital.name, "capacity");
+          }
           return;
         }
 
@@ -713,11 +840,12 @@ export function HospitalCallModal({
       if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
 
       if (json.mode === "live_retell") {
-        setLineStatus("connected");
+        setLineStatus("polling");
         setLiveCallMeta({
           callId: json.callLogId ?? "live",
           maskedPhone: json.maskedPhone,
           retellCallId: json.retellCallId,
+          phase: "active",
         });
         setNotice(
           `Dialing ${json.maskedPhone ?? "your phone"} with the locked-down Triaggent Pre-Notification Agent.`,
@@ -728,6 +856,9 @@ export function HospitalCallModal({
           destinationKind: json.destinationKind ?? "judge_phone",
         });
         setBusy(false);
+        if (json.retellCallId) {
+          pollLiveCallStatus(json.retellCallId, hospital.id, hospital.name, "prenotify");
+        }
         return;
       }
 
@@ -782,7 +913,7 @@ export function HospitalCallModal({
     scenario,
     capacityResult?.bedsAvailable,
     speakSingleLine,
-    pollLiveCapacity,
+    pollLiveCallStatus,
     playTurnsSequentially,
     onCapacityUpdate,
     onCallLogged,
@@ -1012,6 +1143,7 @@ export function HospitalCallModal({
 
   const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
   const ss = String(elapsed % 60).padStart(2, "0");
+  const hospitalTierLabel = deriveClientTierLabel(hospital);
   const isPhoneLiveReady =
     callType === "prenotify"
       ? Boolean(capabilities?.livePhonePrenotif)
@@ -1028,7 +1160,11 @@ export function HospitalCallModal({
             ) : lineStatus === "connected" ? (
               <LiveBadge tone="go">Connected · {mm}:{ss}</LiveBadge>
             ) : lineStatus === "polling" ? (
-              <LiveBadge tone="info">Live phone call in progress · {mm}:{ss}</LiveBadge>
+              <LiveBadge tone="info">
+                {liveCallMeta?.phase === "analyzing"
+                  ? `Extracting capacity… · ${mm}:${ss}`
+                  : `Live phone call · ${mm}:${ss}`}
+              </LiveBadge>
             ) : lineStatus === "ended" ? (
               <Badge tone="neutral" size="sm">Call ended · {mm}:{ss}</Badge>
             ) : (
@@ -1041,6 +1177,7 @@ export function HospitalCallModal({
                   ? "Pre-Notification"
                   : "Transfer Desk"}
             </Badge>
+            <Badge tone="info" size="sm">{hospitalTierLabel}</Badge>
           </div>
           <h3 className="font-display text-[17px] font-semibold text-ink-900">
             {CALL_TYPE_TITLE[callType]}
@@ -1095,18 +1232,26 @@ export function HospitalCallModal({
                 ? "━━ live audio ━━"
                 : "──"}
           </div>
-          <div className="rounded-xl border border-ink-100 bg-canvas-50 px-3 py-2">
+          <div className="min-w-0 rounded-xl border border-ink-100 bg-canvas-50 px-3 py-2">
             <div className="text-[10px] font-bold uppercase tracking-eyebrow text-ink-400">
               Receiving Hospital
             </div>
             <div className="truncate text-[13px] font-semibold text-ink-900">{hospital.name}</div>
+            <div className="truncate text-[11px] text-ink-500">{hospitalTierLabel}</div>
             {coordinator && (
-              <div className="text-[11px] text-go-700">
+              <div className="truncate text-[11px] text-go-700">
                 Answered: {coordinator.name} ({coordinator.role})
               </div>
             )}
           </div>
         </div>
+
+        {derivedPatientSummary && (
+          <div className="rounded-xl border border-nav-200 bg-nav-50/70 px-3 py-2 text-[12px] text-nav-900">
+            <span className="font-semibold">Case brief shared on call:</span> {derivedPatientSummary}
+            {patientCount > 1 ? ` · ${patientCount} patients` : ""}
+          </div>
+        )}
 
         {/* Delivery mode switcher: Website Simulator vs Judge Phone */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-100 bg-canvas-50 p-2">
@@ -1343,11 +1488,15 @@ export function HospitalCallModal({
         {turns.length === 0 && lineStatus === "polling" && liveCallMeta && (
           <div className="rounded-xl border border-nav-200 bg-nav-50 p-4 text-[12px] text-nav-900">
             <div className="font-semibold">
-              Outbound call placed to {liveCallMeta.maskedPhone ?? "your phone"}
+              {liveCallMeta.phase === "analyzing"
+                ? `Call ended with ${liveCallMeta.maskedPhone ?? "your phone"} — extracting bed update…`
+                : `Outbound call placed to ${liveCallMeta.maskedPhone ?? "your phone"}`}
             </div>
             <div className="mt-1 text-nav-700">
-              Call ID <span className="font-mono">{liveCallMeta.retellCallId ?? liveCallMeta.callId}</span> ·
-              Polling for bed capacity signal every 3s…
+              Call ID <span className="font-mono">{liveCallMeta.retellCallId ?? liveCallMeta.callId}</span> ·{" "}
+              {liveCallMeta.phase === "analyzing"
+                ? "Reading Retell post-call analysis & transcript…"
+                : "Checking call status & transcript every 2.5s…"}
             </div>
           </div>
         )}

@@ -310,8 +310,32 @@ export function playRingbackTone(durationMs = 1500): { stop: () => void; done: P
 
 const JUDGE_PHONE_KEY = "burnroute_judge_phone_v1";
 const CALL_MODE_KEY = "burnroute_call_mode_v1";
+const CALL_SETTINGS_EVENT = "burnroute:call-settings";
 
 export type CallDeliveryMode = "simulate_web" | "dial_phone";
+
+function emitCallSettingsChange(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new Event(CALL_SETTINGS_EVENT));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function subscribeCallSettings(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const onLocal = () => cb();
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === JUDGE_PHONE_KEY || e.key === CALL_MODE_KEY) cb();
+  };
+  window.addEventListener(CALL_SETTINGS_EVENT, onLocal);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(CALL_SETTINGS_EVENT, onLocal);
+    window.removeEventListener("storage", onStorage);
+  };
+}
 
 export function loadJudgePhone(): string {
   if (typeof window === "undefined") return "";
@@ -324,11 +348,25 @@ export function loadJudgePhone(): string {
 
 export function saveJudgePhone(phone: string): void {
   if (typeof window === "undefined") return;
+  const trimmed = phone.trim();
   try {
-    window.localStorage.setItem(JUDGE_PHONE_KEY, phone);
+    window.localStorage.setItem(JUDGE_PHONE_KEY, trimmed);
+    window.localStorage.setItem(CALL_MODE_KEY, trimmed ? "dial_phone" : "simulate_web");
   } catch {
     /* ignore storage errors */
   }
+  emitCallSettingsChange();
+}
+
+export function clearJudgePhoneOverride(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(JUDGE_PHONE_KEY);
+    window.localStorage.setItem(CALL_MODE_KEY, "simulate_web");
+  } catch {
+    /* ignore storage errors */
+  }
+  emitCallSettingsChange();
 }
 
 export function loadCallDeliveryMode(): CallDeliveryMode {
@@ -348,4 +386,5 @@ export function saveCallDeliveryMode(mode: CallDeliveryMode): void {
   } catch {
     /* ignore storage errors */
   }
+  emitCallSettingsChange();
 }

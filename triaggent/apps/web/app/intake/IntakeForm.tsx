@@ -32,10 +32,12 @@ import {
   type SimulatedCapacityUpdatePayload,
 } from "../components/HospitalCallModal";
 import {
+  clearJudgePhoneOverride,
   loadCallDeliveryMode,
   loadJudgePhone,
   saveCallDeliveryMode,
   saveJudgePhone,
+  subscribeCallSettings,
   type CallDeliveryMode,
 } from "../components/speech";
 import {
@@ -529,8 +531,13 @@ export function IntakeForm() {
   >({});
 
   useEffect(() => {
-    setCallDeliveryMode(loadCallDeliveryMode());
-    setJudgePhone(loadJudgePhone());
+    const syncCallSettings = () => {
+      const savedPhone = loadJudgePhone();
+      setJudgePhone(savedPhone);
+      setCallDeliveryMode(savedPhone.trim() ? "dial_phone" : loadCallDeliveryMode());
+    };
+    syncCallSettings();
+    return subscribeCallSettings(syncCallSettings);
   }, []);
 
   // Persistence — hydrate cached intake state on first mount so a page
@@ -1778,14 +1785,17 @@ export function IntakeForm() {
           transferBusy={transferBusy}
           confirmError={confirmError}
           cachedAt={cacheSavedAt}
-          callDeliveryMode={callDeliveryMode}
+          callDeliveryMode={judgePhone.trim() ? "dial_phone" : callDeliveryMode}
           judgePhone={judgePhone}
           prenotifByHospitalId={prenotifByHospitalId}
           onCallSettingsChange={(m, p) => {
-            setCallDeliveryMode(m);
-            saveCallDeliveryMode(m);
-            setJudgePhone(p);
+            const trimmed = p.trim();
             saveJudgePhone(p);
+            if (!trimmed) {
+              saveCallDeliveryMode(m);
+            }
+            setJudgePhone(p);
+            setCallDeliveryMode(trimmed ? "dial_phone" : m);
           }}
           onOpenCallModal={(callType, hospital) => setActiveCallModal({ callType, hospital })}
           onPrenotifComplete={(hospitalId, payload) =>
@@ -1822,13 +1832,47 @@ export function IntakeForm() {
           }}
           triageBundle={triage}
           patientCount={result.patientCount ?? 1}
-          initialDeliveryMode={callDeliveryMode}
+          patientSummary={(() => {
+            const mechs = [
+              caseSnapshot.mechanism,
+              ...(caseSnapshot.additionalMechanisms ?? []),
+            ]
+              .filter(Boolean)
+              .map((m) => m.replace(/_/g, " "))
+              .join(" + ");
+            const parts = [
+              `${caseSnapshot.ageYears}yo${caseSnapshot.weightKg ? ` (${caseSnapshot.weightKg}kg)` : ""}`,
+              `${caseSnapshot.tbsaPercent}% TBSA ${mechs} burn`,
+            ];
+            if (caseSnapshot.burnDepth && caseSnapshot.burnDepth !== "unknown") {
+              parts.push(`${caseSnapshot.burnDepth.replace(/_/g, " ")} depth`);
+            }
+            if (caseSnapshot.inhalationInjury) {
+              parts.push("inhalation injury suspected");
+            }
+            if ((result.patientCount ?? 1) > 1) {
+              parts.push(`${result.patientCount} patients`);
+            }
+            if (result.abaCriteria?.met && result.abaCriteria.triggers.length > 0) {
+              parts.push(
+                `ABA criteria: ${result.abaCriteria.triggers
+                  .slice(0, 2)
+                  .map((t) => t.replace(/_/g, " "))
+                  .join(", ")}`,
+              );
+            }
+            return parts.join(" · ");
+          })()}
+          initialDeliveryMode={judgePhone.trim() ? "dial_phone" : callDeliveryMode}
           initialJudgePhone={judgePhone}
           onDeliverySettingsChange={(m, p) => {
-            setCallDeliveryMode(m);
-            saveCallDeliveryMode(m);
-            setJudgePhone(p);
+            const trimmed = p.trim();
             saveJudgePhone(p);
+            if (!trimmed) {
+              saveCallDeliveryMode(m);
+            }
+            setJudgePhone(p);
+            setCallDeliveryMode(trimmed ? "dial_phone" : m);
           }}
           onCapacityUpdate={handleCapacityUpdate}
           onPrenotifComplete={(payload) =>
@@ -2148,8 +2192,8 @@ function CohortAssignments({
             transportMinutes: g.candidate.transportMinutes,
             transportMode: g.candidate.transportMode,
             clientEnv,
-            deliveryMode: callDeliveryMode,
-            judgePhone: callDeliveryMode === "dial_phone" ? judgePhone.trim() : undefined,
+            deliveryMode: judgePhone.trim() ? "dial_phone" : callDeliveryMode,
+            judgePhone: judgePhone.trim() || undefined,
             caseFields: {
               ageYears: firstP?.ageYears ?? 34,
               tbsaPercent: firstP?.tbsaPercent ?? 24,
@@ -2721,43 +2765,50 @@ function Results({
         </Card>
       )}
 
-      {/* Judge Calling & Bed Capacity Checkup Bar */}
-      <Card padding="sm" className="border border-ink-100 bg-white">
+      {/* Global Judge Phone Override & Call Delivery Mode */}
+      <Card
+        padding="sm"
+        className={
+          judgePhone.trim()
+            ? "border border-emergency-300 bg-emergency-50/50"
+            : "border border-ink-100 bg-white"
+        }
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <SectionLabel>Hospital Calling Mode</SectionLabel>
-            <div className="inline-flex rounded-lg border border-ink-100 bg-canvas-50 p-0.5 text-[12px]">
-              <button
-                type="button"
-                onClick={() => onCallSettingsChange("simulate_web", judgePhone)}
-                className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                  callDeliveryMode === "simulate_web"
-                    ? "bg-ink-900 text-white shadow-sm"
-                    : "text-ink-600 hover:text-ink-900"
-                }`}
-              >
-                Website Call Simulator
-              </button>
-              <button
-                type="button"
-                onClick={() => onCallSettingsChange("dial_phone", judgePhone)}
-                className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                  callDeliveryMode === "dial_phone"
-                    ? "bg-emergency-600 text-white shadow-sm"
-                    : "text-ink-600 hover:text-ink-900"
-                }`}
-              >
-                Call My Phone
-              </button>
-            </div>
-            {callDeliveryMode === "dial_phone" && (
-              <input
-                type="tel"
-                value={judgePhone}
-                onChange={(e) => onCallSettingsChange("dial_phone", e.target.value)}
-                placeholder="Judge phone (e.g. 612-555-0199)"
-                className="min-h-[34px] w-56 rounded-lg border border-ink-200 px-2.5 text-[12px] focus:border-emergency-400 focus:outline-none"
-              />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SectionLabel tone={judgePhone.trim() ? "accent" : "neutral"}>
+              Global Call Override
+            </SectionLabel>
+            <input
+              type="tel"
+              value={judgePhone}
+              onChange={(e) => {
+                const next = e.target.value;
+                onCallSettingsChange(next.trim() ? "dial_phone" : "simulate_web", next);
+              }}
+              placeholder="Judge phone to dial all calls (optional)…"
+              className="min-h-[34px] w-64 rounded-lg border border-ink-200 bg-white px-2.5 text-[12px] focus:border-emergency-400 focus:outline-none"
+            />
+            {judgePhone.trim() ? (
+              <>
+                <Badge tone="go" size="sm">
+                  Active — routing all calls to phone
+                </Badge>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearJudgePhoneOverride();
+                    onCallSettingsChange("simulate_web", "");
+                  }}
+                  className="min-h-[32px] rounded-lg border border-ink-200 bg-white px-2.5 text-[11px] font-semibold text-ink-700 hover:bg-canvas-50"
+                >
+                  Clear (Use Simulator)
+                </button>
+              </>
+            ) : (
+              <Badge tone="neutral" size="sm">
+                Using Website Call Simulator (every hospital level)
+              </Badge>
             )}
           </div>
           <Link
@@ -3053,8 +3104,8 @@ function PrimaryRecommendation({
           transportMinutes: c.transportMinutes,
           transportMode: mode,
           clientEnv,
-          deliveryMode: callDeliveryMode,
-          judgePhone: callDeliveryMode === "dial_phone" ? judgePhone.trim() : undefined,
+          deliveryMode: judgePhone.trim() ? "dial_phone" : callDeliveryMode,
+          judgePhone: judgePhone.trim() || undefined,
           caseFields: {
             ageYears: caseInput.ageYears,
             tbsaPercent: caseInput.tbsaPercent,
@@ -3271,10 +3322,10 @@ function PrimaryRecommendation({
         );
       })()}
 
-      {/* Primary action row — Mode, Call, Auto pre-notify, Confirm */}
+      {/* Primary action row — Mode, Enquire bed availability, Call transfer center, Auto pre-notify, Confirm */}
       {!transferred && (
-        <div className="mt-4 grid grid-cols-1 gap-3 border-t border-ink-100 pt-5 sm:grid-cols-2 md:grid-cols-[1fr_auto_auto_auto] md:items-center">
-          <div className="flex items-center gap-2 sm:col-span-2 md:col-span-1">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-ink-100 pt-5">
+          <div className="flex items-center gap-2">
             <SectionLabel>Mode</SectionLabel>
             <div className="inline-flex rounded-lg border border-ink-100 bg-white p-0.5 text-[12px]">
               <ModeBtn
@@ -3303,40 +3354,52 @@ function PrimaryRecommendation({
             )}
           </div>
 
-          <Button
-            type="button"
-            variant="secondary"
-            size="lg"
-            leadingIcon={<PhoneIcon className="h-4 w-4" />}
-            onClick={() => onOpenCallModal("transfer_center", c)}
-          >
-            Call transfer center
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="lg"
-            leadingIcon={<PhoneIcon className="h-4 w-4" />}
-            disabled={!isConfirmed || prenotifState === "sending" || prenotifState === "sent"}
-            onClick={() => setPrenotifPreviewOpen((v) => !v)}
-            title={isConfirmed ? "Play a short automated brief to the receiving hospital" : "Confirm the plan first"}
-          >
-            {prenotifState === "sending" ? "Sending…"
-              : prenotifState === "sent" ? "Pre-notification sent"
-                : "Auto pre-notify"}
-          </Button>
-          {!confirmedHospitalId ? (
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button
               type="button"
-              variant="emergency"
+              variant="primary"
               size="lg"
-              disabled={confirmBusy}
-              trailingIcon={<ArrowRightIcon className="h-5 w-5" />}
-              onClick={() => onConfirm(c.hospitalId, mode)}
+              leadingIcon={<PhoneIcon className="h-4 w-4" />}
+              onClick={() => onOpenCallModal("capacity", c)}
+              title="Call receiving hospital to enquire on open beds and briefly share case details"
             >
-              {confirmBusy ? "Confirming…" : "Confirm plan"}
+              Enquire bed availability
             </Button>
-          ) : null}
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              leadingIcon={<PhoneIcon className="h-4 w-4" />}
+              onClick={() => onOpenCallModal("transfer_center", c)}
+            >
+              Call transfer center
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              leadingIcon={<PhoneIcon className="h-4 w-4" />}
+              disabled={!isConfirmed || prenotifState === "sending" || prenotifState === "sent"}
+              onClick={() => setPrenotifPreviewOpen((v) => !v)}
+              title={isConfirmed ? "Play a short automated brief to the receiving hospital" : "Confirm the plan first"}
+            >
+              {prenotifState === "sending" ? "Sending…"
+                : prenotifState === "sent" ? "Pre-notification sent"
+                  : "Auto pre-notify"}
+            </Button>
+            {!confirmedHospitalId ? (
+              <Button
+                type="button"
+                variant="emergency"
+                size="lg"
+                disabled={confirmBusy}
+                trailingIcon={<ArrowRightIcon className="h-5 w-5" />}
+                onClick={() => onConfirm(c.hospitalId, mode)}
+              >
+                {confirmBusy ? "Confirming…" : "Confirm plan"}
+              </Button>
+            ) : null}
+          </div>
         </div>
       )}
 

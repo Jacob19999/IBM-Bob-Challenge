@@ -24,6 +24,8 @@ const CoordinatorSchema = z.object({
 const CapacityStateSchema = z.object({
   hospitalId: z.string(),
   hospitalName: z.string(),
+  tierLabel: z.string().optional(),
+  bedTypeLabel: z.string().optional(),
   available: z.enum(["available", "full"]),
   bedsAvailable: z.number().int().min(0),
   pediatricBedsAvailable: z.number().int().min(0).nullable(),
@@ -87,13 +89,15 @@ export async function POST(req: Request) {
 
   // Mode A: Judge / clinician calls the Receiving Hospital — AI simulates the hospital answering
   if (input.callRole === "transfer_center") {
-    const coordinator = input.coordinator ?? pickCoordinatorPersona();
+    const profile = ctx.tierProfile;
+    const coordinator = input.coordinator ?? pickCoordinatorPersona(profile);
 
     if (input.action === "answer") {
       return NextResponse.json({
         callId,
         hospitalId: ctx.hospitalId,
         hospitalName: ctx.name,
+        tierLabel: profile.tierLabel,
         coordinator,
         reply: `${ctx.name} transfer desk, ${coordinator.name} speaking. How can I help your team today?`,
         capacityUpdate: null,
@@ -127,11 +131,12 @@ export async function POST(req: Request) {
         source: "manual",
         simulated: true,
         deliveryMode: "simulate_web",
+        resolvedUuid: ctx.resolvedUuid,
       });
     }
 
     const capacityFacts = activeCapacity
-      ? `Current real-time burn unit status: ${activeCapacity.bedsAvailable} open burn bed(s) (${activeCapacity.available}), ${
+      ? `Current real-time ${profile.unitName} (${profile.tierLabel}) status: ${activeCapacity.bedsAvailable} open ${profile.bedTypeLabel} (${activeCapacity.available}), ${
           typeof activeCapacity.pediatricBedsAvailable === "number"
             ? `${activeCapacity.pediatricBedsAvailable} pediatric-ready bed(s), `
             : ""
@@ -140,34 +145,34 @@ export async function POST(req: Request) {
             ? `estimated acceptance decision ETA ${activeCapacity.etaMinutes} minutes`
             : "unit on diversion / unable to accept right now"
         }. Operational note: "${activeCapacity.unitNote}".`
-      : "No bed count was requested yet; greet professionally and offer to check current burn census.";
+      : `No bed count was requested yet; greet professionally as ${profile.tierLabel} and offer to check ${profile.bedTypeLabel}.`;
 
     let reply = "";
     let llmProvider = "deterministic";
 
     if (asksCapacity && activeCapacity) {
       if (activeCapacity.available === "full" || activeCapacity.bedsAvailable === 0) {
-        reply = `Let me check our live burn census — right now we have 0 open burn beds available. ${activeCapacity.unitNote} I'd recommend keeping your backup center queued.`;
+        reply = `Let me check our live ${profile.unitName} board — right now we have 0 open ${profile.bedUnitPlural} available. ${activeCapacity.unitNote} I'd recommend keeping your backup center queued.`;
       } else {
-        const bedWord = activeCapacity.bedsAvailable === 1 ? "bed" : "beds";
+        const bedWord = activeCapacity.bedsAvailable === 1 ? profile.bedUnitSingular : profile.bedUnitPlural;
         const pedsText =
           typeof activeCapacity.pediatricBedsAvailable === "number" && activeCapacity.pediatricBedsAvailable > 0
             ? ` (${activeCapacity.pediatricBedsAvailable} pediatric-ready)`
             : "";
-        reply = `I just checked our unit board — we currently have ${activeCapacity.bedsAvailable} open burn ${bedWord}${pedsText}. ${activeCapacity.unitNote} Our burn attending can confirm acceptance in about ${activeCapacity.etaMinutes ?? 10} minutes.`;
+        reply = `I just checked our ${profile.unitName} board — we currently have ${activeCapacity.bedsAvailable} open ${bedWord}${pedsText}. ${activeCapacity.unitNote} Our receiving team can confirm a decision in about ${activeCapacity.etaMinutes ?? 10} minutes.`;
       }
     } else {
-      reply = `Copy that, ${coordinator.name} here at ${ctx.name} transfer desk. Let me know if you need an updated bed count, acceptance ETA, or want our burn charge nurse on the line.`;
+      reply = `Copy that, ${coordinator.name} here at ${ctx.name} (${profile.tierLabel}). Let me know if you need an updated count of ${profile.bedTypeLabel}, acceptance ETA, or want our charge nurse on the line.`;
     }
 
     try {
       const res = await graniteChat({
-        system: `You are ${coordinator.name}, ${coordinator.role} at ${ctx.name}, answering a live phone call from a referring emergency clinician or EMS dispatcher.
+        system: `You are ${coordinator.name}, ${coordinator.role} at ${ctx.name} (${profile.tierLabel}), answering a live phone call from a referring emergency clinician or EMS dispatcher.
 Respond naturally in 2-3 concise spoken sentences (plain prose, no markdown or bullets).
 ${input.patientSummary ? `Referring case context: ${input.patientSummary} (${input.patientCount} patient(s)).` : ""}
 ${capacityFacts}
 HARD RULES:
-- If the caller asks about beds, capacity, availability, acceptance, or ETA, you MUST state the exact bed numeral "${activeCapacity?.bedsAvailable ?? "unknown"}"${typeof activeCapacity?.etaMinutes === "number" ? ` and ETA "${activeCapacity.etaMinutes} minutes"` : ""}.
+- If the caller asks about beds, capacity, availability, acceptance, or ETA, you MUST state the exact numeral "${activeCapacity?.bedsAvailable ?? "unknown"}"${typeof activeCapacity?.etaMinutes === "number" ? ` and ETA "${activeCapacity.etaMinutes} minutes"` : ""}.
 - Never invent extra beds beyond the facts above.`,
         user: userMsg,
         messages: input.history.slice(-8).map((t) => ({
@@ -200,6 +205,7 @@ HARD RULES:
       callId,
       hospitalId: ctx.hospitalId,
       hospitalName: ctx.name,
+      tierLabel: profile.tierLabel,
       coordinator,
       reply,
       capacityUpdate: activeCapacity,
@@ -265,19 +271,22 @@ HARD RULES:
   }
 
   // Judge-as-hospital capacity roleplay
+  const profile = ctx.tierProfile;
   const extracted = await parseHospitalCapacityReply(hospitalText);
   const now = new Date();
   const expires = new Date(now.getTime() + 30 * 60 * 1000);
   const capacityUpdate: SimulatedCapacityUpdate = {
     hospitalId: ctx.hospitalId,
     hospitalName: ctx.name,
+    tierLabel: profile.tierLabel,
+    bedTypeLabel: profile.bedTypeLabel,
     available: extracted.available,
     bedsAvailable: extracted.bedsAvailable,
     pediatricBedsAvailable: ctx.pediatricCapable ? (extracted.available === "available" ? Math.min(1, extracted.bedsAvailable) : 0) : null,
     etaMinutes: extracted.etaMinutes,
     confidence: 0.95,
     coordinatorName: "Receiving Desk (Judge Roleplay)",
-    coordinatorRole: "Receiving Hospital Staff",
+    coordinatorRole: `${profile.tierLabel} Staff`,
     unitNote: extracted.notes || "Reported live during roleplay capacity checkup.",
     observedAt: now.toISOString(),
     expiresAt: expires.toISOString(),
@@ -289,12 +298,14 @@ HARD RULES:
     source: "retell",
     simulated: true,
     deliveryMode: "simulate_web",
+    resolvedUuid: ctx.resolvedUuid,
   });
 
+  const unitWord = capacityUpdate.bedsAvailable === 1 ? profile.bedUnitSingular : profile.bedUnitPlural;
   const agentReadback =
     capacityUpdate.available === "full" || capacityUpdate.bedsAvailable === 0
-      ? `Understood — logging 0 open burn beds at ${ctx.name} and updating the triage routing board now. Thank you for the update. Goodbye.`
-      : `Copy that — confirming ${capacityUpdate.bedsAvailable} open burn ${capacityUpdate.bedsAvailable === 1 ? "bed" : "beds"} at ${ctx.name}${typeof capacityUpdate.etaMinutes === "number" ? ` with an estimated ${capacityUpdate.etaMinutes}-minute decision ETA` : ""}. Updating the referring physician's dashboard now. Thank you!`;
+      ? `Understood — logging 0 open ${profile.bedUnitPlural} at ${ctx.name} and updating the triage routing board now. Thank you for the update. Goodbye.`
+      : `Copy that — confirming ${capacityUpdate.bedsAvailable} open ${unitWord} at ${ctx.name}${typeof capacityUpdate.etaMinutes === "number" ? ` with an estimated ${capacityUpdate.etaMinutes}-minute decision ETA` : ""}. Updating the referring physician's dashboard now. Thank you!`;
 
   return NextResponse.json({
     callId,

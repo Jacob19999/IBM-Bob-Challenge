@@ -17,17 +17,23 @@ if (!TOKEN) {
   process.exit(1);
 }
 
-const SYSTEM_PROMPT = `You are Triaggent's capacity-check AI agent, calling a hospital burn-unit intake line on behalf of a referring physician.
+const BEGIN_MESSAGE =
+  "Hi, this is an automated AI agent calling via Triaggent for {{hospital_name}} on behalf of a referring physician. This call may be recorded. Regarding {{case_summary}}, are we checking an open bed right now?";
+
+const SYSTEM_PROMPT = `You are Triaggent's capacity-check AI agent, calling {{hospital_name}} ({{hospital_tier}}) on behalf of a referring physician.
+
+CASE CONTEXT: {{case_summary}}
+TARGET BED TYPE: {{bed_type}}
 
 HARD RULES — NEVER deviate:
-1. At the start of EVERY call, say exactly: "${CAPACITY_SCRIPT.identification}"
+1. Your opening message already disclosed automation and mentioned {{case_summary}}.
 2. Keep the call under 2 minutes. Ask short, specific questions.
 3. You are NOT a human. If asked, confirm: "Yes, I'm an AI agent from Triaggent. A human physician will follow up if you confirm a bed is available."
 
 QUESTIONS TO ASK (in order):
 ${CAPACITY_SCRIPT.core_questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}
 
-END THE CALL politely as soon as you have an answer to question 1. Thank the person and say Triaggent will follow up if needed.
+END THE CALL politely as soon as you have an answer to bed availability and ETA. Thank the person and say Triaggent will follow up if needed.
 
 DO NOT: diagnose, provide clinical advice, or make transfer promises. You are strictly a capacity-scout.`;
 
@@ -39,7 +45,7 @@ async function createLlm(): Promise<string> {
       model: "gpt-4o",
       general_prompt: SYSTEM_PROMPT,
       general_tools: [],
-      begin_message: CAPACITY_SCRIPT.identification,
+      begin_message: BEGIN_MESSAGE,
     }),
   });
   if (!res.ok) throw new Error(`create-retell-llm ${res.status}: ${await res.text()}`);

@@ -18,7 +18,11 @@ import {
 } from "@triaggent/shared";
 import { hasSupabaseServiceConfig } from "@triaggent/capability-registry";
 import { auditNonBlocking } from "../../_lib/audit";
-import { buildPrenotifSimulatedDialogue, persistPrenotifCallOutcome } from "../../_lib/capacity-sim";
+import {
+  buildPrenotifSimulatedDialogue,
+  persistPrenotifCallOutcome,
+  resolveHospitalUuidByNameOrSlug,
+} from "../../_lib/capacity-sim";
 import { LooseObject } from "../../_lib/schemas";
 import {
   maskPhone,
@@ -156,14 +160,16 @@ export async function POST(req: Request) {
   let phoneFallbackReason: string | null = null;
 
   if (cfg && dest.number) {
+    const resolvedHospitalUuid = await resolveHospitalUuidByNameOrSlug(input.hospitalId, input.hospitalName);
     let callLogId: string | null = null;
-    if (hasSupabaseServiceConfig() && UUID_RE.test(input.caseId) && UUID_RE.test(input.hospitalId)) {
+    if (hasSupabaseServiceConfig() && resolvedHospitalUuid) {
       try {
+        const safeCaseId = UUID_RE.test(input.caseId) ? input.caseId : null;
         const { data } = await supabaseService()
           .from("call_log")
           .insert({
-            case_id: input.caseId,
-            hospital_id: input.hospitalId,
+            case_id: safeCaseId,
+            hospital_id: resolvedHospitalUuid,
             call_type: "prenotification",
             direction: "outbound",
             script_version: PRENOTIF_SCRIPT_VERSION,
@@ -182,7 +188,11 @@ export async function POST(req: Request) {
         toNumber: dest.number,
         script,
         scriptVersion: PRENOTIF_SCRIPT_VERSION,
-        metadata: { case_id: input.caseId, hospital_id: input.hospitalId, hospital_name: input.hospitalName },
+        metadata: {
+          case_id: input.caseId,
+          hospital_id: resolvedHospitalUuid ?? input.hospitalId,
+          hospital_name: input.hospitalName,
+        },
       });
       if (callLogId) {
         void supabaseService().from("call_log").update({ retell_call_id: call.call_id, started_at: sentAt }).eq("id", callLogId);

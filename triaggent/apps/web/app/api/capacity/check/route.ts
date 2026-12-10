@@ -28,6 +28,7 @@ const CheckSchema = z.object({
   deliveryMode: z.enum(["simulate_web", "dial_phone"]).default("simulate_web"),
   judgePhone: z.string().max(32).optional(),
   hospitalRoleplay: z.boolean().optional(),
+  callPurpose: z.enum(["capacity", "transfer_center"]).default("capacity"),
   scenario: z.enum(["random", "available", "tight", "full"]).default("random"),
   patientSummary: z.string().max(300).optional(),
   patientCount: z.number().int().min(1).max(50).default(1),
@@ -65,14 +66,14 @@ export async function POST(req: Request) {
 
     if (cfg) {
       let callLogId: string | null = null;
-      if (hasSupabaseServiceConfig() && UUID_RE.test(ctx.hospitalId)) {
+      if (hasSupabaseServiceConfig() && ctx.resolvedUuid) {
         try {
           const safeCaseId = input.caseId && UUID_RE.test(input.caseId) ? input.caseId : null;
           const { data } = await supabaseService()
             .from("call_log")
             .insert({
               case_id: safeCaseId,
-              hospital_id: ctx.hospitalId,
+              hospital_id: ctx.resolvedUuid,
               call_type: "capacity",
               direction: "outbound",
               script_version: "capacity-v2",
@@ -91,9 +92,12 @@ export async function POST(req: Request) {
           ...cfg,
           toNumber: targetNumber,
           caseSummary: input.patientSummary,
+          hospitalTierLabel: ctx.tierProfile.tierLabel,
+          bedTypeLabel: ctx.tierProfile.bedTypeLabel,
+          callPurpose: input.callPurpose,
           metadata: {
             case_id: input.caseId ?? callId,
-            hospital_id: ctx.hospitalId,
+            hospital_id: ctx.resolvedUuid ?? ctx.hospitalId,
             hospital_name: ctx.name,
             script_version: "capacity-v2",
           },
@@ -111,6 +115,7 @@ export async function POST(req: Request) {
           maskedPhone,
           hospitalId: ctx.hospitalId,
           hospitalName: ctx.name,
+          tierLabel: ctx.tierProfile.tierLabel,
           sentAt,
         });
       } catch (err) {
@@ -127,6 +132,7 @@ export async function POST(req: Request) {
           previousBeds: input.previousBeds,
         });
         const dialogue = await buildCapacityCheckupDialogue({
+          context: ctx,
           update: capacityUpdate,
           patientSummary: input.patientSummary,
           patientCount: input.patientCount,
@@ -138,6 +144,7 @@ export async function POST(req: Request) {
           simulated: true,
           deliveryMode: "dial_phone",
           maskedPhone,
+          resolvedUuid: ctx.resolvedUuid,
         });
         return NextResponse.json({
           mode: "phone_unavailable_fallback",
@@ -146,6 +153,7 @@ export async function POST(req: Request) {
           callId,
           hospitalId: ctx.hospitalId,
           hospitalName: ctx.name,
+          tierLabel: ctx.tierProfile.tierLabel,
           capacityUpdate,
           turns: dialogue.turns,
           llmProvider: dialogue.llmProvider,
@@ -161,6 +169,7 @@ export async function POST(req: Request) {
       previousBeds: input.previousBeds,
     });
     const dialogue = await buildCapacityCheckupDialogue({
+      context: ctx,
       update: capacityUpdate,
       patientSummary: input.patientSummary,
       patientCount: input.patientCount,
@@ -172,6 +181,7 @@ export async function POST(req: Request) {
       simulated: true,
       deliveryMode: "dial_phone",
       maskedPhone,
+      resolvedUuid: ctx.resolvedUuid,
     });
     return NextResponse.json({
       mode: "phone_unavailable_fallback",
@@ -180,6 +190,7 @@ export async function POST(req: Request) {
       callId,
       hospitalId: ctx.hospitalId,
       hospitalName: ctx.name,
+      tierLabel: ctx.tierProfile.tierLabel,
       capacityUpdate,
       turns: dialogue.turns,
       llmProvider: dialogue.llmProvider,
@@ -198,13 +209,14 @@ export async function POST(req: Request) {
     const caseClause = input.patientSummary?.trim()
       ? ` We are checking bed availability for ${input.patientCount > 1 ? `${input.patientCount} patients (${input.patientSummary.trim()})` : `a patient (${input.patientSummary.trim()})`}.`
       : "";
-    const openingAgentLine = `Hi, this is an automated AI agent calling via Triaggent on behalf of a referring physician. This call may be recorded.${caseClause} Do you currently have open beds in your burn unit, how many are available, and what is your realistic ETA for a transfer decision?`;
+    const openingAgentLine = `Hi, this is an automated AI agent calling via Triaggent for ${ctx.name} on behalf of a referring physician. This call may be recorded.${caseClause} Do you currently have open ${ctx.tierProfile.bedUnitPlural} in your ${ctx.tierProfile.unitName}, how many are available, and what is your realistic ETA for a transfer decision?`;
 
     return NextResponse.json({
       mode: "roleplay_ready",
       callId,
       hospitalId: ctx.hospitalId,
       hospitalName: ctx.name,
+      tierLabel: ctx.tierProfile.tierLabel,
       openingAgentLine,
       suggestedUpdate: capacityUpdate,
       sentAt,
@@ -212,6 +224,7 @@ export async function POST(req: Request) {
   }
 
   const dialogue = await buildCapacityCheckupDialogue({
+    context: ctx,
     update: capacityUpdate,
     patientSummary: input.patientSummary,
     patientCount: input.patientCount,
@@ -223,6 +236,7 @@ export async function POST(req: Request) {
     source: "retell",
     simulated: true,
     deliveryMode: "simulate_web",
+    resolvedUuid: ctx.resolvedUuid,
   });
 
   return NextResponse.json({
@@ -230,6 +244,7 @@ export async function POST(req: Request) {
     callId,
     hospitalId: ctx.hospitalId,
     hospitalName: ctx.name,
+    tierLabel: ctx.tierProfile.tierLabel,
     capacityUpdate,
     turns: dialogue.turns,
     llmProvider: dialogue.llmProvider,

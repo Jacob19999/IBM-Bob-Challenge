@@ -128,12 +128,49 @@ export function retellPrenotifConfig(): { apiKey: string; agentId: string; fromN
   return { apiKey, agentId, fromNumber };
 }
 
+export interface RetellCallRecord {
+  call_id: string;
+  call_status?: string;
+  start_timestamp?: number;
+  end_timestamp?: number;
+  duration_ms?: number;
+  transcript?: string;
+  recording_url?: string;
+  public_log_url?: string;
+  call_analysis?: {
+    custom_analysis_data?: Record<string, unknown>;
+    call_summary?: string;
+    user_sentiment?: string;
+    call_successful?: boolean;
+  };
+  metadata?: Record<string, unknown>;
+}
+
+export async function getRetellCall(callId: string): Promise<RetellCallRecord | null> {
+  const apiKey = process.env.RETELL_API_KEY?.trim();
+  if (!apiKey || !callId.trim()) return null;
+  try {
+    const res = await fetch(`${RETELL_BASE}/v2/get-call/${encodeURIComponent(callId.trim())}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as RetellCallRecord;
+  } catch {
+    return null;
+  }
+}
+
 export async function placeRetellCapacityCall(input: {
   apiKey: string;
   agentId: string;
   fromNumber: string;
   toNumber: string;
   caseSummary?: string;
+  hospitalTierLabel?: string;
+  bedTypeLabel?: string;
+  callPurpose?: "capacity" | "transfer_center";
   metadata: {
     case_id: string;
     hospital_id: string;
@@ -142,26 +179,80 @@ export async function placeRetellCapacityCall(input: {
   };
 }): Promise<{ call_id: string; call_status?: string }> {
   const scriptVersion = input.metadata.script_version ?? CAPACITY_SCRIPT_VERSION;
-  const res = await fetch(`${RETELL_BASE}/v2/create-phone-call`, {
+  const hospitalName = input.metadata.hospital_name;
+  const tierLabel = input.hospitalTierLabel ?? "Receiving Hospital";
+  const bedType = input.bedTypeLabel ?? "burn beds";
+  const caseText = input.caseSummary?.trim();
+  const caseClause = caseText
+    ? ` We have a patient case: ${caseText}.`
+    : " We are checking current transfer bed availability.";
+
+  const beginMessage =
+    input.callPurpose === "transfer_center"
+      ? `Hi, this is an automated triage call via Triaggent on behalf of a referring physician calling ${hospitalName}.${caseClause} Can you tell me if you currently have any open ${bedType}, how many are available, and your decision ETA?`
+      : `Hi, this is an automated AI agent calling via Triaggent for ${hospitalName} on behalf of a referring physician. This call may be recorded.${caseClause} Do you currently have any open ${bedType}, how many are available, and what is your realistic ETA for an acceptance decision?`;
+
+  const generalPrompt = `You are Triaggent's hospital capacity & transfer inquiry agent calling ${hospitalName} (${tierLabel}) on behalf of a referring emergency physician.
+
+CASE CONTEXT:
+${caseText ? `- Patient summary: ${caseText}` : "- Burn / trauma transfer capacity check"}
+- Target bed type: ${bedType}
+
+HARD RULES:
+1. Your opening message already disclosed automation and briefly stated the patient details. If asked, confirm: "Yes, I'm an AI agent calling via Triaggent. A physician will follow up directly."
+2. Ask clearly and concisely for:
+   - Whether they currently have open ${bedType}
+   - How many beds or bays are open (number)
+   - Realistic ETA in minutes for a transfer acceptance decision
+3. Keep the call brief and polite. As soon as you have bed availability (yes/no + count) and ETA (or full/diversion confirmation), thank them and end the call promptly.`;
+
+  const basePayload = {
+    from_number: input.fromNumber,
+    to_number: input.toNumber,
+    override_agent_id: input.agentId,
+    metadata: {
+      ...input.metadata,
+      call_type: "capacity",
+      call_purpose: input.callPurpose ?? "capacity",
+      script_version: scriptVersion,
+    },
+    retell_llm_dynamic_variables: {
+      hospital_name: hospitalName,
+      case_id: input.metadata.case_id,
+      case_summary: caseText ?? "Incoming burn transfer check",
+      hospital_tier: tierLabel,
+      bed_type: bedType,
+    },
+  };
+
+  const withOverridePayload = {
+    ...basePayload,
+    agent_override: {
+      retell_llm: {
+        begin_message: beginMessage,
+        general_prompt: generalPrompt,
+      },
+    },
+  };
+
+  let res = await fetch(`${RETELL_BASE}/v2/create-phone-call`, {
     method: "POST",
     headers: { Authorization: `Bearer ${input.apiKey}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      from_number: input.fromNumber,
-      to_number: input.toNumber,
-      override_agent_id: input.agentId,
-      metadata: {
-        ...input.metadata,
-        call_type: "capacity",
-        script_version: scriptVersion,
-      },
-      retell_llm_dynamic_variables: {
-        hospital_name: input.metadata.hospital_name,
-        case_id: input.metadata.case_id,
-        case_summary: input.caseSummary ?? "Incoming burn transfer check",
-      },
-    }),
+    body: JSON.stringify(withOverridePayload),
     signal: AbortSignal.timeout(15_000),
   });
+
+  // Safety net: if the Retell agent uses a custom/conversation-flow engine that rejects
+  // `agent_override.retell_llm`, retry immediately without `agent_override`.
+  if (res.status === 400 || res.status === 422) {
+    res = await fetch(`${RETELL_BASE}/v2/create-phone-call`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${input.apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify(basePayload),
+      signal: AbortSignal.timeout(15_000),
+    });
+  }
+
   if (!res.ok) {
     const err = await res.text().catch(() => "");
     throw new Error(`retell create-phone-call ${res.status}${err ? `: ${err.slice(0, 160)}` : ""}`);
