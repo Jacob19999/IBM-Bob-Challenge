@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { TOUR_STEPS, type TourResultView } from "./guided-tour-steps";
-import { ArrowRightIcon, CloseIcon, CompassIcon } from "./ui";
+import { ArrowRightIcon, CloseIcon, CompassIcon } from "./ui/Icon";
 
 const TOUR_STORAGE_KEY = "burnroute:tour:v2:completed";
 const resultViewContext = createContext<TourResultView | undefined>(undefined);
