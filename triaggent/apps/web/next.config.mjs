@@ -30,6 +30,7 @@ const nextConfig = {
         "../../data/clinical-corpus/graph/clinical_graph.v1.json",
         "../../data/clinical-corpus/graph/passage_neighbors.v1.json",
         "../../data/clinical-corpus/graph/PIPELINE_COMPLETE.json",
+        "../../data/clinical-corpus/manifest.json",
       ],
     },
   },

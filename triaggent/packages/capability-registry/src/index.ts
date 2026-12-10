@@ -31,6 +31,7 @@ export function supabaseCapabilityRegistry(): CapabilityRegistry {
         origin_lat: q.center.lat,
         origin_lng: q.center.lng,
         radius_meters: q.radiusMiles * MILES_TO_METERS,
+        filter_tags: q.requiredTags.length > 0 ? q.requiredTags : null,
       });
 
       if (error) {

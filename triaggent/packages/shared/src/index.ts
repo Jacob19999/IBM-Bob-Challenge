@@ -7,12 +7,16 @@ export {
 } from "./cohort.js";
 export type { PatientAssignment, AllocateCohortArgs } from "./cohort.js";
 export {
+  sanitizeRagSummaryStructural,
+  PRENOTIF_AIRWAY_ALERT,
   buildPrenotifScript,
   buildCohortPrenotifScript,
+  renderRagHandoffClauses,
   PRENOTIF_SCRIPT_VERSION,
   type PrenotifCaseFields,
   type PrenotifHospital,
   type PrenotifTransferProtocol,
+  type PrenotifRagSummary,
 } from "./prenotif-script.js";
 export {
   deriveAirState,
@@ -22,10 +26,15 @@ export {
 export { claudeClient, CLAUDE_MODEL, CLAUDE_MODEL_FAST } from "./claude.js";
 export {
   graniteChat,
+  graniteVisionChat,
   hasGraniteKey,
+  hasVisionProvider,
   GRANITE_MODELS,
+  type GraniteChatMessage,
   type GraniteChatOptions,
   type GraniteChatResult,
+  type GraniteVisionOptions,
+  type GraniteVisionResult,
 } from "./granite.js";
 export { supabaseAnon, supabaseService } from "./supabase.js";
 export {

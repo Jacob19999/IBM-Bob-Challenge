@@ -1,4 +1,6 @@
-import { claudeClient, CLAUDE_MODEL_FAST } from "@triaggent/shared";
+import { graniteChat } from "@triaggent/shared";
+import { generateRagVoiceBriefing } from "@triaggent/clinical-rag/voice-briefing";
+import type { ClinicalTriageBundle, RagVoiceBriefingResult } from "@triaggent/clinical-rag/types";
 import type {
   RoutingRecommendation,
   CaseInput,
@@ -58,13 +60,173 @@ export interface BriefingInput {
   patients?: PatientProfile[];
   perPatientAba?: AbaCriteriaVerdict[];
   assignments?: PatientAssignment[];
+  /**
+   * Verified clinical RAG bundle. When present the briefing is produced by
+   * the fail-closed RAG generator (verbatim spans + AST math, numeric audit)
+   * instead of the routing-only prompts below.
+   */
+  triageBundle?: ClinicalTriageBundle;
+  mode?: "full_rag" | "compact_routing";
+}
+
+export interface BriefingResult {
+  script: string;
+  provider: string;
+  rag?: RagVoiceBriefingResult;
+}
+
+const NO_DESTINATION =
+  "This is a Triaggent triage briefing. No receiving center could be identified at this time. End of briefing.";
+
+const MECH_PHRASE: Record<string, string> = {
+  flame: "flame",
+  scald: "scald",
+  chemical: "chemical",
+  electrical: "electrical",
+  contact: "contact",
+  inhalation: "inhalation",
+  other: "burn",
+};
+
+function joinList(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+function mechanismText(mechanism: string, additional?: string[]): string {
+  const base = MECH_PHRASE[mechanism] ?? mechanism;
+  const extra = (additional ?? []).filter((m) => m !== mechanism).map((m) => MECH_PHRASE[m] ?? m);
+  return extra.length ? `${base} burn with concurrent ${joinList(extra)} exposure` : `${base} burn`;
+}
+
+/** Deterministic routing-only briefing — the fallback when no LLM is reachable. */
+export function buildDeterministicBriefing(input: BriefingInput): string {
+  const [primary, backup] = input.recommendation.candidates;
+  if (!primary) return NO_DESTINATION;
+  const parts: string[] = ["This is a Triaggent triage briefing."];
+  const patients = input.patients ?? [];
+  if (patients.length > 1) {
+    parts[0] = `This is a Triaggent triage briefing. Mass-casualty incident with ${patients.length} patients.`;
+    const aba = input.perPatientAba ?? [];
+    patients.forEach((p, i) => {
+      const verdict = aba[i]?.met
+        ? ` — meets ABA criteria for ${joinList(aba[i]!.triggers)}`
+        : aba[i]
+          ? " — ABA criteria not met"
+          : "";
+      parts.push(
+        `Patient ${i + 1}: ${p.ageYears} year old, ${p.tbsaPercent} percent TBSA, ${mechanismText(p.mechanism, p.additionalMechanisms)}, airway ${p.inhalationInjury ? "involvement suspected" : "patent"}${verdict}.`,
+      );
+    });
+    const byId = new Map(input.recommendation.candidates.map((c) => [c.hospitalId, c]));
+    const counts = new Map<string, number>();
+    for (const a of input.assignments ?? []) {
+      if (a.assigned && a.hospitalId && byId.has(a.hospitalId)) counts.set(a.hospitalId, (counts.get(a.hospitalId) ?? 0) + 1);
+    }
+    if (counts.size > 1) {
+      const clauses = [...counts.entries()].map(([id, n]) => {
+        const c = byId.get(id)!;
+        return `${n} to ${c.name} (${c.transportMinutes} min ${c.transportMode})`;
+      });
+      parts.push(`Cohort split across ${counts.size} hospitals: ${clauses.join("; ")}.`);
+    } else {
+      parts.push(`All patients routed to ${primary.name}, ${primary.transportMinutes} minutes by ${primary.transportMode}.`);
+    }
+  } else {
+    const c = input.case;
+    const aba = input.recommendation.abaCriteria;
+    parts.push(
+      `${c.ageYears} year old, ${c.tbsaPercent} percent TBSA ${mechanismText(c.mechanism, c.additionalMechanisms)}${c.inhalationInjury ? ", inhalation injury suspected" : ""}${aba?.met && aba.triggers.length ? `; meets ABA criteria for ${joinList(aba.triggers)}` : ""}.`,
+    );
+    if (aba && !aba.met) parts.push("This is an optional courtesy transfer; ABA criteria not met.");
+    parts.push(`Primary destination ${primary.name}, about ${primary.transportMinutes} minutes by ${primary.transportMode}.`);
+    if (backup) parts.push(`Backup: ${backup.name}, about ${backup.transportMinutes} minutes by ${backup.transportMode}.`);
+  }
+  parts.push("End of briefing.");
+  return parts.join(" ");
+}
+
+async function llmBriefing(system: string, user: string, maxTokens: number, wordLimit: number): Promise<{ text: string; provider: string } | null> {
+  const res = await graniteChat({ system, user, maxTokens, temperature: 0, timeoutMs: 15_000 });
+  const text = res?.text.replace(/\s+/g, " ").trim();
+  if (!res || !text) return null;
+  const words = text.split(" ").length;
+  // Reject drifted output (markdown, over budget, missing the fixed frame).
+  if (words > wordLimit || /[*#\[\]]/.test(text) || !/End of briefing\.?$/i.test(text)) return null;
+  return { text, provider: res.provider };
+}
+
+const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Self-consistency gate for a caller-supplied bundle where the corpus is not
+ * available (Lambda): every spoken claim span must appear verbatim in the
+ * bundle's own snapshot passage, and verified fluid math must quote its
+ * formula passage. Claims that fail are dropped; a bundle with no usable
+ * snapshot is ignored (routing-only briefing).
+ */
+export function selfConsistentBundle(raw: ClinicalTriageBundle | undefined): ClinicalTriageBundle | undefined {
+  if (!raw || !raw.snapshot || !Array.isArray(raw.snapshot.passages) || raw.snapshot.passages.length === 0) return undefined;
+  const byNum = new Map(raw.snapshot.passages.map((p) => [p.sourceNum, norm(String(p.text ?? ""))]));
+  const ok = (claims: ClinicalTriageBundle["redFlagPrompts"] | undefined) =>
+    (Array.isArray(claims) ? claims : []).filter(
+      (c) =>
+        c?.status === "supported" &&
+        Array.isArray(c.verifiedSpans) &&
+        c.verifiedSpans.length > 0 &&
+        c.verifiedSpans.every((s) => {
+          const text = byNum.get(s.sourceNum);
+          return Boolean(text && s.quote && text.includes(norm(s.quote)));
+        }),
+    );
+  let fluidReceipt = raw.fluidReceipt;
+  if (fluidReceipt?.status === "verified_computed") {
+    const text = typeof fluidReceipt.formulaSourceNum === "number" ? byNum.get(fluidReceipt.formulaSourceNum) : undefined;
+    if (!text || !fluidReceipt.formulaQuote || !text.includes(norm(fluidReceipt.formulaQuote))) {
+      fluidReceipt = { ...fluidReceipt, formulaSourceNum: undefined, formulaQuote: undefined };
+    }
+  }
+  return {
+    ...raw,
+    fluidReceipt,
+    redFlagPrompts: ok(raw.redFlagPrompts),
+    stabilizationProcedures: ok(raw.stabilizationProcedures),
+    contraindications: ok(raw.contraindications),
+  };
+}
+
+/** Full briefing with provider metadata (RAG when a triage bundle is supplied). */
+export async function generateBriefing(input: BriefingInput): Promise<BriefingResult> {
+  if (!input.recommendation.candidates[0]) return { script: NO_DESTINATION, provider: "deterministic" };
+  const bundle = selfConsistentBundle(input.triageBundle);
+  if (bundle) {
+    const rag = await generateRagVoiceBriefing({
+      caseInput: input.case,
+      recommendation: input.recommendation,
+      triageBundle: bundle,
+      mode: input.mode ?? "full_rag",
+      patients: input.patients,
+      perPatientAba: input.perPatientAba,
+      assignments: input.assignments,
+    });
+    return { script: rag.script, provider: rag.provider, rag };
+  }
+  try {
+    const text = await generateRoutingBriefingLlm(input);
+    if (text) return { script: text.text, provider: text.provider };
+  } catch {
+    /* fall through to deterministic */
+  }
+  return { script: buildDeterministicBriefing(input), provider: "deterministic" };
 }
 
 export async function generateBriefingScript(input: BriefingInput): Promise<string> {
+  return (await generateBriefing(input)).script;
+}
+
+async function generateRoutingBriefingLlm(input: BriefingInput): Promise<{ text: string; provider: string } | null> {
   const [primary, backup] = input.recommendation.candidates;
-  if (!primary) {
-    return "This is a Triaggent triage briefing. No receiving center could be identified at this time. End of briefing.";
-  }
+  if (!primary) return null;
 
   const isCohort = (input.patients?.length ?? 0) > 1;
 
@@ -89,19 +251,12 @@ export async function generateBriefingScript(input: BriefingInput): Promise<stri
         : null,
     };
 
-    const resp = await claudeClient().messages.create({
-      model: CLAUDE_MODEL_FAST,
-      max_tokens: 300,
-      system: SINGLE_PATIENT_SYSTEM_PROMPT,
-      messages: [
-        { role: "user", content: `Produce the spoken briefing now for this payload:\n${JSON.stringify(payload, null, 2)}` },
-      ],
-    });
-
-    return resp.content
-      .map((b) => (b.type === "text" ? b.text : ""))
-      .join("")
-      .trim();
+    return llmBriefing(
+      SINGLE_PATIENT_SYSTEM_PROMPT,
+      `Produce the spoken briefing now for this payload:\n${JSON.stringify(payload, null, 2)}`,
+      300,
+      90,
+    );
   }
 
   // Cohort payload: narrate each patient's clinical profile + ABA verdict
@@ -158,17 +313,10 @@ export async function generateBriefingScript(input: BriefingInput): Promise<stri
     },
   };
 
-  const resp = await claudeClient().messages.create({
-    model: CLAUDE_MODEL_FAST,
-    max_tokens: 700,
-    system: COHORT_SYSTEM_PROMPT,
-    messages: [
-      { role: "user", content: `Produce the spoken mass-casualty briefing now for this payload:\n${JSON.stringify(payload, null, 2)}` },
-    ],
-  });
-
-  return resp.content
-    .map((b) => (b.type === "text" ? b.text : ""))
-    .join("")
-    .trim();
+  return llmBriefing(
+    COHORT_SYSTEM_PROMPT,
+    `Produce the spoken mass-casualty briefing now for this payload:\n${JSON.stringify(payload, null, 2)}`,
+    700,
+    210,
+  );
 }

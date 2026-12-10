@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "import:nird": "tsx import-nird.ts",
+    "enrich:import": "tsx import-enriched-hospitals.ts",
     "seed:synthetic": "tsx seed-synthetic-hospitals.ts",
     "seed:nird-capacity": "tsx seed-nird-capacity.ts",
     "seed:mn-demo": "tsx seed-mn-demo.ts",
@@ -18,7 +19,9 @@
     "cascade:test": "tsx trigger-test-cascade.ts",
     "scrub:phones": "tsx scrub-phones.ts",
     "rotate:anthropic": "tsx rotate-anthropic-key.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "setup:clinical-voice-agent": "tsx setup-clinical-voice-agent.ts",
+    "eval:rag-omnibus": "tsx eval-rag-omnibus.ts"
   },
   "dependencies": {
     "@aws-sdk/client-lambda": "^3.705.0",

@@ -8,7 +8,7 @@ import type {
   SnapshotPassage,
 } from "./types.js";
 
-const TIER_WEIGHT: Record<string, number> = {
+export const TIER_WEIGHT: Record<string, number> = {
   "1_mandatory_standard": 1.35,
   "2_clinical_practice_guideline": 1.25,
   "3_regional_protocol_order_set": 1.15,
@@ -16,15 +16,22 @@ const TIER_WEIGHT: Record<string, number> = {
   "4_peer_reviewed_reference": 1.0,
 };
 
-const RELATION_PRIORITY = new Set([
+/**
+ * Clinically actionable relations, using the exact relation names present in
+ * data/clinical-corpus/graph/clinical_graph.v1.json (13 relation types).
+ */
+export const RELATION_PRIORITY = new Set([
   "do_not_do",
+  "contraindicated_in",
   "triggers_referral",
-  "recommends_procedure",
+  "indicates_stabilization",
   "warns_red_flag",
   "antidote_for",
   "calculated_by",
   "staged_before",
-  "requires_transfer_doc",
+  "documented_on",
+  "requires_capability",
+  "requires_input",
 ]);
 
 export function buildPlannerSubQueries(
@@ -114,9 +121,13 @@ export function buildEvidenceSnapshot(
   caseInput: CaseInput,
   burnDecision: BurnDecision,
   maxPassages = 16,
+  extraSubQueries: string[] = [],
 ): EvidenceSnapshot {
   const index = getCorpusIndex();
-  const plannerSubQueries = buildPlannerSubQueries(caseInput, burnDecision);
+  const plannerSubQueries = [
+    ...buildPlannerSubQueries(caseInput, burnDecision),
+    ...extraSubQueries.map((q) => q.trim()).filter((q) => q.length > 2),
+  ];
   const kRrf = 60;
 
   interface CandidateScore {
@@ -225,7 +236,12 @@ export function buildEvidenceSnapshot(
       for (const ev of (ed.evidence ?? []).slice(0, 2)) {
         const gp = index.passageById.get(ev.passage_id);
         if (gp) {
-          const boost = ed.relation === "do_not_do" || ed.relation === "triggers_referral" ? 0.015 : 0.01;
+          const boost =
+            ed.relation === "do_not_do" ||
+            ed.relation === "contraindicated_in" ||
+            ed.relation === "triggers_referral"
+              ? 0.015
+              : 0.01;
           addScore(gp, boost, "gv100_graph");
         }
       }

@@ -903,16 +903,16 @@ export function IntakeForm() {
     };
     const patients = pcount > 1
       ? [
-          templateProfile,
-          ...additionalPatients.slice(0, pcount - 1).map((p) => ({
-            ageYears: Number(p.age) || 0,
-            tbsaPercent: Number(p.tbsa) || 0,
-            mechanism: p.mechanism,
-            additionalMechanisms: [] as Mechanism[],
-            inhalationInjury: p.inhalation,
-            comorbidities: p.comorbidities,
-          })),
-        ]
+        templateProfile,
+        ...additionalPatients.slice(0, pcount - 1).map((p) => ({
+          ageYears: Number(p.age) || 0,
+          tbsaPercent: Number(p.tbsa) || 0,
+          mechanism: p.mechanism,
+          additionalMechanisms: [] as Mechanism[],
+          inhalationInjury: p.inhalation,
+          comorbidities: p.comorbidities,
+        })),
+      ]
       : undefined;
     const body: Record<string, unknown> = {
       patientLocation: patientLocationPayload(),
@@ -1004,7 +1004,7 @@ export function IntakeForm() {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ caseId: rec.caseId, hospitalIds: callIds, clientEnv }),
-        }).catch(() => {});
+        }).catch(() => { });
         pollCapacity(apiBase, callIds, stopHandle);
       }
 
@@ -1171,9 +1171,9 @@ export function IntakeForm() {
         setGeoBusy(false);
         const msg =
           err.code === err.PERMISSION_DENIED ? "Location permission denied."
-          : err.code === err.POSITION_UNAVAILABLE ? "Location unavailable."
-          : err.code === err.TIMEOUT ? "Location request timed out."
-          : err.message || "Could not get location.";
+            : err.code === err.POSITION_UNAVAILABLE ? "Location unavailable."
+              : err.code === err.TIMEOUT ? "Location request timed out."
+                : err.message || "Could not get location.";
         setGeoError(msg);
       },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60_000 },
@@ -1325,11 +1325,10 @@ export function IntakeForm() {
                         return (
                           <label
                             key={opt.id}
-                            className={`flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] transition ${
-                              checked
-                                ? "border-emergency-300 bg-white font-semibold text-ink-900"
-                                : "border-warn-100 bg-white/60 text-ink-700 hover:bg-white"
-                            }`}
+                            className={`flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] transition ${checked
+                              ? "border-emergency-300 bg-white font-semibold text-ink-900"
+                              : "border-warn-100 bg-white/60 text-ink-700 hover:bg-white"
+                              }`}
                           >
                             <input
                               type="radio"
@@ -1553,11 +1552,10 @@ export function IntakeForm() {
                 return (
                   <label
                     key={c.value}
-                    className={`flex min-h-[48px] cursor-pointer items-center gap-2 rounded-clinical border px-3 py-2 transition ${
-                      checked
-                        ? "border-emergency-300 bg-emergency-50 text-ink-900"
-                        : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
-                    }`}
+                    className={`flex min-h-[48px] cursor-pointer items-center gap-2 rounded-clinical border px-3 py-2 transition ${checked
+                      ? "border-emergency-300 bg-emergency-50 text-ink-900"
+                      : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
+                      }`}
                   >
                     <input
                       type="checkbox"
@@ -1865,11 +1863,10 @@ function AdditionalPatientBlock({
                 type="button"
                 onClick={() => onChange({ mechanism: m, inhalation: m === "inhalation" ? true : patient.inhalation })}
                 aria-pressed={active}
-                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-clinical border px-2 py-2 text-[12px] font-semibold capitalize transition ${
-                  active
-                    ? "border-emergency-400 bg-emergency-50 text-emergency-800 shadow-sm ring-1 ring-emergency-300"
-                    : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
-                }`}
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-clinical border px-2 py-2 text-[12px] font-semibold capitalize transition ${active
+                  ? "border-emergency-400 bg-emergency-50 text-emergency-800 shadow-sm ring-1 ring-emergency-300"
+                  : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
+                  }`}
               >
                 <Icon aria-hidden className={`h-4 w-4 shrink-0 ${active ? "text-emergency-600" : "text-ink-400"}`} />
                 <span className="leading-tight">{m}</span>
@@ -1889,11 +1886,10 @@ function AdditionalPatientBlock({
             return (
               <label
                 key={c.value}
-                className={`flex min-h-[40px] cursor-pointer items-center gap-2 rounded-clinical border px-3 py-1.5 transition ${
-                  checked
-                    ? "border-emergency-300 bg-emergency-50 text-ink-900"
-                    : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
-                }`}
+                className={`flex min-h-[40px] cursor-pointer items-center gap-2 rounded-clinical border px-3 py-1.5 transition ${checked
+                  ? "border-emergency-300 bg-emergency-50 text-ink-900"
+                  : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
+                  }`}
               >
                 <input
                   type="checkbox"
@@ -2087,11 +2083,10 @@ function CohortAssignments({
           return (
             <div
               key={a.patientIndex}
-              className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[13px] transition ${
-                a.assigned
-                  ? "border-ink-100 bg-white"
-                  : "border-stop-200 bg-stop-50/60"
-              }`}
+              className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[13px] transition ${a.assigned
+                ? "border-ink-100 bg-white"
+                : "border-stop-200 bg-stop-50/60"
+                }`}
             >
               <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink-900 text-[11px] font-bold text-white">
                 {a.patientIndex + 1}
@@ -2116,13 +2111,12 @@ function CohortAssignments({
                 )}
                 {hospStatus && hospStatus.state !== "idle" && (
                   <div
-                    className={`mt-1 text-[11px] ${
-                      hospStatus.state === "sent"
-                        ? "text-go-700"
-                        : hospStatus.state === "error"
-                          ? "text-stop-700"
-                          : "text-ink-500"
-                    }`}
+                    className={`mt-1 text-[11px] ${hospStatus.state === "sent"
+                      ? "text-go-700"
+                      : hospStatus.state === "error"
+                        ? "text-stop-700"
+                        : "text-ink-500"
+                      }`}
                   >
                     {hospStatus.state === "sending" && "Pre-notification in progress…"}
                     {hospStatus.state === "sent" && "Pre-notification placed"}
@@ -2255,9 +2249,8 @@ function SegmentedControl<T extends string>({
           key={opt.v}
           type="button"
           onClick={() => onChange(opt.v)}
-          className={`min-h-[40px] flex-1 rounded-lg px-4 text-[13px] font-semibold capitalize transition md:flex-none ${
-            value === opt.v ? "bg-white text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-800"
-          }`}
+          className={`min-h-[40px] flex-1 rounded-lg px-4 text-[13px] font-semibold capitalize transition md:flex-none ${value === opt.v ? "bg-white text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-800"
+            }`}
         >
           {opt.label}
         </button>
@@ -2339,13 +2332,12 @@ function MechanismGrid<T extends string>({
                   ? "Additional mechanism — long-press or double-click to make primary"
                   : "Tap to add as additional mechanism"
             }
-            className={`relative flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-clinical border px-2 py-2 text-[13px] font-semibold capitalize transition md:min-h-[72px] md:text-[14px] ${
-              isPrimary
-                ? "border-emergency-400 bg-emergency-50 text-emergency-800 shadow-sm ring-1 ring-emergency-300"
-                : isAdditional
-                  ? "border-emergency-200 bg-emergency-50/60 text-emergency-800"
-                  : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
-            }`}
+            className={`relative flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-clinical border px-2 py-2 text-[13px] font-semibold capitalize transition md:min-h-[72px] md:text-[14px] ${isPrimary
+              ? "border-emergency-400 bg-emergency-50 text-emergency-800 shadow-sm ring-1 ring-emergency-300"
+              : isAdditional
+                ? "border-emergency-200 bg-emergency-50/60 text-emergency-800"
+                : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
+              }`}
           >
             {Icon && (
               <Icon
@@ -2386,11 +2378,10 @@ function PillGrid<T extends string>({
             key={opt.v}
             type="button"
             onClick={() => onChange(opt.v)}
-            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-clinical border px-2 py-2 text-[13px] font-semibold capitalize transition md:min-h-[72px] md:text-[14px] ${
-              active
-                ? "border-emergency-300 bg-emergency-50 text-emergency-800 shadow-sm"
-                : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
-            }`}
+            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-clinical border px-2 py-2 text-[13px] font-semibold capitalize transition md:min-h-[72px] md:text-[14px] ${active
+              ? "border-emergency-300 bg-emergency-50 text-emergency-800 shadow-sm"
+              : "border-ink-100 bg-white text-ink-700 hover:border-ink-200 hover:bg-canvas-50"
+              }`}
           >
             {Icon && (
               <Icon
@@ -3000,7 +2991,7 @@ function PrimaryRecommendation({
           >
             {prenotifState === "sending" ? "Sending…"
               : prenotifState === "sent" ? "Pre-notification sent"
-              : "Auto pre-notify"}
+                : "Auto pre-notify"}
           </Button>
           {!confirmedHospitalId ? (
             <Button
@@ -3150,16 +3141,14 @@ function TransportStat({
   return (
     <div
       tabIndex={0}
-      className={`group relative flex flex-col gap-1 focus:outline-none ${
-        recommended
-          ? "-m-1 rounded-lg bg-emergency-50/70 p-3 ring-1 ring-emergency-200"
-          : ""
-      }`}
+      className={`group relative flex flex-col gap-1 focus:outline-none ${recommended
+        ? "-m-1 rounded-lg bg-emergency-50/70 p-3 ring-1 ring-emergency-200"
+        : ""
+        }`}
     >
       <div
-        className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-eyebrow ${
-          recommended ? "text-emergency-700" : "text-ink-400"
-        }`}
+        className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-eyebrow ${recommended ? "text-emergency-700" : "text-ink-400"
+          }`}
       >
         <Icon className="h-3.5 w-3.5" /> {label}
         {recommended && (
@@ -3194,9 +3183,8 @@ function TransportStat({
           </Badge>
         ) : (
           <span
-            className={`text-[10px] font-bold uppercase tracking-eyebrow ${
-              recommended ? "text-emergency-600/80" : "text-ink-500"
-            }`}
+            className={`text-[10px] font-bold uppercase tracking-eyebrow ${recommended ? "text-emergency-600/80" : "text-ink-500"
+              }`}
             title={
               breakdown.routingSource === "AWS Location"
                 ? "Routed live via Amazon Location Service"
@@ -3347,9 +3335,8 @@ function BreakdownRow({
     <div className="flex items-center justify-between">
       <dt className="text-ink-500">{label}</dt>
       <dd
-        className={`tabular-nums ${
-          emphasize ? "font-semibold text-ink-900" : "font-medium text-ink-800"
-        }`}
+        className={`tabular-nums ${emphasize ? "font-semibold text-ink-900" : "font-medium text-ink-800"
+          }`}
       >
         {value}
       </dd>
@@ -3836,9 +3823,8 @@ function ModeBtn({
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className={`relative inline-flex min-h-[32px] items-center rounded-md px-2.5 font-semibold capitalize transition ${stateClasses} ${
-        disabled ? "cursor-not-allowed opacity-40" : ""
-      }`}
+      className={`relative inline-flex min-h-[32px] items-center rounded-md px-2.5 font-semibold capitalize transition ${stateClasses} ${disabled ? "cursor-not-allowed opacity-40" : ""
+        }`}
     >
       {children}
       {recommended && !disabled && !active && (

@@ -1,4 +1,12 @@
-import type { AbaCriteriaVerdict, BurnDecision, RankedCandidate } from "@triaggent/shared";
+// IMPORTANT: this module must stay 100% free of Node built-ins (fs, crypto,
+// path) so "use client" components can import "@triaggent/clinical-rag/types".
+import type {
+  AbaCriteriaVerdict,
+  BurnDecision,
+  BurnRegion,
+  CaseInput,
+  RankedCandidate,
+} from "@triaggent/shared";
 
 /** Flightline-inspired epistemic classification for every displayed clinical item. */
 export type EpistemicKind =
@@ -7,7 +15,16 @@ export type EpistemicKind =
   | "Protocol Procedure"
   | "Facility Requirement"
   | "Contraindication"
-  | "Unresolved / Verify";
+  | "Unresolved / Verify"
+  | "Visual Observation (Unconfirmed — Verify on Exam)";
+
+/** Exact non-diagnostic epistemic label for every photo-derived cue. */
+export const VISUAL_OBSERVATION_KIND: EpistemicKind =
+  "Visual Observation (Unconfirmed — Verify on Exam)";
+
+/** Mandatory explicit abstention sentence (spec invariant 2). */
+export const ABSTENTION_MESSAGE =
+  "Not established in the verified Triaggent clinical corpus — consult Medical Control or the receiving ABA burn center.";
 
 export interface CorpusPassage {
   passage_id: string;
@@ -269,4 +286,268 @@ export interface ClinicalTriageBundle {
   focusGraph: FocusGraphPayload;
   verificationReceipt: VerificationReceipt;
   topCandidate?: RankedCandidate;
+}
+
+// ---------------------------------------------------------------------------
+// Free-form query retrieval
+// ---------------------------------------------------------------------------
+
+export interface FreeformQueryFilters {
+  collections?: string[];
+  authorityTiers?: string[];
+  clinicalTags?: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Multimodal burn photo observation (non-diagnostic)
+// ---------------------------------------------------------------------------
+
+export type VisualDepthCue =
+  | "superficial"
+  | "partial_superficial"
+  | "partial_deep"
+  | "full_thickness"
+  | "mixed"
+  | "indeterminate";
+
+export interface BurnVisualObservation {
+  observationId: string;
+  status: "analyzed" | "vision_unavailable" | "rejected_invalid_image";
+  provider?: "ibm-watsonx-vision" | "ibm-bob-vision" | "anthropic-vision";
+  model?: string;
+  disclaimer: string;
+  /** Human-readable status line (e.g. why vision is unavailable). */
+  message?: string;
+  visualCues: string[];
+  suggestedDepthCue: VisualDepthCue;
+  visibleRegionSignals: BurnRegion[];
+  circumferentialRiskFlag: boolean;
+  airwayExposureVisualFlag: boolean;
+  imageLimitations: string[];
+  ragQueryTerms: string[];
+  groundedFollowUpClaims: VerifiedClaim[];
+  snapshot?: EvidenceSnapshot;
+}
+
+// ---------------------------------------------------------------------------
+// RAG voice briefing
+// ---------------------------------------------------------------------------
+
+export interface SpokenCitation {
+  sentenceIndex: number;
+  sentenceText: string;
+  sourceNum: number;
+  passageId: string;
+  docTitle: string;
+  pageStart: number;
+  quote: string;
+}
+
+export interface RagVoiceBriefingResult {
+  script: string;
+  mode: "full_rag" | "compact_routing";
+  wordCount: number;
+  estimatedSeconds: number;
+  spokenCitations: SpokenCitation[];
+  provider: "ibm-bob-granite" | "ibm-watsonx-granite" | "anthropic-fallback" | "deterministic-rag";
+  numericAuditPassed: boolean;
+  /** Sentence-split script, index-aligned with spokenCitations[].sentenceIndex. */
+  sentences: string[];
+  /** Snapshot the citations point into (for SourceReaderDrawer lookups). */
+  snapshotId?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Agentic clinical chat
+// ---------------------------------------------------------------------------
+
+export type ChatToolName =
+  | "search_clinical_corpus"
+  | "traverse_knowledge_graph"
+  | "compute_fluid_resuscitation"
+  | "evaluate_aba_routing_rules"
+  | "inspect_active_case_and_hospitals"
+  | "inspect_passage_context";
+
+export interface AgentToolTrace {
+  step: number;
+  tool: ChatToolName;
+  args: Record<string, unknown>;
+  durationMs: number;
+  summary: string;
+  plannedBy: "granite_planner" | "deterministic_intent";
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+  visualObservation?: BurnVisualObservation;
+  claims?: VerifiedClaim[];
+  withheldClaims?: VerifiedClaim[];
+  mathReceipt?: MathReceipt;
+  burnDecision?: BurnDecision;
+  snapshot?: EvidenceSnapshot;
+  toolTraces?: AgentToolTrace[];
+  abstained?: boolean;
+  abstentionReason?: string;
+  followUpPrompts?: string[];
+  llmProvider?: string;
+}
+
+export interface AgenticChatRequest {
+  message: string;
+  history?: Array<{ role: "user" | "assistant"; content: string }>;
+  caseInput?: CaseInput;
+  triageBundle?: ClinicalTriageBundle;
+  candidates?: RankedCandidate[];
+  visualObservation?: BurnVisualObservation;
+  responseStyle?: "chat" | "voice";
+  filters?: FreeformQueryFilters;
+}
+
+export interface AgenticChatResponse {
+  answer: string;
+  spokenText?: string;
+  abstained: boolean;
+  abstentionReason?: string;
+  claims: VerifiedClaim[];
+  withheldClaims: VerifiedClaim[];
+  mathReceipt?: MathReceipt;
+  burnDecision?: BurnDecision;
+  snapshot: EvidenceSnapshot;
+  querySubgraph: { nodes: ClinicalGraphNode[]; edges: ClinicalGraphEdge[] };
+  matchedNodeIds: string[];
+  toolTraces: AgentToolTrace[];
+  followUpPrompts: string[];
+  disclaimer: string;
+  verificationReceipt: {
+    snapshotId: string;
+    corpusSha256: string;
+    admittedCount: number;
+    withheldCount: number;
+    spanVerifiedCount: number;
+    isolatedQuoteAuditedCount: number;
+    llmProvider: string;
+    llmModel: string;
+  };
+  elapsedMs: number;
+}
+
+// ---------------------------------------------------------------------------
+// Voice call (hands-free responder consultation)
+// ---------------------------------------------------------------------------
+
+export interface VoiceTurnResult {
+  spokenText: string;
+  abstained: boolean;
+  citations: VerifiedSpan[];
+  mathReceipt?: MathReceipt;
+  snapshot: EvidenceSnapshot;
+}
+
+// ---------------------------------------------------------------------------
+// Knowledge Explorer
+// ---------------------------------------------------------------------------
+
+export interface ManifestDocument {
+  doc_id: string;
+  title: string;
+  publisher?: string;
+  collection: string;
+  authority_tier: string;
+  source_url?: string;
+  edition_or_date?: string;
+  parser_used: string;
+  passage_count: number;
+  parent_count?: number;
+  word_count?: number;
+  /** Derived from the passages of this document (manifest has no per-doc tags). */
+  clinical_tags: string[];
+}
+
+export interface CollectionMeta {
+  docs: number;
+  passages: number;
+  parents?: number;
+  words?: number;
+}
+
+export interface GraphOverview {
+  corpusVersion: string;
+  corpusSha256: string;
+  documentCount: number;
+  passageCount: number;
+  graphStats: EvidenceSnapshot["graphStats"];
+  nodeTypeCounts: Record<string, number>;
+  relationCounts: Record<string, number>;
+  collections: Record<string, CollectionMeta>;
+  parsers: Record<string, number>;
+  clinicalTagCounts: Record<string, number>;
+  authorityTiers: string[];
+  topHubs: Array<ClinicalGraphNode & { degree: number }>;
+  sampleEdges: ClinicalGraphEdge[];
+}
+
+export interface GraphQueryParams {
+  q?: string;
+  centerNodeId?: string;
+  hops?: 1 | 2;
+  nodeTypes?: string[];
+  relations?: string[];
+  authorityTiers?: string[];
+  collections?: string[];
+  limitNodes?: number;
+  limitEdges?: number;
+}
+
+export interface GraphQueryResult {
+  nodes: ClinicalGraphNode[];
+  edges: ClinicalGraphEdge[];
+  totalMatchedNodes: number;
+  totalMatchedEdges: number;
+  truncated: boolean;
+  seedNodeIds: string[];
+}
+
+export interface ClinicalPath {
+  nodeIds: string[];
+  /** Verified evidence edges along the path (every edge carries evidence[] quotes). */
+  edges: ClinicalGraphEdge[];
+  /**
+   * Lexical concept-family bridges (e.g. "hydrofluoric acid" ≈ "hydrofluoric
+   * acid burn"). These are NOT evidence edges — the extraction graph has no
+   * entity resolution, so the UI renders them as dotted "same concept" links.
+   */
+  aliasBridges: Array<{ from: string; to: string }>;
+}
+
+export interface ClinicalPathResult {
+  fromNode: ClinicalGraphNode | null;
+  toNode: ClinicalGraphNode | null;
+  resolution: "direct" | "concept_family" | "none";
+  paths: ClinicalPath[];
+}
+
+export interface CorpusDocumentsResult {
+  total: number;
+  documents: ManifestDocument[];
+}
+
+export interface PassageDetail {
+  passage: CorpusPassage;
+  document: ManifestDocument | null;
+  siblingPassages: CorpusPassage[];
+  semanticNeighbors: Array<{ passage: CorpusPassage; score: number }>;
+  connectedEdges: ClinicalGraphEdge[];
+}
+
+export interface KnowledgeQueryResult extends AgenticChatResponse {
+  querySubgraph: {
+    nodes: ClinicalGraphNode[];
+    edges: ClinicalGraphEdge[];
+    matchedNodeIds: string[];
+  };
+  visualObservation?: BurnVisualObservation;
 }

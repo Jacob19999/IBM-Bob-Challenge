@@ -1,17 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { EvidenceSnapshot, SnapshotPassage, VerifiedSpan } from "@triaggent/clinical-rag/types";
+import type { CorpusPassage, EvidenceSnapshot, SnapshotPassage, VerifiedSpan } from "@triaggent/clinical-rag/types";
 import { Badge, Button, CheckIcon, CopyIcon, ExternalLinkIcon, SectionLabel } from "../components/ui";
 
+/**
+ * A frozen-snapshot passage ([n] citation) or a plain corpus passage (Knowledge
+ * Explorer, graph evidence) — the drawer renders both.
+ */
+export type SourceReaderPassage = CorpusPassage &
+  Partial<Pick<SnapshotPassage, "sourceNum" | "retrievalScore" | "retrievalChannels">>;
+
 export interface SourceReaderSelection {
-  passage: SnapshotPassage;
+  passage: SourceReaderPassage;
   highlightSpan?: {
     quote: string;
     start?: number;
     end?: number;
   };
   verifiedSpan?: VerifiedSpan;
+  /** Snapshot the passage was cited from, when it differs from the drawer's default (chat turns). */
+  snapshot?: EvidenceSnapshot | null;
 }
 
 export function SourceReaderDrawer({
@@ -20,7 +29,7 @@ export function SourceReaderDrawer({
   onClose,
 }: {
   selection: SourceReaderSelection | null;
-  snapshot: EvidenceSnapshot;
+  snapshot?: EvidenceSnapshot | null;
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -45,6 +54,7 @@ export function SourceReaderDrawer({
 
   if (!selection) return null;
   const { passage, highlightSpan } = selection;
+  const activeSnapshot = selection.snapshot !== undefined ? selection.snapshot : snapshot ?? null;
 
   // Highlight exact char offsets when valid, else perform case-insensitive substring fallback
   let renderedText: React.ReactNode = passage.text;
@@ -88,7 +98,7 @@ export function SourceReaderDrawer({
 
   async function copyCitation() {
     const snippet = highlightSpan?.quote ?? passage.text.slice(0, 200);
-    const formatted = `[${passage.sourceNum}] ${passage.doc_title} (${passage.section_path}, p.${passage.page_start}): "${snippet}"`;
+    const formatted = `${passage.sourceNum ? `[${passage.sourceNum}] ` : ""}${passage.doc_title} (${passage.section_path}, p.${passage.page_start}): "${snippet}"`;
     try {
       await navigator.clipboard.writeText(formatted);
       setCopied(true);
@@ -102,7 +112,7 @@ export function SourceReaderDrawer({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Source ${passage.sourceNum}: ${passage.doc_title}`}
+      aria-label={`${passage.sourceNum ? `Source ${passage.sourceNum}` : "Corpus passage"}: ${passage.doc_title}`}
       className="fixed inset-0 z-50 flex justify-end bg-ink-900/45 backdrop-blur-[2px]"
       onClick={onClose}
     >
@@ -113,7 +123,9 @@ export function SourceReaderDrawer({
         <div className="flex items-start justify-between gap-3 border-b border-ink-100 bg-canvas-50 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone="emergency" size="sm">Source [{passage.sourceNum}]</Badge>
+              <Badge tone="emergency" size="sm">
+                {passage.sourceNum ? <>Source [{passage.sourceNum}]</> : "Corpus passage"}
+              </Badge>
               <Badge tone="info" size="sm">Parser: {passage.parser_used}</Badge>
               <Badge tone="neutral" size="sm">{passage.authority_tier}</Badge>
             </div>
@@ -183,7 +195,7 @@ export function SourceReaderDrawer({
           )}
 
           <div>
-            <SectionLabel>Frozen Snapshot Passage Text</SectionLabel>
+            <SectionLabel>{activeSnapshot ? "Frozen Snapshot Passage Text" : "Verbatim Corpus Passage Text"}</SectionLabel>
             <div className="mt-2 whitespace-pre-wrap rounded-clinical border border-ink-100 bg-white p-4 text-[13px] leading-relaxed text-ink-800">
               {renderedText}
             </div>
@@ -197,14 +209,22 @@ export function SourceReaderDrawer({
               <strong className="text-ink-700">Passage ID:</strong>{" "}
               <span className="font-mono">{passage.passage_id}</span>
             </div>
-            <div className="mt-1">
-              <strong className="text-ink-700">Retrieval channels:</strong>{" "}
-              {passage.retrievalChannels.join(", ")} (score {passage.retrievalScore})
-            </div>
-            <div className="mt-1 break-all">
-              <strong className="text-ink-700">Snapshot / Corpus SHA-256:</strong>{" "}
-              <span className="font-mono">{snapshot.snapshotId} / {snapshot.corpusSha256.slice(0, 16)}…</span>
-            </div>
+            {passage.retrievalChannels?.length ? (
+              <div className="mt-1">
+                <strong className="text-ink-700">Retrieval channels:</strong>{" "}
+                {passage.retrievalChannels.join(", ")} (score {passage.retrievalScore ?? 0})
+              </div>
+            ) : null}
+            {activeSnapshot ? (
+              <div className="mt-1 break-all">
+                <strong className="text-ink-700">Snapshot / Corpus SHA-256:</strong>{" "}
+                <span className="font-mono">{activeSnapshot.snapshotId} / {activeSnapshot.corpusSha256.slice(0, 16)}…</span>
+              </div>
+            ) : (
+              <div className="mt-1">
+                <strong className="text-ink-700">Collection:</strong> {passage.collection}
+              </div>
+            )}
           </div>
         </div>
       </div>

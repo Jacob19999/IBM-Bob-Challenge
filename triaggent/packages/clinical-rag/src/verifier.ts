@@ -81,7 +81,7 @@ function findSupportingQuoteInPassage(
   return exactSpan(passage.text, best);
 }
 
-function checkClinicalSafetyGuards(
+export function checkClinicalSafetyGuards(
   claim: CandidateClaim,
   caseInput: CaseInput,
   burnDecision: BurnDecision,
@@ -320,6 +320,7 @@ export function verifyClaimDeterministic(
 export async function isolatedQuoteAudit(
   claim: VerifiedClaim,
   mathReceipt?: MathReceipt,
+  timeoutMs = 12_000,
 ): Promise<"supported" | "insufficient"> {
   if (!hasGraniteKey()) return "insufficient";
 
@@ -344,7 +345,7 @@ export async function isolatedQuoteAudit(
     model: GRANITE_MODELS.fast,
     temperature: 0,
     maxTokens: 160,
-    timeoutMs: 12_000,
+    timeoutMs: Math.max(1_000, Math.min(12_000, timeoutMs)),
     system: QUOTE_POLICY,
     user: JSON.stringify(payload),
   });
@@ -366,7 +367,7 @@ export async function runVerificationGate(
   caseInput: CaseInput,
   burnDecision: BurnDecision,
   fluidReceipt?: MathReceipt,
-  opts?: { runIsolatedGraniteAudit?: boolean },
+  opts?: { runIsolatedGraniteAudit?: boolean; auditTimeoutMs?: number },
 ): Promise<{
   admittedClaims: VerifiedClaim[];
   withheldClaims: VerifiedClaim[];
@@ -392,7 +393,7 @@ export async function runVerificationGate(
       }
       if (shouldAuditWithLlm && claim.origin === "granite") {
         isolatedQuoteAuditedCount += 1;
-        const verdict = await isolatedQuoteAudit(claim, fluidReceipt);
+        const verdict = await isolatedQuoteAudit(claim, fluidReceipt, opts?.auditTimeoutMs);
         if (verdict !== "supported") {
           withheldClaims.push({
             ...claim,

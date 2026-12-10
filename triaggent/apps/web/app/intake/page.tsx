@@ -25,6 +25,9 @@ export default function IntakePage() {
             <Link href="/admin" className="rounded-full border border-ink-200 bg-white px-2.5 py-1 hover:text-ink-900">
               Ops
             </Link>
+            <Link href="/knowledge" className="rounded-full border border-ink-200 bg-white px-2.5 py-1 hover:text-ink-900">
+              Knowledge
+            </Link>
           </div>
           <span className="text-[10px] font-bold uppercase tracking-eyebrow text-go-700">
             Zero-PHI Intake

@@ -1,6 +1,11 @@
 import type { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { z } from "zod";
-import { supabaseService, buildCohortPrenotifScript, MechanismSchema } from "@triaggent/shared";
+import {
+  supabaseService,
+  buildCohortPrenotifScript,
+  MechanismSchema,
+  sanitizeRagSummaryStructural,
+} from "@triaggent/shared";
 import type { Mechanism, PrenotifCaseFields, PrenotifTransferProtocol } from "@triaggent/shared";
 import {
   buildPrenotifScript,
@@ -31,6 +36,8 @@ const CohortPatientSchema = z.object({
   mechanism: MechanismSchema,
   additionalMechanisms: z.array(MechanismSchema).max(6).optional(),
   inhalationInjury: z.boolean().default(false),
+  // Verified RAG handoff summary for this patient (structural fields only are kept).
+  ragSummary: z.unknown().optional(),
 });
 
 const InputSchema = z.object({
@@ -43,6 +50,8 @@ const InputSchema = z.object({
   clientEnv: z.enum(["production", "preview", "development"]).optional(),
   patients: z.array(CohortPatientSchema).min(1).max(50).optional(),
   sceneTotalPatients: z.number().int().positive().max(50).optional(),
+  // Optional verified RAG handoff summary (see sanitizeRagSummaryStructural).
+  ragSummary: z.unknown().optional(),
 });
 
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
@@ -156,6 +165,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       mechanism: p.mechanism,
       additionalMechanisms: p.additionalMechanisms ?? [],
       inhalationInjury: p.inhalationInjury,
+      ragSummary: sanitizeRagSummaryStructural(p.ragSummary),
     }));
     const sceneTotal = Math.max(input.sceneTotalPatients ?? profiles.length, profiles.length);
     script = buildCohortPrenotifScript(profiles, hospital, referring, sceneTotal);
@@ -167,6 +177,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         mechanism: caseRow.mechanism as Mechanism,
         additionalMechanisms: (caseRow.additional_mechanisms ?? []) as Mechanism[],
         inhalationInjury: (caseRow.inhalation_injury ?? false) as boolean,
+        ragSummary: sanitizeRagSummaryStructural(input.ragSummary),
       },
       hospital,
       referring,

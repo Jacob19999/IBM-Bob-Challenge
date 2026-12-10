@@ -34,33 +34,33 @@ interface AwsLocationResponse {
  * for driving duration and distance across all 50 US states, distinguishing
  * between unroutable pairs (`unreachable`) and service/network failures (`unavailable`).
  */
-export async function awsLocationRouteDetailed(
-  apiKey: string,
-  region: string,
-  from: LatLng,
-  to: LatLng,
-  { signal }: { signal?: AbortSignal } = {},
-): Promise<AwsLocationRouteOutcome> {
-  const url = `https://routes.geo.${region}.amazonaws.com/v2/routes?key=${encodeURIComponent(apiKey)}`;
-  const effectiveSignal = signal ?? AbortSignal.timeout(4500);
+  export async function awsLocationRouteDetailed(
+    apiKey: string,
+    region: string,
+    from: LatLng,
+    to: LatLng,
+    { signal }: { signal?: AbortSignal } = {},
+): Promise < AwsLocationRouteOutcome > {
+    const url = `https://routes.geo.${region}.amazonaws.com/v2/routes?key=${encodeURIComponent(apiKey)}`;
+    const effectiveSignal = signal ?? AbortSignal.timeout(4500);
 
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        Origin: [from.lng, from.lat],
-        Destination: [to.lng, to.lat],
-        TravelMode: "Car",
-      }),
-      signal: effectiveSignal,
-    });
-  } catch {
-    return { status: "unavailable" };
-  }
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          Origin: [from.lng, from.lat],
+          Destination: [to.lng, to.lat],
+          TravelMode: "Car",
+        }),
+        signal: effectiveSignal,
+      });
+    } catch {
+      return { status: "unavailable" };
+    }
 
-  if (res.status === 400 || res.status === 422) {
+    if(res.status === 400 || res.status === 422) {
     return { status: "unreachable" };
   }
   if (!res.ok) {

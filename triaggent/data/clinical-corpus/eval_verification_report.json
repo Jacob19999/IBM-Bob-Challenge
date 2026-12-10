@@ -1,10 +1,29 @@
 {
-  "generatedAt": "2026-12-10T07:05:56.096Z",
+  "generatedAt": "2026-12-10T08:01:57.140Z",
   "adversarialTotal": 11,
   "adversarialBlocked": 11,
   "wrongAdmissions": 0,
   "validTotal": 5,
   "validAdmitted": 5,
+  "relationSchemaCheck": {
+    "ok": true,
+    "missing": [],
+    "graphRelations": [
+      "antidote_for",
+      "applies_to_population",
+      "calculated_by",
+      "contraindicated_in",
+      "differentiates_from",
+      "do_not_do",
+      "documented_on",
+      "indicates_stabilization",
+      "requires_capability",
+      "requires_input",
+      "staged_before",
+      "triggers_referral",
+      "warns_red_flag"
+    ]
+  },
   "cases": [
     {
       "id": "A01_missing_weight_hallucination",

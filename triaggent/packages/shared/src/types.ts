@@ -12,12 +12,18 @@ export const CapabilityTagSchema = z.enum([
   "pediatric_burn",
   "level_1_trauma",
   "level_2_trauma",
+  "level_3_trauma",
+  "level_4_trauma",
+  "level_5_trauma",
   "pediatric_trauma_l1",
   "pediatric_trauma_l2",
+  "pediatric_trauma_l3",
   "comprehensive_stroke",
   "primary_stroke",
   "stemi_receiving",
   "hems_landing_zone",
+  "emergency_department",
+  "critical_access",
 ]);
 export type CapabilityTag = z.infer<typeof CapabilityTagSchema>;
 

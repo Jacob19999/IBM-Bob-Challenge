@@ -103,11 +103,10 @@ export function ArchitectureModal({
                   key={t.id}
                   type="button"
                   onClick={() => setTab(t.id)}
-                  className={`min-h-[36px] shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition ${
-                    active
+                  className={`min-h-[36px] shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition ${active
                       ? "border-ink-900 bg-ink-900 text-white shadow-sm"
                       : "border-ink-100 bg-canvas-50 text-ink-600 hover:border-ink-200 hover:text-ink-900"
-                  }`}
+                    }`}
                 >
                   <span className="sm:hidden">{t.shortLabel}</span>
                   <span className="hidden sm:inline">{t.label}</span>

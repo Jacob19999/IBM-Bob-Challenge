@@ -148,15 +148,21 @@ export function MinnesotaMap({ layer, facilities, physicians, activePatients, fo
   }, [facilities]);
 
   const facilityMarkers = useMemo(() => {
-    return facilities.map((f) => {
-      const color = f.abaVerified
-        ? "#E85D04"
-        : (f.verifiedSource ?? "").toLowerCase().includes("definitive")
-          ? "#F48C06"
-          : "#457B9D";
-      const radius = f.abaVerified ? 9 : 6;
-      return { facility: f, color, radius };
+    const items = facilities.map((f) => {
+      const src = (f.verifiedSource ?? "").toLowerCase();
+      if (f.abaVerified) {
+        return { facility: f, color: "#E85D04", radius: 9, fillOpacity: 0.95, weight: 1.5, rank: 3 };
+      }
+      if (src.includes("definitive")) {
+        return { facility: f, color: "#F48C06", radius: 7, fillOpacity: 0.95, weight: 1.5, rank: 2 };
+      }
+      if (src.includes("stabilization")) {
+        return { facility: f, color: "#457B9D", radius: 6, fillOpacity: 0.9, weight: 1.5, rank: 1 };
+      }
+      return { facility: f, color: "#64748b", radius: 3.5, fillOpacity: 0.55, weight: 0.8, rank: 0 };
     });
+    items.sort((a, b) => a.rank - b.rank);
+    return items;
   }, [facilities]);
 
   return (
@@ -211,12 +217,12 @@ export function MinnesotaMap({ layer, facilities, physicians, activePatients, fo
         />
       )}
 
-      {facilityMarkers.map(({ facility, color, radius }) => (
+      {facilityMarkers.map(({ facility, color, radius, fillOpacity, weight }) => (
         <CircleMarker
           key={facility.hospitalId}
           center={[facility.lat, facility.lng]}
           radius={radius}
-          pathOptions={{ fillColor: color, color: "#fff", weight: 1.5, fillOpacity: 0.95 }}
+          pathOptions={{ fillColor: color, color: "#fff", weight, fillOpacity }}
         >
           <Popup>
             <FacilityPopup f={facility} />

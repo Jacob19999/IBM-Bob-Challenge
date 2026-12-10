@@ -161,7 +161,7 @@ export function dualModeTransport(config: DualModeConfig = {}): TransportCalcula
       //   ground otherwise.
       const recommendedMode: "ground" | "air" =
         airMinutes !== null &&
-        (groundMinutes === null || groundMinutes - airMinutes >= airPreferenceThresholdMinutes)
+          (groundMinutes === null || groundMinutes - airMinutes >= airPreferenceThresholdMinutes)
           ? "air"
           : "ground";
 
@@ -227,8 +227,8 @@ export async function detailedEstimate(
 
   const recommendedMode: "ground" | "air" =
     airMinutes !== null &&
-    (groundMinutes === null ||
-      groundMinutes - airMinutes >= (config.airPreferenceThresholdMinutes ?? 20))
+      (groundMinutes === null ||
+        groundMinutes - airMinutes >= (config.airPreferenceThresholdMinutes ?? 20))
       ? "air"
       : "ground";
 

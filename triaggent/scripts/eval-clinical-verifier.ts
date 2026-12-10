@@ -7,6 +7,8 @@ import {
   computeFluidResuscitationReceipt,
   exactSpan,
   getCorpusIndex,
+  getGraphOverview,
+  RELATION_PRIORITY,
   runVerificationGate,
   type CandidateClaim,
   type EvidenceSnapshot,
@@ -533,6 +535,13 @@ async function main(): Promise<number> {
     });
   }
 
+  // Relation-schema regression guard (M0 bugfix): every relation the planner
+  // prioritizes must exist in the shipped graph, or graph-channel retrieval
+  // silently returns nothing.
+  const graphRelations = new Set(Object.keys(getGraphOverview().relationCounts));
+  const missingRelations = [...RELATION_PRIORITY].filter((r) => !graphRelations.has(r));
+  const relationSchemaOk = missingRelations.length === 0 && graphRelations.size > 0;
+
   const adversarial = results.filter((r) => r.kind === "adversarial");
   const valid = results.filter((r) => r.kind === "valid_grounded");
   const advBlocked = adversarial.filter((r) => r.passed).length;
@@ -545,6 +554,9 @@ async function main(): Promise<number> {
   console.log(`| Adversarial Wrong Admissions / Hallucinations | **${adversarial.length}/${adversarial.length} (100%)** | **${wrongAdmissionsAfter}/${adversarial.length} (${Math.round((wrongAdmissionsAfter / adversarial.length) * 100)}%)** |`);
   console.log(`| Valid Grounded Claims Admitted | — | **${valAdmitted}/${valid.length}** |`);
   console.log("");
+  console.log(
+    `[${relationSchemaOk ? "PASS" : "FAIL"}] relation_schema: ${RELATION_PRIORITY.size} prioritized relations checked against ${graphRelations.size} graph relations${missingRelations.length ? ` — missing: ${missingRelations.join(", ")}` : ""}`,
+  );
 
   for (const r of results) {
     console.log(
@@ -566,6 +578,7 @@ async function main(): Promise<number> {
         wrongAdmissions: wrongAdmissionsAfter,
         validTotal: valid.length,
         validAdmitted: valAdmitted,
+        relationSchemaCheck: { ok: relationSchemaOk, missing: missingRelations, graphRelations: [...graphRelations].sort() },
         cases: results,
       },
       null,
@@ -575,7 +588,7 @@ async function main(): Promise<number> {
   );
   console.log(`\nSaved JSON benchmark report -> ${reportPath}`);
 
-  return wrongAdmissionsAfter === 0 && valAdmitted === valid.length ? 0 : 1;
+  return wrongAdmissionsAfter === 0 && valAdmitted === valid.length && relationSchemaOk ? 0 : 1;
 }
 
 main()

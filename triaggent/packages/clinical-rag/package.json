@@ -7,7 +7,10 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./prenotif-rag": "./src/prenotif-rag.ts",
+    "./voice-briefing": "./src/voice-briefing.ts",
+    "./text-utils": "./src/text-utils.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

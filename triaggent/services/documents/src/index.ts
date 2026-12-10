@@ -17,7 +17,7 @@ import { createRoutingEngine } from "@triaggent/routing-engine";
 import { burnPack, classifyAbaCriteria } from "@triaggent/criteria-pack-burn";
 import { supabaseCapabilityRegistry, edgeCacheProvider } from "@triaggent/capability-registry";
 import { dualModeTransport } from "@triaggent/transport";
-import { generateBriefingScript, synthesizeToMp3, putObject } from "@triaggent/voice-agents";
+import { generateBriefingScript, synthesizeToMp3, putObject, type BriefingInput } from "@triaggent/voice-agents";
 import { composeTransferFields } from "./prompt.js";
 import { renderPdfBuffer } from "./pdf.js";
 
@@ -46,6 +46,11 @@ const InputSchema = withCaseInputValidation(
     // so the briefing + PDF narrate the actual plan, not the ranker's #1.
     selectedHospitalId: z.string().uuid().optional(),
     confirmedTransportMode: z.enum(["ground", "air"]).optional(),
+    // Optional verified clinical RAG bundle from /api/triage. When present the
+    // voice briefing narrates verified red flags, AST fluid math and the top
+    // contraindication (after a self-consistency gate in voice-agents).
+    triageBundle: z.record(z.unknown()).optional(),
+    briefingMode: z.enum(["full_rag", "compact_routing"]).optional(),
   }),
 );
 
@@ -185,6 +190,8 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         patients: patients.length > 1 ? patients : undefined,
         perPatientAba,
         assignments: cohortAssignments,
+        triageBundle: parsed.data.triageBundle as BriefingInput["triageBundle"],
+        mode: parsed.data.briefingMode,
       });
       const mp3 = await synthesizeToMp3({ text: script });
       const put = await putObject({

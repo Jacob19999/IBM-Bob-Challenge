@@ -4,7 +4,9 @@ import crypto from "node:crypto";
 import type {
   ClinicalGraphEdge,
   ClinicalGraphNode,
+  CollectionMeta,
   CorpusPassage,
+  ManifestDocument,
 } from "./types.js";
 
 export interface NeighborEntry {
@@ -33,6 +35,16 @@ export interface CorpusIndex {
   edgesByRelation: Map<string, ClinicalGraphEdge[]>;
   neighborsByPassageId: Map<string, NeighborEntry[]>;
   bm25Search: (query: string, topK?: number) => Array<{ passage: CorpusPassage; score: number }>;
+  /** Number of passages containing the (already tokenized) term. */
+  termDocFreq: (term: string) => number;
+  /** Passages grouped per document, in corpus order. */
+  passagesByDocId: Map<string, CorpusPassage[]>;
+  /** manifest.json documents (103), enriched with derived clinical_tags. */
+  documents: ManifestDocument[];
+  documentsById: Map<string, ManifestDocument>;
+  collectionsMeta: Record<string, CollectionMeta>;
+  parsersMeta: Record<string, number>;
+  clinicalTagCounts: Record<string, number>;
 }
 
 const STOPWORDS = new Set([
@@ -87,6 +99,7 @@ export function getCorpusIndex(): CorpusIndex {
 
   const passages: CorpusPassage[] = [];
   const passageById = new Map<string, CorpusPassage>();
+  const passagesByDocId = new Map<string, CorpusPassage[]>();
 
   const lines = passagesBuf.toString("utf-8").split(/\r?\n/);
   for (const line of lines) {
@@ -94,6 +107,9 @@ export function getCorpusIndex(): CorpusIndex {
     const rec = JSON.parse(line) as CorpusPassage;
     passages.push(rec);
     passageById.set(rec.passage_id, rec);
+    const docList = passagesByDocId.get(rec.doc_id) ?? [];
+    docList.push(rec);
+    passagesByDocId.set(rec.doc_id, docList);
   }
 
   // Build BM25 index (k1 = 1.5, b = 0.75)
@@ -196,6 +212,10 @@ export function getCorpusIndex(): CorpusIndex {
     }
   }
 
+  function termDocFreq(term: string): number {
+    return inverted.get(term.toLowerCase())?.length ?? 0;
+  }
+
   const neighborsByPassageId = new Map<string, NeighborEntry[]>();
   if (fs.existsSync(neighborsPath)) {
     const nbJson = JSON.parse(fs.readFileSync(neighborsPath, "utf-8")) as {
@@ -205,6 +225,48 @@ export function getCorpusIndex(): CorpusIndex {
       neighborsByPassageId.set(pid, list);
     }
   }
+
+  // manifest.json — document-level metadata for the Knowledge Explorer.
+  const manifestPath = path.join(corpusDir, "manifest.json");
+  let documents: ManifestDocument[] = [];
+  let collectionsMeta: Record<string, CollectionMeta> = {};
+  let parsersMeta: Record<string, number> = {};
+  let clinicalTagCounts: Record<string, number> = {};
+  if (fs.existsSync(manifestPath)) {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8")) as {
+      documents?: Array<Omit<ManifestDocument, "clinical_tags">>;
+      collections?: Record<string, CollectionMeta>;
+      parsers?: Record<string, number>;
+      clinical_tag_counts?: Record<string, number>;
+    };
+    collectionsMeta = manifest.collections ?? {};
+    parsersMeta = manifest.parsers ?? {};
+    clinicalTagCounts = manifest.clinical_tag_counts ?? {};
+    documents = (manifest.documents ?? []).map((d) => {
+      const tagCounts = new Map<string, number>();
+      for (const p of passagesByDocId.get(d.doc_id) ?? []) {
+        for (const t of p.clinical_tags ?? []) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
+      }
+      const clinical_tags = Array.from(tagCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([t]) => t);
+      return {
+        doc_id: d.doc_id,
+        title: d.title,
+        publisher: d.publisher,
+        collection: d.collection,
+        authority_tier: d.authority_tier,
+        source_url: d.source_url,
+        edition_or_date: d.edition_or_date,
+        parser_used: d.parser_used,
+        passage_count: d.passage_count,
+        parent_count: d.parent_count,
+        word_count: d.word_count,
+        clinical_tags,
+      };
+    });
+  }
+  const documentsById = new Map(documents.map((d) => [d.doc_id, d]));
 
   _cachedIndex = {
     corpusDir,
@@ -221,6 +283,13 @@ export function getCorpusIndex(): CorpusIndex {
     edgesByRelation,
     neighborsByPassageId,
     bm25Search,
+    termDocFreq,
+    passagesByDocId,
+    documents,
+    documentsById,
+    collectionsMeta,
+    parsersMeta,
+    clinicalTagCounts,
   };
 
   return _cachedIndex;

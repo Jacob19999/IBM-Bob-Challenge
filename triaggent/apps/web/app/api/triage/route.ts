@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { CaseInputSchema, type RankedCandidate } from "@triaggent/shared";
 import { runClinicalTriage } from "@triaggent/clinical-rag";
+import { sanitizeVisualObservation } from "../_lib/schemas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,6 +40,8 @@ export async function POST(req: Request) {
       caseId,
       candidates,
       runIsolatedGraniteAudit: true,
+      // Optional unconfirmed photo observation: widens retrieval + adds verify-on-exam gaps only.
+      visualObservation: sanitizeVisualObservation(obj.visualObservation),
     });
     return NextResponse.json(bundle);
   } catch (err) {

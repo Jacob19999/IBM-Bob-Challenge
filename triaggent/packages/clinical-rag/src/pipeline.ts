@@ -9,10 +9,12 @@ import {
 } from "@triaggent/shared";
 import { classifyAbaCriteria, evaluateBurnDecision } from "@triaggent/criteria-pack-burn";
 import { computeFluidResuscitationReceipt } from "./arithmetic.js";
+import { getCorpusIndex } from "./corpus-loader.js";
 import { buildEvidenceSnapshot } from "./planner-retriever.js";
 import { runVerificationGate } from "./verifier.js";
 import type {
   AgentStepTelemetry,
+  BurnVisualObservation,
   CandidateClaim,
   ClinicalTriageBundle,
   EvidenceSnapshot,
@@ -196,13 +198,16 @@ function buildDeterministicClaims(
 
     usedQuotes.add(ev.quote);
 
-    if (ed.relation === "do_not_do") {
+    if (ed.relation === "do_not_do" || ed.relation === "contraindicated_in") {
       claims.push({
         id: `gv_dnd_${i}`,
         category: "contraindication",
         epistemicKind: "Contraindication",
         title: `Caution: ${ed.source}`,
-        text: `Avoid / do not ${ed.source}${ed.target ? ` (${ed.target})` : ""}: ${ev.quote}`,
+        text:
+          ed.relation === "contraindicated_in"
+            ? `${ed.source} is contraindicated in ${ed.target}: ${ev.quote}`
+            : `Avoid / do not ${ed.source}${ed.target ? ` (${ed.target})` : ""}: ${ev.quote}`,
         condition: ed.conditions[0] ?? "",
         refs: [p.sourceNum],
         proposedQuotes: [{ sourceNum: p.sourceNum, quote: ev.quote }],
@@ -232,7 +237,19 @@ function buildDeterministicClaims(
         proposedQuotes: [{ sourceNum: p.sourceNum, quote: ev.quote }],
         origin: "gv100_graph",
       });
-    } else if (ed.relation === "recommends_procedure" || ed.relation === "antidote_for") {
+    } else if (ed.relation === "documented_on" || ed.relation === "requires_capability") {
+      claims.push({
+        id: `gv_fac_${i}`,
+        category: "transfer_rule",
+        epistemicKind: "Facility Requirement",
+        title: `Facility / Transfer Requirement: ${ed.target}`,
+        text: `${ed.source} (${ed.relation.replaceAll("_", " ")} -> ${ed.target}). "${ev.quote}"`,
+        condition: ed.conditions[0] ?? "",
+        refs: [p.sourceNum],
+        proposedQuotes: [{ sourceNum: p.sourceNum, quote: ev.quote }],
+        origin: "gv100_graph",
+      });
+    } else if (ed.relation === "indicates_stabilization" || ed.relation === "antidote_for") {
       const lower = edgeText;
       const cat: CandidateClaim["category"] = /airway|intubat|bronch|oxygen|inhal/.test(lower)
         ? "airway"
@@ -613,12 +630,16 @@ function buildFocusGraph(
       passageId: sp?.passage_id,
     });
 
-    const isDnd = ge.relation === "do_not_do";
+    const isDnd = ge.relation === "do_not_do" || ge.relation === "contraindicated_in";
+    const isTransfer =
+      ge.relation === "triggers_referral" ||
+      ge.relation === "documented_on" ||
+      ge.relation === "requires_capability";
     addNode({
       id: actionId,
       label: isDnd ? `DO NOT: ${ge.target}` : ge.target,
       column: 3,
-      kind: isDnd ? "contraindication" : "procedure",
+      kind: isDnd ? "contraindication" : isTransfer ? "capability" : "procedure",
       authorityTier: ge.best_authority_tier,
       sourceNum: sp?.sourceNum,
       passageId: sp?.passage_id,
@@ -643,9 +664,15 @@ function buildFocusGraph(
       relation: ge.relation,
       category: isDnd
         ? "do_not_do"
-        : ge.relation === "triggers_referral" || ge.relation === "requires_transfer_doc"
+        : isTransfer
           ? "transfer"
-          : "procedure",
+          : ge.relation === "indicates_stabilization" || ge.relation === "antidote_for"
+            ? "procedure"
+            : ge.relation === "staged_before"
+              ? "transfer"
+              : ge.relation === "warns_red_flag"
+                ? "trigger"
+                : "procedure",
       condition: ge.conditions[0],
       authorityTier: ge.best_authority_tier,
       quote: ev?.quote,
@@ -727,12 +754,52 @@ function buildFocusGraph(
  * 3. IBM Granite Clinical Synthesis & Replayable AST Math Receipts + Transfer Audit
  * 4. Flightline Verification Gate (exact_span + safety guards + isolated quote audit)
  */
+/**
+ * When resuscitation is indicated but no snapshot passage quotes the fluid
+ * formula, append the best-matching formula passage as an authority anchor
+ * [N+1] so the AST receipt (and the spoken briefing) can cite its source.
+ */
+function anchorFormulaPassage(
+  caseInput: CaseInput,
+  snapshot: EvidenceSnapshot,
+): { snapshot: EvidenceSnapshot; receipt: MathReceipt } | null {
+  const index = getCorpusIndex();
+  const mechs = allMechanisms(caseInput);
+  const q =
+    mechs.includes("electrical") && caseInput.electricalVoltage !== "low"
+      ? "high voltage electrical burn 4 mL kg TBSA Lactated Ringer"
+      : caseInput.ageYears < 14
+        ? "pediatric burn 3 mL kg TBSA Lactated Ringer first 8 hours"
+        : "adult burn 2 mL kg TBSA Lactated Ringer first 8 hours Modified Brooke";
+  const have = new Set(snapshot.passages.map((p) => p.passage_id));
+  const nextNum = snapshot.passages.length + 1;
+  for (const hit of index.bm25Search(q, 15)) {
+    if (have.has(hit.passage.passage_id)) continue;
+    const trial: EvidenceSnapshot = {
+      ...snapshot,
+      passages: [
+        ...snapshot.passages,
+        { ...hit.passage, sourceNum: nextNum, retrievalScore: 0, retrievalChannels: ["authority_anchor"] },
+      ],
+    };
+    const receipt = computeFluidResuscitationReceipt(caseInput, trial);
+    if (receipt.formulaSourceNum === nextNum) return { snapshot: trial, receipt };
+  }
+  return null;
+}
+
 export async function runClinicalTriage(
   caseInput: CaseInput,
   opts?: {
     caseId?: string;
     candidates?: RankedCandidate[];
     runIsolatedGraniteAudit?: boolean;
+    /**
+     * Optional unconfirmed burn-photo observation. Only widens retrieval
+     * (ragQueryTerms) and adds verify-on-exam gaps — it NEVER changes the
+     * clinician-entered caseInput, the rule engine, or the fluid math.
+     */
+    visualObservation?: BurnVisualObservation;
   },
 ): Promise<ClinicalTriageBundle> {
   const caseId = opts?.caseId ?? `tri_${Date.now()}`;
@@ -754,7 +821,10 @@ export async function runClinicalTriage(
 
   // Stage 2: Hybrid RAG + GV100 Knowledge Graph
   const t2 = Date.now();
-  const snapshot = buildEvidenceSnapshot(caseInput, burnDecision, 16);
+  const visual =
+    opts?.visualObservation?.status === "analyzed" ? opts.visualObservation : undefined;
+  const visualQueries = visual?.ragQueryTerms?.length ? [visual.ragQueryTerms.join(" ")] : [];
+  let snapshot = buildEvidenceSnapshot(caseInput, burnDecision, 16, visualQueries);
   steps.push({
     step: "hybrid_rag_graph",
     label: "Hybrid BM25 + Qwen3-8B + GV100 Graph",
@@ -765,9 +835,26 @@ export async function runClinicalTriage(
 
   // Stage 3: AST Math + Transfer Audit + Granite / Extractive Synthesis
   const t3 = Date.now();
-  const fluidReceipt = computeFluidResuscitationReceipt(caseInput, snapshot);
+  let fluidReceipt = computeFluidResuscitationReceipt(caseInput, snapshot);
+  if (fluidReceipt.status !== "not_indicated" && fluidReceipt.formulaSourceNum === undefined) {
+    const anchored = anchorFormulaPassage(caseInput, snapshot);
+    if (anchored) {
+      snapshot = anchored.snapshot;
+      fluidReceipt = anchored.receipt;
+    }
+  }
   const transferAudit = buildTransferAudit(caseInput, snapshot, fluidReceipt, topCandidate);
   const unresolvedGaps = buildUnresolvedGaps(caseInput, burnDecision);
+  if (visual?.circumferentialRiskFlag) {
+    unresolvedGaps.push(
+      "Unconfirmed photo cue: possible circumferential involvement — verify distal pulses, capillary refill and compartment pressure on direct exam.",
+    );
+  }
+  if (visual?.airwayExposureVisualFlag) {
+    unresolvedGaps.push(
+      "Unconfirmed photo cue: possible facial / peri-oral involvement or soot — verify airway on direct exam.",
+    );
+  }
 
   const [graniteOut, deterministicClaims] = await Promise.all([
     synthesizeWithGranite(caseInput, burnDecision, snapshot, candidates),

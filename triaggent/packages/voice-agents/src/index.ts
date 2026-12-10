@@ -24,6 +24,13 @@ export {
   type IngestSummary,
 } from "./tinyfish.js";
 export { resolveCapacity, type CapacityDecision, type CapacityAvailability, type CapacitySource } from "./capacity-cascade.js";
-export { generateBriefingScript, type BriefingInput } from "./briefing.js";
+export {
+  generateBriefing,
+  generateBriefingScript,
+  buildDeterministicBriefing,
+  selfConsistentBundle,
+  type BriefingInput,
+  type BriefingResult,
+} from "./briefing.js";
 export { synthesizeToMp3, type SynthesizeInput } from "./elevenlabs.js";
 export { putObject, type PutResult } from "./s3.js";

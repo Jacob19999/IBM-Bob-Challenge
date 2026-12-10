@@ -302,6 +302,9 @@ importers:
       '@supabase/supabase-js':
         specifier: ^2.47.10
         version: 2.103.3
+      '@triaggent/clinical-rag':
+        specifier: workspace:*
+        version: link:../clinical-rag
       '@triaggent/shared':
         specifier: workspace:*
         version: link:../shared

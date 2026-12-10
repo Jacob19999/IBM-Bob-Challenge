@@ -72,6 +72,9 @@ export default function Home() {
               >
                 Start emergency triage
               </ButtonLink>
+              <ButtonLink href="/knowledge" variant="secondary" size="lg" className="w-full sm:w-auto">
+                Knowledge Explorer
+              </ButtonLink>
               <Link
                 href={"/intake?preset=rural-flame-inhalation" as Route}
                 className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-ink-900 px-6 text-[15px] font-semibold tracking-tight text-white shadow-sm transition hover:bg-ink-700 active:bg-ink-800 sm:w-auto sm:text-[16px]"

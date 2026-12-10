@@ -1,0 +1,264 @@
+import crypto from "node:crypto";
+import { allMechanisms, type CaseInput } from "@triaggent/shared";
+import { getCorpusIndex, tokenizeClinical } from "./corpus-loader.js";
+import { edgeKey, matchGraphNodes } from "./graph-explorer.js";
+import { RELATION_PRIORITY, TIER_WEIGHT } from "./planner-retriever.js";
+import type {
+  BurnVisualObservation,
+  ClinicalGraphEdge,
+  ClinicalGraphNode,
+  CorpusPassage,
+  EvidenceSnapshot,
+  FreeformQueryFilters,
+  SnapshotPassage,
+} from "./types.js";
+
+export interface FreeformQueryOptions {
+  query: string;
+  caseInput?: Partial<CaseInput>;
+  visualObservation?: BurnVisualObservation;
+  filters?: FreeformQueryFilters;
+  /** default 14, clamped 1..20 */
+  maxPassages?: number;
+}
+
+export interface QuerySnapshotResult {
+  snapshot: EvidenceSnapshot;
+  matchedNodeIds: string[];
+  querySubgraph: {
+    nodes: ClinicalGraphNode[];
+    edges: ClinicalGraphEdge[];
+  };
+}
+
+/** Deterministic burn-care abbreviation / synonym expansion. */
+const SYNONYMS: Array<{ rx: RegExp; expansion: string }> = [
+  { rx: /\bhf\b|hydrofluoric/i, expansion: "hydrofluoric acid calcium gluconate" },
+  { rx: /\blr\b|ringer/i, expansion: "lactated ringer" },
+  { rx: /\bparkland\b|\bbrooke\b/i, expansion: "2 ml 4 ml fluid resuscitation tbsa" },
+  { rx: /\bco\b|carbon monoxide|\bcyanide\b/i, expansion: "carbon monoxide cyanide hydroxocobalamin carboxyhemoglobin" },
+  { rx: /escharotomy/i, expansion: "circumferential compartment syndrome" },
+  { rx: /\baba\b/i, expansion: "american burn association referral criteria" },
+  { rx: /\bemtala\b/i, expansion: "interfacility transfer certificate stabilizing" },
+  { rx: /\btbsa\b/i, expansion: "total body surface area rule of nines" },
+  { rx: /\buop\b|urine output/i, expansion: "urine output ml kg hr titrate" },
+  { rx: /\binhal|smoke|stridor|hoarse/i, expansion: "inhalation injury airway intubation" },
+  { rx: /\bairway\b|red[- ]?flags?/i, expansion: "stridor hoarseness soot carbonaceous sputum facial burns inhalation injury intubation" },
+  { rx: /\bice\b|cool(ing)?\b/i, expansion: "cool running water hypothermia do not apply ice" },
+  { rx: /\bpeds?\b|pediatric|child|infant/i, expansion: "pediatric children" },
+  { rx: /electric|voltage|lightning/i, expansion: "electrical injury cardiac monitoring myoglobin" },
+  { rx: /chemical|acid|alkali|lime|decon/i, expansion: "chemical burn decontamination irrigation brush off" },
+];
+
+export function expandClinicalQuery(query: string): string {
+  const adds: string[] = [];
+  for (const s of SYNONYMS) {
+    if (s.rx.test(query)) adds.push(s.expansion);
+  }
+  return adds.join(" ");
+}
+
+function caseSupplementalQuery(c: Partial<CaseInput>): string | null {
+  const parts: string[] = [];
+  if (c.mechanism) {
+    parts.push(...allMechanisms({ mechanism: c.mechanism, additionalMechanisms: c.additionalMechanisms }));
+  }
+  if (typeof c.ageYears === "number") parts.push(c.ageYears < 14 ? "pediatric children" : "adult");
+  if (c.burnRegions?.length) parts.push(...c.burnRegions.map((r) => r.replace(/_/g, " ")));
+  if (c.inhalationSigns?.length) parts.push(...c.inhalationSigns.map((s) => s.replace(/_/g, " ")));
+  if (c.inhalationInjury) parts.push("inhalation injury airway");
+  if (c.chemicalAgent) parts.push(c.chemicalAgent);
+  if (c.electricalVoltage && c.electricalVoltage !== "none") parts.push(`${c.electricalVoltage} voltage electrical`);
+  return parts.length ? `burn ${parts.join(" ")}` : null;
+}
+
+export function passagePassesFilters(p: CorpusPassage, f?: FreeformQueryFilters): boolean {
+  if (!f) return true;
+  if (f.collections?.length && !f.collections.includes(p.collection)) return false;
+  if (f.authorityTiers?.length && !f.authorityTiers.includes(p.authority_tier)) return false;
+  if (f.clinicalTags?.length && !p.clinical_tags.some((t) => f.clinicalTags!.includes(t))) return false;
+  return true;
+}
+
+/**
+ * General-purpose free-form hybrid retriever for chat, voice and the Knowledge
+ * Query Workbench. Freezes a 1-indexed EvidenceSnapshot [1..N].
+ */
+export function buildQueryEvidenceSnapshot(opts: FreeformQueryOptions): QuerySnapshotResult {
+  const index = getCorpusIndex();
+  const maxPassages = Math.max(1, Math.min(20, Math.round(opts.maxPassages ?? 14)));
+  const kRrf = 60;
+  const filters = opts.filters;
+
+  // 1. Query decomposition + synonym expansion
+  const query = opts.query.trim();
+  const subQueries: string[] = [];
+  if (query) subQueries.push(query);
+  const expansion = expandClinicalQuery(query);
+  if (expansion) subQueries.push(`${query} ${expansion}`);
+  if (opts.caseInput) {
+    const sup = caseSupplementalQuery(opts.caseInput);
+    if (sup) subQueries.push(`${sup} ${query}`.trim());
+  }
+  const visualTerms = opts.visualObservation?.ragQueryTerms ?? [];
+  if (visualTerms.length) subQueries.push(visualTerms.join(" "));
+
+  interface CandidateScore {
+    passage: CorpusPassage;
+    score: number;
+    channels: Set<SnapshotPassage["retrievalChannels"][number]>;
+  }
+  const pool = new Map<string, CandidateScore>();
+  const addScore = (
+    p: CorpusPassage,
+    delta: number,
+    channel: SnapshotPassage["retrievalChannels"][number],
+  ) => {
+    if (!passagePassesFilters(p, filters)) return;
+    const tierMult = TIER_WEIGHT[p.authority_tier] ?? 1.0;
+    const existing = pool.get(p.passage_id);
+    if (!existing) {
+      pool.set(p.passage_id, { passage: p, score: delta * tierMult, channels: new Set([channel]) });
+    } else {
+      existing.score += delta * tierMult;
+      existing.channels.add(channel);
+    }
+  };
+
+  // 2. Channel 1 — filtered BM25 + RRF (k = 60) + tier weight. When filters are
+  //    narrow, widen the BM25 window so filtered candidates still surface.
+  const bm25TopK = filters && (filters.collections?.length || filters.authorityTiers?.length || filters.clinicalTags?.length) ? 120 : 24;
+  for (const sq of subQueries) {
+    const hits = index.bm25Search(sq, bm25TopK).filter((h) => passagePassesFilters(h.passage, filters));
+    hits.slice(0, 24).forEach((hit, rank) => addScore(hit.passage, 1 / (kRrf + rank + 1), "bm25"));
+  }
+
+  // 3. Channel 2 — Qwen3-Embedding-8B semantic neighbor expansion
+  const topSeeds = Array.from(pool.values()).sort((a, b) => b.score - a.score).slice(0, 8);
+  for (const seed of topSeeds) {
+    const neighbors = index.neighborsByPassageId.get(seed.passage.passage_id) ?? [];
+    for (const nb of neighbors.slice(0, 4)) {
+      if (nb.score < 0.62) continue;
+      const nbPassage = index.passageById.get(nb.passage_id);
+      if (nbPassage) addScore(nbPassage, 0.014 * nb.score, "qwen3_neighbor");
+    }
+  }
+
+  // 4. Channel 3 — GV100 entity matching + 1-hop traversal
+  const matchText = [query, ...visualTerms].join(" ");
+  const matched = matchGraphNodes(matchText, {
+    mode: "query",
+    limit: 12,
+    extraTokens: tokenizeClinical(expansion),
+  });
+  const matchedNodeIds = matched.map((m) => m.node.id);
+  const edgeCandidates = new Map<string, { edge: ClinicalGraphEdge; score: number }>();
+  const qTokens = new Set(tokenizeClinical(`${query} ${expansion}`));
+  const edgeRelevance = (ed: ClinicalGraphEdge): number => {
+    const toks = tokenizeClinical(`${ed.source} ${ed.target} ${ed.conditions.join(" ")}`);
+    let hits = 0;
+    for (const t of toks) if (qTokens.has(t)) hits += 1;
+    return hits;
+  };
+  for (const m of matched) {
+    for (const ed of index.edgesByNodeId.get(m.node.id) ?? []) {
+      const priority = RELATION_PRIORITY.has(ed.relation) ? 2 : 1;
+      const score =
+        priority * (TIER_WEIGHT[ed.best_authority_tier] ?? 1) * (1 + edgeRelevance(ed)) * Math.log2(2 + ed.support_count) +
+        m.score / 25;
+      const k = edgeKey(ed);
+      const prev = edgeCandidates.get(k);
+      if (!prev || prev.score < score) edgeCandidates.set(k, { edge: ed, score });
+    }
+  }
+  for (const seed of topSeeds) {
+    for (const ed of index.edgesByPassageId.get(seed.passage.passage_id) ?? []) {
+      if (!RELATION_PRIORITY.has(ed.relation)) continue;
+      const k = edgeKey(ed);
+      if (!edgeCandidates.has(k)) {
+        edgeCandidates.set(k, { edge: ed, score: 1 + edgeRelevance(ed) });
+      }
+    }
+  }
+  const rankedEdges = Array.from(edgeCandidates.values())
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 40)
+    .map((x) => x.edge);
+  for (const ed of rankedEdges) {
+    const boost =
+      ed.relation === "do_not_do" || ed.relation === "contraindicated_in" || ed.relation === "triggers_referral"
+        ? 0.015
+        : 0.01;
+    for (const ev of ed.evidence.slice(0, 2)) {
+      const gp = index.passageById.get(ev.passage_id);
+      if (gp) addScore(gp, boost, "gv100_graph");
+    }
+  }
+
+  // 5. Diversity + freezing
+  const ranked = Array.from(pool.values()).sort((a, b) => b.score - a.score);
+  const selected: CandidateScore[] = [];
+  const docCounts = new Map<string, number>();
+  const parentSeen = new Set<string>();
+  const pickPass = (docCap: number) => {
+    for (const item of ranked) {
+      if (selected.length >= maxPassages) return;
+      if (item.passage.word_count < 20) continue;
+      if (selected.includes(item)) continue;
+      const dCount = docCounts.get(item.passage.doc_id) ?? 0;
+      const pKey = item.passage.parent_id ?? item.passage.passage_id;
+      if (dCount >= docCap || parentSeen.has(pKey)) continue;
+      selected.push(item);
+      docCounts.set(item.passage.doc_id, dCount + 1);
+      parentSeen.add(pKey);
+    }
+  };
+  pickPass(2);
+  if (selected.length < maxPassages) pickPass(3);
+
+  const passages: SnapshotPassage[] = selected.map((item, i) => ({
+    ...item.passage,
+    sourceNum: i + 1,
+    retrievalScore: Math.round(item.score * 10000) / 10000,
+    retrievalChannels: Array.from(item.channels),
+  }));
+
+  const snapshotIds = new Set(passages.map((p) => p.passage_id));
+  const activeGraphEdges = rankedEdges
+    .filter((ed) => ed.evidence.some((ev) => snapshotIds.has(ev.passage_id)))
+    .slice(0, 24);
+
+  // Query subgraph: matched nodes + edges grounded in this snapshot (or adjacent to a match).
+  const subEdges = new Map<string, ClinicalGraphEdge>();
+  for (const ed of activeGraphEdges) subEdges.set(edgeKey(ed), ed);
+  for (const ed of rankedEdges) {
+    if (subEdges.size >= 40) break;
+    subEdges.set(edgeKey(ed), ed);
+  }
+  const subNodeIds = new Set<string>(matchedNodeIds);
+  for (const ed of subEdges.values()) {
+    subNodeIds.add(ed.source);
+    subNodeIds.add(ed.target);
+  }
+  const subNodes = Array.from(subNodeIds)
+    .map((id) => index.nodesById.get(id))
+    .filter((n): n is ClinicalGraphNode => Boolean(n));
+
+  const snapshot: EvidenceSnapshot = {
+    snapshotId: `qsnap_${crypto.randomUUID().slice(0, 12)}`,
+    createdAt: new Date().toISOString(),
+    corpusVersion: index.corpusVersion,
+    corpusSha256: index.corpusSha256,
+    graphSchema: index.graphSchema,
+    graphStats: index.graphStats,
+    plannerSubQueries: subQueries,
+    passages,
+    activeGraphEdges,
+  };
+
+  return {
+    snapshot,
+    matchedNodeIds,
+    querySubgraph: { nodes: subNodes, edges: Array.from(subEdges.values()) },
+  };
+}

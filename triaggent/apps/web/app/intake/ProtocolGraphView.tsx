@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { Route } from "next";
+import Link from "next/link";
 import type {
   FocusGraphEdge,
   FocusGraphNode,
@@ -43,6 +45,9 @@ export function ProtocolGraphView({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [withheldOpen, setWithheldOpen] = useState(true);
   const [mobileView, setMobileView] = useState<"list" | "graph">("list");
+  const selectedNodeLabel = selectedNodeId
+    ? focusGraph.nodes.find((n) => n.id === selectedNodeId)?.label ?? null
+    : null;
 
   const visibleEdges = useMemo(() => {
     if (filter === "all") return focusGraph.edges;
@@ -101,6 +106,16 @@ export function ProtocolGraphView({
               {receipt.graphStats.edge_count.toLocaleString()} verbatim edges) + frozen snapshot{" "}
               <span className="font-mono text-ink-700">{receipt.snapshotId}</span>. Click any node or edge to trace citations.
             </div>
+            <Link
+              href={
+                (selectedNodeLabel
+                  ? `/knowledge?q=${encodeURIComponent(selectedNodeLabel)}`
+                  : "/knowledge") as Route
+              }
+              className="mt-1 inline-flex text-[11px] font-semibold text-nav-700 hover:underline"
+            >
+              Open Full 6,896-Node Knowledge Explorer →
+            </Link>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <div className="mr-1 inline-flex rounded-full border border-ink-200 bg-canvas-50 p-0.5 md:hidden">

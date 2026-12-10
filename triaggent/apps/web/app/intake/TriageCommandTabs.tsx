@@ -2,10 +2,11 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import type {
+  BurnVisualObservation,
   ClinicalTriageBundle,
   SnapshotPassage,
 } from "@triaggent/clinical-rag/types";
-import type { BurnDecision, StagedTransferPlan } from "@triaggent/shared";
+import type { BurnDecision, CaseInput, StagedTransferPlan } from "@triaggent/shared";
 import {
   ActivityIcon,
   AlertIcon,
@@ -21,10 +22,11 @@ import {
   ShieldIcon,
 } from "../components/ui";
 import { CitedResponseCard } from "./CitedResponseCard";
+import { ClinicalChatPanel } from "./ClinicalChatPanel";
 import { ProtocolGraphView } from "./ProtocolGraphView";
 import { SourceReaderDrawer, type SourceReaderSelection } from "./SourceReaderDrawer";
 
-type TabId = "routing" | "stabilization" | "evidence";
+type TabId = "routing" | "stabilization" | "evidence" | "chat";
 type CopilotFilter = "all" | "dnd" | "red_flags" | "stabilization" | "fluid" | "transfer";
 
 export function TriageCommandTabs({
@@ -37,6 +39,10 @@ export function TriageCommandTabs({
   routingContent,
   confirmedHospitalId,
   onSignedOff,
+  caseInput,
+  candidates,
+  visualObservation,
+  onVisualObservation,
 }: {
   caseId: string;
   triage: ClinicalTriageBundle | null;
@@ -47,6 +53,11 @@ export function TriageCommandTabs({
   routingContent: ReactNode;
   confirmedHospitalId?: string | null;
   onSignedOff?: (receiptId: string) => void;
+  caseInput?: Partial<CaseInput> | null;
+  /** Routing candidates (display data; the server re-sanitizes them). */
+  candidates?: ReadonlyArray<unknown>;
+  visualObservation?: BurnVisualObservation | null;
+  onVisualObservation?: (obs: BurnVisualObservation) => void;
 }) {
   const [activeTab, setActiveTab] = useState<TabId>("routing");
   const [copilotFilter, setCopilotFilter] = useState<CopilotFilter>("all");
@@ -290,7 +301,7 @@ export function TriageCommandTabs({
       {/* 3-Tab Workspace Switcher — Mobile-adaptive pills */}
       <div
         data-tour="triage-tabs"
-        className="grid grid-cols-3 gap-1.5 rounded-clinical border border-ink-100 bg-canvas-100 p-1.5"
+        className="grid grid-cols-2 gap-1.5 rounded-clinical border border-ink-100 bg-canvas-100 p-1.5 sm:grid-cols-4"
       >
         <button
           type="button"
@@ -340,6 +351,20 @@ export function TriageCommandTabs({
           <span className="hidden sm:inline">
             3. Evidence &amp; Graph{triage ? ` (${triage.verificationReceipt.admittedCount} ✓)` : ""}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("chat")}
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[12px] font-semibold transition sm:px-4 sm:text-[13px] ${
+            activeTab === "chat"
+              ? "bg-white text-ink-900 shadow-sm"
+              : "text-ink-600 hover:text-ink-900"
+          }`}
+        >
+          <QuoteIcon className="hidden h-4 w-4 shrink-0 text-emergency-600 sm:inline" />
+          <span className="sm:hidden">4. Chat</span>
+          <span className="hidden sm:inline">4. Clinical Copilot Chat</span>
         </button>
       </div>
 
@@ -905,13 +930,26 @@ export function TriageCommandTabs({
         </div>
       )}
 
-      {triage && (
-        <SourceReaderDrawer
-          selection={drawerSel}
-          snapshot={triage.snapshot}
-          onClose={() => setDrawerSel(null)}
+      {/* TAB 4: Agentic Clinical Copilot Chat (kept mounted so the conversation survives tab switches) */}
+      <div className={activeTab === "chat" ? "" : "hidden"}>
+        <ClinicalChatPanel
+          caseId={caseId}
+          caseInput={caseInput}
+          triage={triage}
+          candidates={candidates}
+          visualObservation={visualObservation}
+          onVisualObservation={onVisualObservation}
+          onOpenPassage={(passage, quote, snap) =>
+            setDrawerSel({ passage, highlightSpan: quote ? { quote } : undefined, snapshot: snap })
+          }
         />
-      )}
+      </div>
+
+      <SourceReaderDrawer
+        selection={drawerSel}
+        snapshot={triage?.snapshot}
+        onClose={() => setDrawerSel(null)}
+      />
     </div>
   );
 }

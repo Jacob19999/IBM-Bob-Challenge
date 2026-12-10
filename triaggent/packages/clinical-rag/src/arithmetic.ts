@@ -231,11 +231,18 @@ function findFormulaPassage(
     ],
   };
 
-  for (const p of snapshot.passages) {
-    for (const rx of patterns[kind]) {
-      const m = p.text.match(rx);
-      if (m) {
-        return { sourceNum: p.sourceNum, quote: m[0].trim() };
+  // First pass prefers a source written for the same population (an adult
+  // 2 mL/kg rate should not be attributed to a pediatric order set).
+  const wrongPopulation = (p: EvidenceSnapshot["passages"][number]) =>
+    kind === "adult" ? /pediatric|paediatric|child/i.test(p.doc_title) : false;
+  for (const strict of [true, false]) {
+    for (const p of snapshot.passages) {
+      if (strict && wrongPopulation(p)) continue;
+      for (const rx of patterns[kind]) {
+        const m = p.text.match(rx);
+        if (m) {
+          return { sourceNum: p.sourceNum, quote: m[0].trim() };
+        }
       }
     }
   }

@@ -58,6 +58,7 @@ infra/supabase/.branches/
 # Data (large reference files)
 data/nird-seed/*.csv
 !data/nird-seed/.gitkeep
+data/enriched/
 
 # OSRM
 *.osm.pbf
