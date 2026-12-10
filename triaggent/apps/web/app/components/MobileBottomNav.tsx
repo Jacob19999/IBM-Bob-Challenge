@@ -29,7 +29,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 backdrop-blur-md dark:border-[#26303d] dark:bg-[#0d1117]/95 md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <div className="mx-auto grid max-w-md grid-cols-5">
@@ -44,13 +44,13 @@ export function MobileBottomNav() {
               href={href}
               className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 px-2 py-1.5 text-[11px] font-semibold transition ${
                 active
-                  ? "text-emergency-600"
-                  : "text-ink-500 hover:text-ink-900"
+                  ? "text-emergency-600 dark:text-emergency-500"
+                  : "text-ink-500 hover:text-ink-900 dark:text-[#94a3b8] dark:hover:text-[#f1f5f9]"
               }`}
             >
               <span
                 className={`flex h-7 w-11 items-center justify-center rounded-full transition ${
-                  active ? "bg-emergency-50 text-emergency-600" : ""
+                  active ? "bg-emergency-50 text-emergency-600 dark:bg-emergency-800/30 dark:text-emergency-500" : ""
                 }`}
               >
                 <Icon className="h-4 w-4" />

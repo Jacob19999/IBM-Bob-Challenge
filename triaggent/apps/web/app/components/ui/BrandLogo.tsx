@@ -15,7 +15,7 @@ export function BrandLogo({
     <span className="inline-flex items-center gap-2.5 select-none">
       <span
         aria-hidden
-        className={`relative flex shrink-0 items-center justify-center rounded-xl bg-ink-900 shadow-sm ${
+        className={`relative flex shrink-0 items-center justify-center rounded-xl bg-ink-900 shadow-sm dark:bg-[#1a2230] dark:ring-1 dark:ring-[#2e3b4e] ${
           compact ? "h-8 w-8" : "h-9 w-9"
         }`}
       >
@@ -40,14 +40,14 @@ export function BrandLogo({
       </span>
       <span className="flex flex-col leading-none">
         <span
-          className={`font-display font-bold tracking-tight text-ink-900 ${
+          className={`font-display font-bold tracking-tight text-ink-900 dark:text-[#f1f5f9] ${
             compact ? "text-[16px]" : "text-[17px] sm:text-[18px]"
           }`}
         >
-          Burn<span className="text-emergency-600">Route</span>
+          Burn<span className="text-emergency-600 dark:text-emergency-500">Route</span>
         </span>
         {subtitle && (
-          <span className="hidden text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-400 sm:block">
+          <span className="hidden text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-400 dark:text-[#94a3b8] sm:block">
             Clinical Command
           </span>
         )}

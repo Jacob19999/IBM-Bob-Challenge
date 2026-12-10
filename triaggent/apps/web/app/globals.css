@@ -15,7 +15,15 @@
 :root {
   --canvas: 244 246 250;
   /* #F4F6FA */
+  --canvas-50: 248 250 252;
+  /* #F8FAFC */
+  --canvas-100: 241 244 249;
+  /* #F1F4F9 */
+  --canvas-200: 230 234 241;
+  /* #E6EAF1 */
   --surface: 255 255 255;
+  --surface-muted: 248 250 252;
+  --surface-raised: 255 255 255;
   --ink-900: 11 27 45;
   /* #0B1B2D */
   --ink-700: 30 41 59;
@@ -41,8 +49,26 @@
 html.dark {
   --canvas: 11 15 20;
   /* #0B0F14 */
+  --canvas-50: 17 22 29;
+  /* #11161D */
+  --canvas-100: 23 30 40;
+  /* #171E28 */
+  --canvas-200: 32 41 54;
+  /* #202936 */
   --surface: 19 24 32;
   /* #131820 */
+  --surface-muted: 15 20 27;
+  /* #0F141B */
+  --surface-raised: 24 31 42;
+  /* #181F2A */
+  --ink-900: 241 245 249;
+  /* #F1F5F9 */
+  --ink-700: 203 213 225;
+  /* #CBD5E1 */
+  --ink-500: 148 163 184;
+  /* #94A3B8 */
+  --ink-300: 100 116 139;
+  /* #64748B */
   --border: 39 48 61;
   /* #27303D */
   --ring: 148 163 184;
@@ -107,7 +133,7 @@ a {
   .input {
     @apply w-full rounded-2xl border border-ink-100 bg-white px-4 py-3 text-[15px] text-ink-900 shadow-sm transition placeholder:text-ink-300;
     @apply focus:border-ink-400 focus:outline-none focus:ring-4 focus:ring-ink-200/50;
-    @apply dark:border-[#26303d] dark:bg-[#131820] dark:text-[#e9ecf0] dark:placeholder:text-[#64748b] dark:focus:border-[#475569] dark:focus:ring-[#334155]/40;
+    @apply dark:border-[#2a3444] dark:bg-[#0d1117] dark:text-[#eef2f6] dark:placeholder:text-[#64748b] dark:focus:border-[#475569] dark:focus:ring-[#334155]/45;
   }
 
   /* ------------------------------------------------------------------
@@ -268,4 +294,182 @@ html.dark .leaflet-container {
   border-bottom: 1.5px solid rgb(var(--ink-500));
   transform: translateY(-70%) rotate(45deg);
   pointer-events: none;
+}
+
+/* Native select / option & DatePicker dark-mode polish */
+html.dark select,
+html.dark option {
+  background-color: #0f141b;
+  color: #e9ecf0;
+}
+
+html.dark .triaggent-rdp.rdp-root,
+html.dark .burnroute-rdp.rdp-root {
+  --rdp-accent-color: #3b82f6;
+  --rdp-accent-background-color: rgba(59, 130, 246, 0.18);
+  --rdp-today-color: #fb923c;
+  color: rgb(var(--ink-700));
+}
+
+html.dark .triaggent-rdp .rdp-day_button:hover:not([disabled]),
+html.dark .triaggent-rdp .rdp-button_previous:hover,
+html.dark .triaggent-rdp .rdp-button_next:hover {
+  background: #1f2937;
+}
+
+html.dark .triaggent-rdp .rdp-dropdown_root select.rdp-dropdown,
+html.dark .triaggent-rdp select.rdp-years_dropdown,
+html.dark .triaggent-rdp select.rdp-months_dropdown {
+  background: #0f141b;
+  border-color: rgb(var(--border));
+  color: rgb(var(--ink-700));
+}
+
+html.dark .leaflet-popup-content-wrapper,
+html.dark .leaflet-popup-tip {
+  background: #131820;
+  color: #eef2f6;
+  border: 1px solid #26303d;
+}
+
+html.dark .leaflet-bar a {
+  background-color: #131820;
+  color: #e2e8f0;
+  border-color: #26303d;
+}
+
+html.dark .leaflet-bar a:hover {
+  background-color: #1e293b;
+}
+
+/* ------------------------------------------------------------------
+ * Low-specificity semantic dark-mode fallbacks
+ *
+ * Uses :where(html.dark) so specificity stays at (0,1,0) — any explicit
+ * `dark:*` utility class in JSX/CSS (specificity 0,2,0+) wins cleanly.
+ * ------------------------------------------------------------------ */
+:where(html.dark) .bg-white { background-color: #131820; }
+:where(html.dark) .bg-white\/95 { background-color: rgba(19, 24, 32, 0.95); }
+:where(html.dark) .bg-white\/90 { background-color: rgba(19, 24, 32, 0.90); }
+:where(html.dark) .bg-white\/85 { background-color: rgba(19, 24, 32, 0.85); }
+:where(html.dark) .bg-white\/80 { background-color: rgba(19, 24, 32, 0.80); }
+:where(html.dark) .bg-white\/70 { background-color: rgba(19, 24, 32, 0.70); }
+:where(html.dark) .bg-white\/60 { background-color: rgba(19, 24, 32, 0.60); }
+:where(html.dark) .hover\:bg-white:hover { background-color: #1c2430; }
+
+:where(html.dark) .bg-ink-50 { background-color: #18202b; }
+:where(html.dark) .bg-ink-50\/60 { background-color: rgba(24, 32, 43, 0.65); }
+:where(html.dark) .bg-ink-50\/70 { background-color: rgba(24, 32, 43, 0.75); }
+:where(html.dark) .bg-ink-100 { background-color: #1e2836; }
+:where(html.dark) .hover\:bg-ink-50:hover { background-color: #1c2532; }
+:where(html.dark) .hover\:bg-ink-100:hover { background-color: #243040; }
+:where(html.dark) .bg-ink-900 { background-color: #1e293b; }
+
+/* Tinted clinical surfaces */
+:where(html.dark) .bg-nav-50 { background-color: rgba(59, 130, 246, 0.12); }
+:where(html.dark) .bg-nav-50\/70 { background-color: rgba(59, 130, 246, 0.10); }
+:where(html.dark) .bg-nav-50\/60 { background-color: rgba(59, 130, 246, 0.09); }
+:where(html.dark) .bg-nav-50\/50 { background-color: rgba(59, 130, 246, 0.08); }
+:where(html.dark) .bg-nav-100 { background-color: rgba(59, 130, 246, 0.20); }
+:where(html.dark) .\!bg-nav-50 { background-color: rgba(59, 130, 246, 0.13) !important; }
+:where(html.dark) .hover\:bg-nav-50:hover { background-color: rgba(59, 130, 246, 0.18); }
+
+:where(html.dark) .bg-emergency-50 { background-color: rgba(234, 88, 12, 0.14); }
+:where(html.dark) .bg-emergency-50\/40 { background-color: rgba(234, 88, 12, 0.09); }
+:where(html.dark) .bg-emergency-50\/60 { background-color: rgba(234, 88, 12, 0.11); }
+:where(html.dark) .bg-emergency-50\/70 { background-color: rgba(234, 88, 12, 0.12); }
+:where(html.dark) .bg-emergency-100 { background-color: rgba(234, 88, 12, 0.22); }
+:where(html.dark) .hover\:bg-emergency-50:hover { background-color: rgba(234, 88, 12, 0.20); }
+
+:where(html.dark) .bg-go-50 { background-color: rgba(16, 185, 129, 0.13); }
+:where(html.dark) .bg-go-50\/60 { background-color: rgba(16, 185, 129, 0.10); }
+:where(html.dark) .bg-go-100 { background-color: rgba(16, 185, 129, 0.22); }
+:where(html.dark) .\!bg-go-50 { background-color: rgba(16, 185, 129, 0.14) !important; }
+
+:where(html.dark) .bg-warn-50 { background-color: rgba(245, 158, 11, 0.13); }
+:where(html.dark) .bg-warn-50\/40 { background-color: rgba(245, 158, 11, 0.09); }
+:where(html.dark) .bg-warn-50\/60 { background-color: rgba(245, 158, 11, 0.10); }
+:where(html.dark) .bg-warn-100 { background-color: rgba(245, 158, 11, 0.22); }
+:where(html.dark) .\!bg-warn-50 { background-color: rgba(245, 158, 11, 0.14) !important; }
+
+:where(html.dark) .bg-stop-50 { background-color: rgba(239, 68, 68, 0.13); }
+:where(html.dark) .bg-stop-50\/60 { background-color: rgba(239, 68, 68, 0.10); }
+:where(html.dark) .bg-stop-100 { background-color: rgba(239, 68, 68, 0.22); }
+:where(html.dark) .\!bg-stop-50 { background-color: rgba(239, 68, 68, 0.14) !important; }
+
+:where(html.dark) .bg-violet-50 { background-color: rgba(139, 92, 246, 0.11); }
+:where(html.dark) .bg-violet-50\/60 { background-color: rgba(139, 92, 246, 0.09); }
+
+/* Gradient stops */
+:where(html.dark) .from-white { --tw-gradient-from: #131820 var(--tw-gradient-from-position); --tw-gradient-to: rgb(19 24 32 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+:where(html.dark) .via-white\/70 { --tw-gradient-to: rgb(19 24 32 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), rgba(19, 24, 32, 0.72) var(--tw-gradient-via-position), var(--tw-gradient-to); }
+:where(html.dark) .to-white { --tw-gradient-to: #131820 var(--tw-gradient-to-position); }
+
+/* Borders, dividers, rings */
+:where(html.dark) .border-ink-100 { border-color: #242e3c; }
+:where(html.dark) .border-ink-100\/80 { border-color: rgba(36, 46, 60, 0.8); }
+:where(html.dark) .border-ink-200 { border-color: #2c3849; }
+:where(html.dark) .border-ink-300 { border-color: #3a485d; }
+:where(html.dark) .hover\:border-ink-200:hover { border-color: #3b495e; }
+:where(html.dark) .hover\:border-ink-300:hover { border-color: #495970; }
+:where(html.dark) .divide-ink-100 > :not([hidden]) ~ :not([hidden]) { border-color: #242e3c; }
+:where(html.dark) .divide-ink-200 > :not([hidden]) ~ :not([hidden]) { border-color: #2c3849; }
+:where(html.dark) .border-slate-200 { border-color: #2c3849; }
+
+:where(html.dark) .border-nav-100 { border-color: rgba(59, 130, 246, 0.25); }
+:where(html.dark) .border-nav-200 { border-color: rgba(59, 130, 246, 0.35); }
+:where(html.dark) .border-emergency-100 { border-color: rgba(249, 115, 22, 0.25); }
+:where(html.dark) .border-emergency-200 { border-color: rgba(249, 115, 22, 0.35); }
+:where(html.dark) .border-emergency-300 { border-color: rgba(249, 115, 22, 0.45); }
+:where(html.dark) .border-emergency-400 { border-color: rgba(249, 115, 22, 0.55); }
+:where(html.dark) .border-go-100 { border-color: rgba(16, 185, 129, 0.25); }
+:where(html.dark) .border-go-200 { border-color: rgba(16, 185, 129, 0.35); }
+:where(html.dark) .border-warn-100 { border-color: rgba(245, 158, 11, 0.28); }
+:where(html.dark) .border-warn-200 { border-color: rgba(245, 158, 11, 0.38); }
+:where(html.dark) .border-warn-300 { border-color: rgba(245, 158, 11, 0.48); }
+:where(html.dark) .border-warn-400 { border-color: rgba(245, 158, 11, 0.55); }
+:where(html.dark) .border-stop-100 { border-color: rgba(239, 68, 68, 0.28); }
+:where(html.dark) .border-stop-200 { border-color: rgba(239, 68, 68, 0.38); }
+:where(html.dark) .border-stop-300 { border-color: rgba(239, 68, 68, 0.48); }
+:where(html.dark) .border-violet-200 { border-color: rgba(139, 92, 246, 0.32); }
+
+:where(html.dark) .ring-white { --tw-ring-color: #131820; }
+:where(html.dark) .ring-nav-100 { --tw-ring-color: rgba(59, 130, 246, 0.3); }
+
+/* Text colors */
+:where(html.dark) .text-ink-900 { color: #f1f5f9; }
+:where(html.dark) .text-ink-800 { color: #e2e8f0; }
+:where(html.dark) .text-ink-700 { color: #cbd5e1; }
+:where(html.dark) .text-ink-600 { color: #b0bccb; }
+:where(html.dark) .text-ink-500 { color: #94a3b8; }
+:where(html.dark) .text-ink-400 { color: #7e8fa5; }
+:where(html.dark) .text-ink-300 { color: #64748b; }
+:where(html.dark) .hover\:text-ink-900:hover { color: #ffffff; }
+:where(html.dark) .hover\:text-ink-800:hover { color: #f1f5f9; }
+:where(html.dark) .group:hover .group-hover\:text-ink-600 { color: #cbd5e1; }
+
+:where(html.dark) .text-nav-900 { color: #bfdbfe; }
+:where(html.dark) .text-nav-800 { color: #93c5fd; }
+:where(html.dark) .text-nav-700 { color: #60a5fa; }
+:where(html.dark) .text-emergency-800 { color: #fed7aa; }
+:where(html.dark) .text-emergency-700 { color: #fdba74; }
+:where(html.dark) .text-emergency-600 { color: #fb923c; }
+:where(html.dark) .text-go-900 { color: #a7f3d0; }
+:where(html.dark) .text-go-800 { color: #6ee7b7; }
+:where(html.dark) .text-go-700 { color: #34d399; }
+:where(html.dark) .text-warn-900 { color: #fef08a; }
+:where(html.dark) .text-warn-800 { color: #fde68a; }
+:where(html.dark) .text-warn-700 { color: #fcd34d; }
+:where(html.dark) .text-stop-900 { color: #fecaca; }
+:where(html.dark) .text-stop-800 { color: #fca5a5; }
+:where(html.dark) .text-stop-700 { color: #f87171; }
+:where(html.dark) .text-violet-950 { color: #ede9fe; }
+:where(html.dark) .text-violet-800 { color: #c4b5fd; }
+
+/* Dark shadows */
+:where(html.dark) .shadow-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 28px -12px rgba(0, 0, 0, 0.65);
+}
+:where(html.dark) .shadow-card-hover {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 16px 40px -16px rgba(0, 0, 0, 0.75);
 }

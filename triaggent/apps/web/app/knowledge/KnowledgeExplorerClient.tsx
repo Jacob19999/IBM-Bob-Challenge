@@ -1,12 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import type {
   ClinicalGraphEdge,
   ClinicalGraphNode,
   ClinicalPathResult,
-  CorpusPassage,
   EvidenceSnapshot,
   GraphOverview,
   GraphQueryResult,
@@ -14,7 +12,8 @@ import type {
   PassageDetail,
   SnapshotPassage,
 } from "@triaggent/clinical-rag/types";
-import { CloseIcon, PhoneIcon } from "../components/ui";
+import { useAppExperience } from "../components/AppExperienceProvider";
+import { CloseIcon, CompassIcon, PhoneIcon, SparklesIcon } from "../components/ui";
 import { VoiceCallModal } from "../components/VoiceCallModal";
 import { SourceReaderDrawer, type SourceReaderSelection } from "../intake/SourceReaderDrawer";
 import { AgentChatDock } from "./AgentChatDock";
@@ -26,6 +25,7 @@ import {
   QUICK_PATH_PRESETS,
   STARTER_AGENT_QUERIES,
   edgeKeyOf,
+  formatCollectionLabel,
   formatTierShort,
   getEdgeMeta,
   getNodeMeta,
@@ -70,17 +70,17 @@ function toggleSet<T>(set: Set<T>, val: T): Set<T> {
 export function KnowledgeExplorerClient({
   initialQuery,
   initialMode,
-  hasExternalHeader = false,
 }: {
   initialQuery?: string;
   initialMode?: "graph" | "query" | "documents";
-  hasExternalHeader?: boolean;
 }) {
+  const { theme } = useAppExperience();
   const [view, setView] = useState<TopView>(initialMode === "documents" ? "corpus" : "graph");
   const [rightTab, setRightTab] = useState<RightTab>("chat");
   const [rightDockWide, setRightDockWide] = useState(false);
   const [leftOpen, setLeftOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
+  const [viewportWidth, setViewportWidth] = useState(1440);
   const [mobileSheet, setMobileSheet] = useState<MobileSheetMode>("peek");
 
   // Corpus & graph state
@@ -138,16 +138,22 @@ export function KnowledgeExplorerClient({
   const guideDialogRef = useRef<HTMLDialogElement>(null);
 
   // Responsive layout sync
+  const leftInitRef = useRef(false);
   useEffect(() => {
-    const mqDesktop = window.matchMedia("(min-width: 1024px)");
-    const mqWide = window.matchMedia("(min-width: 1280px)");
     const sync = () => {
-      setIsDesktop(mqDesktop.matches);
-      setLeftOpen(mqWide.matches);
+      const w = window.innerWidth;
+      setViewportWidth(w);
+      setIsDesktop(w >= 1024);
+      if (!leftInitRef.current) {
+        leftInitRef.current = true;
+        setLeftOpen(w >= 1440);
+      } else if (w < 1024) {
+        setLeftOpen(false);
+      }
     };
     sync();
-    mqDesktop.addEventListener("change", sync);
-    return () => mqDesktop.removeEventListener("change", sync);
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
   }, []);
 
   // Keyboard shortcuts (`/` or `Ctrl+K` to focus omnibar, `Escape` to clear/close)
@@ -649,8 +655,15 @@ export function KnowledgeExplorerClient({
   const highlightNodeIds = pathNodeIds.length > 0 ? pathNodeIds : seedNodeIds;
   const matchedNodeSet = useMemo(() => new Set(highlightNodeIds), [highlightNodeIds]);
 
-  const leftInset = isDesktop && leftOpen ? 292 : 0;
-  const rightInset = isDesktop ? (rightDockWide ? 556 : 436) : 0;
+  const rightDockWidth = useMemo(() => {
+    if (viewportWidth >= 1536) return rightDockWide ? 740 : 580;
+    if (viewportWidth >= 1400) return rightDockWide ? 680 : 540;
+    if (viewportWidth >= 1200) return rightDockWide ? 620 : 500;
+    return rightDockWide ? 560 : 460;
+  }, [rightDockWide, viewportWidth]);
+
+  const leftInset = isDesktop && leftOpen ? 284 : 0;
+  const rightInset = isDesktop ? rightDockWidth + 16 : 0;
 
   const sourceBadgeText =
     graphSource === "query"
@@ -672,55 +685,49 @@ export function KnowledgeExplorerClient({
         : "Evidence Inspector";
 
   return (
-    <div
-      className={`flex w-full flex-col overflow-hidden bg-[#0d0f12] text-[#e9ecf0] ${hasExternalHeader ? "h-[calc(100dvh-58px)]" : "h-[100dvh]"
-        }`}
-    >
-      {/* ------------------------------------------------------------------ Top Bar */}
-      <header className="relative z-40 flex flex-wrap items-center gap-2.5 border-b border-[#272d34] bg-[#111418] px-3 py-2 sm:px-4">
-        {/* Back + Brand */}
+    <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink-900 dark:bg-[#0b0f14] dark:text-[#e9ecf0]">
+      {/* ------------------------------------------------------------------ Cohesive Workspace Sub-Toolbar */}
+      <div className="relative z-20 flex flex-wrap items-center gap-2.5 border-b border-ink-100 bg-white/95 px-3 py-2 backdrop-blur-md dark:border-[#26303d] dark:bg-[#11161d]/95 sm:px-5">
+        {/* Workspace Identity */}
         <div className="flex items-center gap-2.5">
-          <Link
-            href="/"
-            className="inline-flex h-8 items-center rounded-lg border border-[#272d34] px-2.5 text-[12px] font-medium text-[#b4bcc5] transition hover:border-[#46515c] hover:text-[#e9ecf0]"
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-ink-200 bg-canvas-50 shadow-sm dark:border-[#2a3444] dark:bg-[#181f2a]"
           >
-            ← BurnRoute
-          </Link>
-          <Link
-            href="/intake"
-            className="hidden h-8 items-center rounded-lg border border-[#272d34] px-2.5 text-[12px] font-medium text-[#b4bcc5] transition hover:border-[#46515c] hover:text-[#e9ecf0] sm:inline-flex"
-          >
-            Triage
-          </Link>
-
-          <div className="flex items-center gap-2 pl-0.5">
-            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
-              <g fill="none" stroke="#838d97" strokeWidth="1.4">
+            <svg width="18" height="18" viewBox="0 0 24 24">
+              <g fill="none" stroke="currentColor" strokeWidth="1.5" className="text-ink-400 dark:text-[#838d97]">
                 <path d="M5 17 12 6l7 11M5 17h14M12 6v11" />
               </g>
-              <circle cx="12" cy="6" r="2.6" fill="#e9ecf0" />
-              <rect x="2.6" y="14.6" width="4.8" height="4.8" rx="1" fill="#3987e5" />
-              <rect x="16.6" y="14.6" width="4.8" height="4.8" rx="1" fill="#ef4444" />
-              <circle cx="12" cy="17" r="1.9" fill="#199e70" />
+              <circle cx="12" cy="6" r="2.6" fill="#EA580C" />
+              <rect x="2.6" y="14.6" width="4.8" height="4.8" rx="1" fill="#3B82F6" />
+              <rect x="16.6" y="14.6" width="4.8" height="4.8" rx="1" fill="#EF4444" />
+              <circle cx="12" cy="17" r="1.9" fill="#10B981" />
             </svg>
-            <div className="leading-tight">
-              <h1 className="text-[14px] font-bold tracking-tight text-[#e9ecf0]">Knowledge Explorer</h1>
-              <div className="hidden font-mono text-[10.5px] text-[#838d97] md:block">
-                {overview
-                  ? `${overview.documentCount} docs · ${overview.graphStats.node_count.toLocaleString()} nodes · ${overview.graphStats.edge_count.toLocaleString()} edges`
-                  : "Loading GV100 graph…"}
-              </div>
+          </span>
+          <div className="leading-tight">
+            <div className="flex items-center gap-2">
+              <h1 className="font-display text-[15px] font-semibold tracking-tight text-ink-900 dark:text-[#eef2f6]">
+                Knowledge Explorer
+              </h1>
+              <span className="hidden rounded-full border border-nav-100 bg-nav-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-nav-700 dark:border-nav-700/50 dark:bg-nav-900/40 dark:text-nav-100 sm:inline-flex">
+                GV100
+              </span>
+            </div>
+            <div className="hidden font-mono text-[10.5px] text-ink-400 dark:text-[#838d97] md:block">
+              {overview
+                ? `${overview.documentCount} docs · ${overview.graphStats.node_count.toLocaleString()} nodes · ${overview.graphStats.edge_count.toLocaleString()} edges`
+                : "Loading GV100 clinical protocol graph…"}
             </div>
           </div>
         </div>
 
         {/* Command Omnibar */}
-        <div className="relative order-3 min-w-0 flex-1 basis-full lg:order-2 lg:basis-auto lg:max-w-[680px] lg:mx-auto">
+        <div className="relative order-3 min-w-0 flex-1 basis-full lg:order-2 lg:mx-auto lg:max-w-[660px] lg:basis-auto">
           <div
             onClick={() => omniInputRef.current?.focus()}
-            className="flex min-h-[38px] flex-wrap items-center gap-1.5 rounded-[10px] border border-[#272d34] bg-[#1a1e24] px-2.5 py-1 focus-within:border-[#46515c] focus-within:ring-2 focus-within:ring-white/5"
+            className="flex min-h-[38px] flex-wrap items-center gap-1.5 rounded-xl border border-ink-200 bg-canvas-50 px-2.5 py-1 transition focus-within:border-nav-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-nav-500/15 dark:border-[#26303d] dark:bg-[#161d27] dark:focus-within:border-[#475569] dark:focus-within:bg-[#131820] dark:focus-within:ring-white/5"
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 text-[#838d97]">
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 text-ink-400 dark:text-[#838d97]">
               <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
               <path d="m10.5 10.5 3.2 3.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
             </svg>
@@ -728,7 +735,7 @@ export function KnowledgeExplorerClient({
             {activeChips.map((chip) => (
               <span
                 key={`${chip.kind}-${chip.value}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#272d34] bg-[#232931] px-2 py-0.5 text-[11px] text-[#e9ecf0]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-2 py-0.5 text-[11px] font-medium text-ink-800 shadow-sm dark:border-[#2a3444] dark:bg-[#1e2632] dark:text-[#e9ecf0]"
               >
                 <span className="h-2 w-2 rounded-full" style={{ background: chip.color }} />
                 <span className="max-w-[140px] truncate">{chip.label}</span>
@@ -739,7 +746,7 @@ export function KnowledgeExplorerClient({
                     removeChip(chip);
                   }}
                   aria-label={`Remove filter ${chip.label}`}
-                  className="text-[#838d97] hover:text-[#e9ecf0]"
+                  className="text-ink-400 hover:text-ink-900 dark:text-[#838d97] dark:hover:text-[#e9ecf0]"
                 >
                   ×
                 </button>
@@ -780,9 +787,9 @@ export function KnowledgeExplorerClient({
                   ? "Add filter, search concept, or ask Agent…"
                   : "Ask Clinical Agent or jump to a GV100 concept (e.g. escharotomy, Parkland)…"
               }
-              className="min-w-[150px] flex-1 bg-transparent py-1 text-[12.5px] text-[#e9ecf0] placeholder:text-[#838d97] focus:outline-none"
+              className="min-w-[150px] flex-1 bg-transparent py-1 text-[12.5px] text-ink-900 placeholder:text-ink-400 focus:outline-none dark:text-[#e9ecf0] dark:placeholder:text-[#838d97]"
             />
-            <kbd className="hidden rounded border border-[#272d34] px-1.5 py-0.5 font-mono text-[10px] text-[#838d97] sm:inline">
+            <kbd className="hidden rounded border border-ink-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-ink-400 dark:border-[#2a3444] dark:bg-[#11161d] dark:text-[#838d97] sm:inline">
               /
             </kbd>
           </div>
@@ -792,7 +799,7 @@ export function KnowledgeExplorerClient({
             <div
               role="listbox"
               aria-label="Search and agent actions"
-              className="absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-[440px] overflow-y-auto rounded-xl border border-[#272d34] bg-[#14181d] p-1.5 shadow-2xl"
+              className="absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-[440px] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-1.5 shadow-card-hover dark:border-[#2a3444] dark:bg-[#131820]"
             >
               {paletteItems.map((it, idx) => (
                 <button
@@ -803,25 +810,32 @@ export function KnowledgeExplorerClient({
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseMove={() => setPaletteIdx(idx)}
                   onClick={() => it.act()}
-                  className={`grid w-full grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${idx === paletteIdx ? "bg-[#232931]" : "hover:bg-[#1a1e24]"
-                    }`}
+                  className={`grid w-full grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                    idx === paletteIdx
+                      ? "bg-canvas-100 dark:bg-[#202936]"
+                      : "hover:bg-canvas-50 dark:hover:bg-[#181f2a]"
+                  }`}
                 >
                   <span
                     className="h-2.5 w-2.5 rounded-full"
-                    style={{ background: it.color ?? "#b4bcc5" }}
+                    style={{ background: it.color ?? "#94a3b8" }}
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-[12.5px] font-medium text-[#e9ecf0]">{it.title}</span>
-                    <span className="block truncate text-[11px] text-[#838d97]">{it.subtitle}</span>
+                    <span className="block truncate text-[12.5px] font-medium text-ink-900 dark:text-[#e9ecf0]">
+                      {it.title}
+                    </span>
+                    <span className="block truncate text-[11px] text-ink-500 dark:text-[#838d97]">
+                      {it.subtitle}
+                    </span>
                   </span>
                   {it.badge && (
-                    <span className="rounded border border-[#272d34] bg-[#111418] px-1.5 py-0.5 font-mono text-[10px] text-[#b4bcc5]">
+                    <span className="rounded border border-ink-200 bg-canvas-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-600 dark:border-[#2a3444] dark:bg-[#11161d] dark:text-[#b4bcc5]">
                       {it.badge}
                     </span>
                   )}
                 </button>
               ))}
-              <div className="mt-1 flex flex-wrap gap-3 border-t border-[#1d2228] px-2.5 pt-1.5 font-mono text-[10px] text-[#838d97]">
+              <div className="mt-1 flex flex-wrap gap-3 border-t border-ink-100 px-2.5 pt-1.5 font-mono text-[10px] text-ink-400 dark:border-[#1f2733] dark:text-[#838d97]">
                 <span>↑↓ move</span>
                 <span>↵ run</span>
                 <span>esc close</span>
@@ -833,13 +847,20 @@ export function KnowledgeExplorerClient({
 
         {/* Right Controls */}
         <div className="order-2 ml-auto flex items-center gap-1.5 lg:order-3 lg:ml-0">
-          <div className="inline-flex overflow-hidden rounded-lg border border-[#272d34]" role="group" aria-label="Workspace view">
+          <div
+            className="inline-flex overflow-hidden rounded-xl border border-ink-200 bg-canvas-50 p-0.5 dark:border-[#26303d] dark:bg-[#0d1117]"
+            role="group"
+            aria-label="Workspace view"
+          >
             <button
               type="button"
               onClick={() => setView("graph")}
               aria-pressed={view === "graph"}
-              className={`px-3 py-1.5 text-[12px] font-medium transition ${view === "graph" ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]" : "text-[#b4bcc5] hover:text-[#e9ecf0]"
-                }`}
+              className={`rounded-lg px-3 py-1 text-[12px] font-semibold transition ${
+                view === "graph"
+                  ? "bg-white text-ink-900 shadow-sm dark:bg-[#1f2937] dark:text-[#eef2f6]"
+                  : "text-ink-500 hover:text-ink-900 dark:text-[#b4bcc5] dark:hover:text-[#e9ecf0]"
+              }`}
             >
               Graph
             </button>
@@ -847,8 +868,11 @@ export function KnowledgeExplorerClient({
               type="button"
               onClick={() => setView("corpus")}
               aria-pressed={view === "corpus"}
-              className={`border-l border-[#272d34] px-3 py-1.5 text-[12px] font-medium transition ${view === "corpus" ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]" : "text-[#b4bcc5] hover:text-[#e9ecf0]"
-                }`}
+              className={`rounded-lg px-3 py-1 text-[12px] font-semibold transition ${
+                view === "corpus"
+                  ? "bg-white text-ink-900 shadow-sm dark:bg-[#1f2937] dark:text-[#eef2f6]"
+                  : "text-ink-500 hover:text-ink-900 dark:text-[#b4bcc5] dark:hover:text-[#e9ecf0]"
+              }`}
             >
               Corpus
             </button>
@@ -857,7 +881,7 @@ export function KnowledgeExplorerClient({
               onClick={() => guideDialogRef.current?.showModal()}
               title="How to read the graph & agent verification"
               aria-label="How to read the graph"
-              className="border-l border-[#272d34] px-2.5 py-1.5 text-[12px] text-[#b4bcc5] hover:bg-[#232931] hover:text-[#e9ecf0]"
+              className="rounded-lg px-2.5 py-1 text-[12px] text-ink-500 transition hover:bg-white hover:text-ink-900 dark:text-[#b4bcc5] dark:hover:bg-[#1f2937] dark:hover:text-[#e9ecf0]"
             >
               ⓘ
             </button>
@@ -868,26 +892,27 @@ export function KnowledgeExplorerClient({
               type="button"
               onClick={() => setLeftOpen((o) => !o)}
               aria-pressed={leftOpen}
-              className={`h-8 rounded-lg border px-2.5 text-[12px] font-medium transition ${leftOpen
-                  ? "border-[#46515c] bg-[#232931] text-[#e9ecf0]"
-                  : "border-[#272d34] text-[#b4bcc5] hover:text-[#e9ecf0]"
-                }`}
+              className={`h-8 rounded-xl border px-3 text-[12px] font-semibold transition ${
+                leftOpen
+                  ? "border-nav-600 bg-nav-50 text-nav-800 dark:border-nav-500/60 dark:bg-nav-900/40 dark:text-nav-100"
+                  : "border-ink-200 bg-white text-ink-700 hover:border-ink-300 hover:text-ink-900 dark:border-[#26303d] dark:bg-[#181f2a] dark:text-[#b4bcc5] dark:hover:border-[#3b4758] dark:hover:text-[#e9ecf0]"
+              }`}
             >
-              Explore
+              Explore &amp; Filters
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setVoiceOpen(true)}
-            title="Open BurnRoute Agent"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ea580c]/60 bg-[#ea580c]/20 px-2.5 text-[12px] font-semibold text-[#fed7aa] transition hover:bg-[#ea580c]/30"
+            title="Open BurnRoute Voice Agent"
+            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-emergency-200 bg-emergency-50 px-3 text-[12px] font-semibold text-emergency-700 transition hover:border-emergency-300 hover:bg-emergency-100/70 dark:border-emergency-700/60 dark:bg-emergency-800/30 dark:text-emergency-100 dark:hover:bg-emergency-800/45"
           >
             <PhoneIcon className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">BurnRoute Agent</span>
+            <span className="hidden sm:inline">Voice Copilot</span>
           </button>
         </div>
-      </header>
+      </div>
 
       {/* ------------------------------------------------------------------ Full-Bleed Stage */}
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -926,6 +951,7 @@ export function KnowledgeExplorerClient({
               showAllLabels={showAllLabels}
               leftInset={leftInset}
               rightInset={rightInset}
+              theme={theme}
               hudSummary={graphLoading ? "updating…" : undefined}
               onSelectNode={(n) => {
                 setSelectedNode(n);
@@ -957,17 +983,19 @@ export function KnowledgeExplorerClient({
                 right: rightInset + 14,
               }}
             >
-              <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-[#272d34] bg-[#13161b]/90 px-2.5 py-1 text-[11px] backdrop-blur-md">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#ffe9b8]">
+              <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-ink-200 bg-white/95 px-2.5 py-1 text-[11px] shadow-card backdrop-blur-md dark:border-[#26303d] dark:bg-[#131820]/90">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emergency-600 dark:text-[#ffe9b8]">
                   {sourceBadgeText}
                 </span>
-                <span className="max-w-[220px] truncate text-[#e9ecf0]">{graphLabel}</span>
+                <span className="max-w-[220px] truncate font-medium text-ink-900 dark:text-[#e9ecf0]">
+                  {graphLabel}
+                </span>
 
                 {trail.length > 0 && (
-                  <div className="hidden items-center gap-1 border-l border-[#272d34] pl-2 sm:flex">
+                  <div className="hidden items-center gap-1 border-l border-ink-200 pl-2 dark:border-[#26303d] sm:flex">
                     {trail.map((item, idx) => (
                       <span key={item.id} className="inline-flex items-center gap-1">
-                        {idx > 0 && <span className="text-[#838d97]">›</span>}
+                        {idx > 0 && <span className="text-ink-300 dark:text-[#838d97]">›</span>}
                         <button
                           type="button"
                           onClick={() =>
@@ -979,10 +1007,11 @@ export function KnowledgeExplorerClient({
                               openInspector: true,
                             })
                           }
-                          className={`max-w-[110px] truncate rounded px-1 py-0.5 font-mono text-[10px] ${selectedNode?.id === item.id || focusNodeId === item.id
-                              ? "bg-[#232931] text-[#ffe9b8]"
-                              : "text-[#838d97] hover:text-[#e9ecf0]"
-                            }`}
+                          className={`max-w-[110px] truncate rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                            selectedNode?.id === item.id || focusNodeId === item.id
+                              ? "bg-emergency-50 font-semibold text-emergency-700 dark:bg-[#232931] dark:text-[#ffe9b8]"
+                              : "text-ink-500 hover:text-ink-900 dark:text-[#838d97] dark:hover:text-[#e9ecf0]"
+                          }`}
                         >
                           {item.label}
                         </button>
@@ -995,7 +1024,7 @@ export function KnowledgeExplorerClient({
                   <button
                     type="button"
                     onClick={restoreLastQuerySubgraph}
-                    className="ml-1 rounded border border-[#3987e5]/50 bg-[#3987e5]/15 px-2 py-0.5 font-mono text-[10px] text-[#8bbded] hover:bg-[#3987e5]/25"
+                    className="ml-1 rounded-md border border-nav-200 bg-nav-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-nav-700 hover:bg-nav-100 dark:border-[#3987e5]/50 dark:bg-[#3987e5]/15 dark:text-[#8bbded] dark:hover:bg-[#3987e5]/25"
                   >
                     ↩ Back to Query Subgraph
                   </button>
@@ -1003,7 +1032,7 @@ export function KnowledgeExplorerClient({
               </div>
 
               {(graphError || overviewErr) && (
-                <div className="pointer-events-auto rounded-lg border border-[#ef4444]/40 bg-[#13161b]/95 px-2.5 py-1 text-[11px] text-[#fca5a5]">
+                <div className="pointer-events-auto rounded-xl border border-stop-200 bg-stop-50 px-2.5 py-1 text-[11px] font-medium text-stop-700 dark:border-[#ef4444]/40 dark:bg-[#131820]/95 dark:text-[#fca5a5]">
                   {graphError ?? overviewErr}
                 </div>
               )}
@@ -1013,16 +1042,16 @@ export function KnowledgeExplorerClient({
             {leftOpen && (
               <aside
                 aria-label="Explore filters and path finder"
-                className="absolute bottom-3 left-3 top-3 z-30 flex w-[min(280px,calc(100%-24px))] flex-col gap-4 overflow-y-auto rounded-xl border border-[#272d34] bg-[#13161b]/95 p-3.5 shadow-2xl backdrop-blur-md"
+                className="absolute bottom-3 left-3 top-3 z-30 flex w-[min(272px,calc(100%-24px))] flex-col gap-4 overflow-y-auto rounded-2xl border border-ink-200 bg-white/95 p-3.5 shadow-card-hover backdrop-blur-md dark:border-[#26303d] dark:bg-[#131820]/95"
               >
-                <div className="flex items-center justify-between border-b border-[#1d2228] pb-2 lg:hidden">
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#e9ecf0]">
+                <div className="flex items-center justify-between border-b border-ink-100 pb-2 dark:border-[#1f2733] lg:hidden">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-900 dark:text-[#e9ecf0]">
                     Explore &amp; Filters
                   </span>
                   <button
                     type="button"
                     onClick={() => setLeftOpen(false)}
-                    className="rounded border border-[#272d34] px-2 py-0.5 text-[11px] text-[#b4bcc5]"
+                    className="rounded-lg border border-ink-200 px-2 py-0.5 text-[11px] text-ink-600 dark:border-[#26303d] dark:text-[#b4bcc5]"
                   >
                     Done
                   </button>
@@ -1030,7 +1059,7 @@ export function KnowledgeExplorerClient({
 
                 {/* Curated Hubs */}
                 <section className="space-y-1.5">
-                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-ink-400 dark:text-[#838d97]">
                     Start here · Clinical Hubs
                   </div>
                   <div className="space-y-0.5">
@@ -1048,38 +1077,38 @@ export function KnowledgeExplorerClient({
                             openInspector: true,
                           });
                         }}
-                        className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[12px] text-[#e9ecf0] transition hover:bg-[#232931]"
+                        className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[12px] font-medium text-ink-800 transition hover:bg-canvas-100 dark:text-[#e9ecf0] dark:hover:bg-[#202936]"
                       >
                         <span className="truncate">{hub}</span>
-                        <span className="font-mono text-[10px] text-[#838d97]">focus</span>
+                        <span className="font-mono text-[10px] text-ink-400 dark:text-[#838d97]">focus</span>
                       </button>
                     ))}
                   </div>
                 </section>
 
                 {/* Path Finder */}
-                <section className="space-y-1.5 border-t border-[#1d2228] pt-3">
-                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                <section className="space-y-1.5 border-t border-ink-100 pt-3 dark:border-[#1f2733]">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-ink-400 dark:text-[#838d97]">
                     Path Finder
                   </div>
                   <input
                     value={pathFrom}
                     onChange={(e) => setPathFrom(e.target.value)}
                     placeholder="From concept"
-                    className="h-8 w-full rounded-md border border-[#272d34] bg-[#1a1e24] px-2 text-[12px] text-[#e9ecf0] placeholder:text-[#838d97] focus:border-[#46515c] focus:outline-none"
+                    className="h-8 w-full rounded-lg border border-ink-200 bg-canvas-50 px-2.5 text-[12px] text-ink-900 placeholder:text-ink-400 focus:border-nav-500 focus:outline-none dark:border-[#2a3444] dark:bg-[#0d1117] dark:text-[#e9ecf0] dark:placeholder:text-[#838d97] dark:focus:border-[#475569]"
                   />
                   <input
                     value={pathTo}
                     onChange={(e) => setPathTo(e.target.value)}
                     placeholder="To concept"
-                    className="h-8 w-full rounded-md border border-[#272d34] bg-[#1a1e24] px-2 text-[12px] text-[#e9ecf0] placeholder:text-[#838d97] focus:border-[#46515c] focus:outline-none"
+                    className="h-8 w-full rounded-lg border border-ink-200 bg-canvas-50 px-2.5 text-[12px] text-ink-900 placeholder:text-ink-400 focus:border-nav-500 focus:outline-none dark:border-[#2a3444] dark:bg-[#0d1117] dark:text-[#e9ecf0] dark:placeholder:text-[#838d97] dark:focus:border-[#475569]"
                   />
                   <div className="flex gap-1.5">
                     <button
                       type="button"
                       disabled={pathBusy}
                       onClick={() => void findPath()}
-                      className="flex-1 rounded-md bg-[#e9ecf0] py-1.5 text-[11.5px] font-semibold text-[#0d0f12] hover:bg-white disabled:opacity-50"
+                      className="flex-1 rounded-lg bg-ink-900 py-1.5 text-[11.5px] font-semibold text-white transition hover:bg-ink-700 disabled:opacity-50 dark:bg-[#eef2f6] dark:text-[#0b0f14] dark:hover:bg-white"
                     >
                       {pathBusy ? "Searching…" : "Find path"}
                     </button>
@@ -1090,7 +1119,7 @@ export function KnowledgeExplorerClient({
                         setPathFrom(pathTo);
                         setPathTo(pathFrom);
                       }}
-                      className="rounded-md border border-[#272d34] bg-[#1a1e24] px-2 text-[12px] text-[#b4bcc5] hover:text-[#e9ecf0]"
+                      className="rounded-lg border border-ink-200 bg-canvas-50 px-2.5 text-[12px] text-ink-600 hover:text-ink-900 dark:border-[#2a3444] dark:bg-[#181f2a] dark:text-[#b4bcc5] dark:hover:text-[#e9ecf0]"
                     >
                       ⇄
                     </button>
@@ -1105,14 +1134,14 @@ export function KnowledgeExplorerClient({
                           setPathTo(pr.to);
                           void findPath(pr.from, pr.to);
                         }}
-                        className="rounded border border-[#272d34] bg-[#1a1e24] px-1.5 py-0.5 text-[10px] text-[#b4bcc5] hover:border-[#46515c] hover:text-[#e9ecf0]"
+                        className="rounded-md border border-ink-200 bg-canvas-50 px-1.5 py-0.5 text-[10px] text-ink-600 hover:border-ink-300 hover:text-ink-900 dark:border-[#2a3444] dark:bg-[#181f2a] dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
                       >
                         {pr.label}
                       </button>
                     ))}
                   </div>
                   {activePath && (
-                    <div className="text-[11px] text-[#b4bcc5]">
+                    <div className="text-[11px] text-ink-600 dark:text-[#b4bcc5]">
                       {activePath.paths.length === 0
                         ? "No verified chain found within 4 hops."
                         : `${activePath.paths.length} verified path${activePath.paths.length === 1 ? "" : "s"}`}
@@ -1122,9 +1151,9 @@ export function KnowledgeExplorerClient({
 
                 {/* Scope Filters */}
                 {overview && (
-                  <section className="space-y-2.5 border-t border-[#1d2228] pt-3">
+                  <section className="space-y-2.5 border-t border-ink-100 pt-3 dark:border-[#1f2733]">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-ink-400 dark:text-[#838d97]">
                         Graph &amp; Agent Scope
                       </span>
                       {activeChips.length > 0 && (
@@ -1136,7 +1165,7 @@ export function KnowledgeExplorerClient({
                             setTiers(new Set());
                             setCollections(new Set());
                           }}
-                          className="text-[10.5px] text-[#b4bcc5] underline hover:text-[#e9ecf0]"
+                          className="text-[10.5px] font-medium text-ink-500 underline hover:text-ink-900 dark:text-[#b4bcc5] dark:hover:text-[#e9ecf0]"
                         >
                           Clear
                         </button>
@@ -1144,7 +1173,7 @@ export function KnowledgeExplorerClient({
                     </div>
 
                     <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-[#b4bcc5]">Node types</div>
+                      <div className="text-[11px] font-medium text-ink-600 dark:text-[#b4bcc5]">Node types</div>
                       <div className="flex flex-wrap gap-1">
                         {Object.entries(overview.nodeTypeCounts).map(([t, count]) => {
                           const active = nodeTypes.has(t);
@@ -1154,10 +1183,11 @@ export function KnowledgeExplorerClient({
                               key={t}
                               type="button"
                               onClick={() => setNodeTypes((s) => toggleSet(s, t))}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] transition ${active
-                                  ? "border-[#e9ecf0] bg-[#e9ecf0] font-semibold text-[#0d0f12]"
-                                  : "border-[#272d34] bg-[#1a1e24] text-[#b4bcc5] hover:border-[#46515c]"
-                                }`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] transition ${
+                                active
+                                  ? "border-ink-900 bg-ink-900 font-semibold text-white dark:border-[#eef2f6] dark:bg-[#eef2f6] dark:text-[#0b0f14]"
+                                  : "border-ink-200 bg-canvas-50 text-ink-700 hover:border-ink-300 dark:border-[#2a3444] dark:bg-[#181f2a] dark:text-[#b4bcc5] dark:hover:border-[#46515c]"
+                              }`}
                             >
                               <span className="h-1.5 w-1.5 rounded-full" style={{ background: m.color }} />
                               <span>{m.short}</span>
@@ -1169,7 +1199,7 @@ export function KnowledgeExplorerClient({
                     </div>
 
                     <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-[#b4bcc5]">Relations</div>
+                      <div className="text-[11px] font-medium text-ink-600 dark:text-[#b4bcc5]">Relations</div>
                       <div className="flex flex-wrap gap-1">
                         {Object.entries(overview.relationCounts).map(([r, count]) => {
                           const active = relations.has(r);
@@ -1179,10 +1209,11 @@ export function KnowledgeExplorerClient({
                               key={r}
                               type="button"
                               onClick={() => setRelations((s) => toggleSet(s, r))}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] transition ${active
-                                  ? "border-[#e9ecf0] bg-[#e9ecf0] font-semibold text-[#0d0f12]"
-                                  : "border-[#272d34] bg-[#1a1e24] text-[#b4bcc5] hover:border-[#46515c]"
-                                }`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] transition ${
+                                active
+                                  ? "border-ink-900 bg-ink-900 font-semibold text-white dark:border-[#eef2f6] dark:bg-[#eef2f6] dark:text-[#0b0f14]"
+                                  : "border-ink-200 bg-canvas-50 text-ink-700 hover:border-ink-300 dark:border-[#2a3444] dark:bg-[#181f2a] dark:text-[#b4bcc5] dark:hover:border-[#46515c]"
+                              }`}
                             >
                               <span className="h-1.5 w-2.5 rounded-sm" style={{ background: em.color }} />
                               <span>{r}</span>
@@ -1194,15 +1225,15 @@ export function KnowledgeExplorerClient({
                     </div>
 
                     <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-[#b4bcc5]">Authority tiers</div>
+                      <div className="text-[11px] font-medium text-ink-600 dark:text-[#b4bcc5]">Authority tiers</div>
                       <div className="space-y-0.5">
                         {overview.authorityTiers.map((tr) => (
-                          <label key={tr} className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[#b4bcc5]">
+                          <label key={tr} className="flex cursor-pointer items-center gap-1.5 text-[11px] text-ink-700 dark:text-[#b4bcc5]">
                             <input
                               type="checkbox"
                               checked={tiers.has(tr)}
                               onChange={() => setTiers((s) => toggleSet(s, tr))}
-                              className="accent-[#e9ecf0]"
+                              className="accent-emergency-600 dark:accent-[#e9ecf0]"
                             />
                             <span>{formatTierShort(tr)}</span>
                           </label>
@@ -1211,7 +1242,7 @@ export function KnowledgeExplorerClient({
                     </div>
 
                     <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-[#b4bcc5]">Collections</div>
+                      <div className="text-[11px] font-medium text-ink-600 dark:text-[#b4bcc5]">Collections</div>
                       <div className="flex flex-wrap gap-1">
                         {Object.keys(overview.collections).map((c) => {
                           const active = collections.has(c);
@@ -1220,12 +1251,13 @@ export function KnowledgeExplorerClient({
                               key={c}
                               type="button"
                               onClick={() => setCollections((s) => toggleSet(s, c))}
-                              className={`rounded-full border px-2 py-0.5 text-[10.5px] transition ${active
-                                  ? "border-[#e9ecf0] bg-[#e9ecf0] font-semibold text-[#0d0f12]"
-                                  : "border-[#272d34] bg-[#1a1e24] text-[#b4bcc5] hover:border-[#46515c]"
-                                }`}
+                              className={`rounded-full border px-2 py-0.5 text-[10.5px] transition ${
+                                active
+                                  ? "border-ink-900 bg-ink-900 font-semibold text-white dark:border-[#eef2f6] dark:bg-[#eef2f6] dark:text-[#0b0f14]"
+                                  : "border-ink-200 bg-canvas-50 text-ink-700 hover:border-ink-300 dark:border-[#2a3444] dark:bg-[#181f2a] dark:text-[#b4bcc5] dark:hover:border-[#46515c]"
+                              }`}
                             >
-                              {c.replaceAll("_", " ")}
+                              {formatCollectionLabel(c)}
                             </button>
                           );
                         })}
@@ -1235,27 +1267,30 @@ export function KnowledgeExplorerClient({
                 )}
 
                 {/* Display Settings */}
-                <section className="space-y-2 border-t border-[#1d2228] pt-3">
-                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                <section className="space-y-2 border-t border-ink-100 pt-3 dark:border-[#1f2733]">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-ink-400 dark:text-[#838d97]">
                     Display
                   </div>
-                  <div className="flex items-center justify-between text-[11.5px] text-[#b4bcc5]">
+                  <div className="flex items-center justify-between text-[11.5px] text-ink-600 dark:text-[#b4bcc5]">
                     <span>Expansion hops</span>
-                    <div className="inline-flex overflow-hidden rounded border border-[#272d34]">
+                    <div className="inline-flex overflow-hidden rounded-lg border border-ink-200 dark:border-[#2a3444]">
                       {([1, 2] as const).map((h) => (
                         <button
                           key={h}
                           type="button"
                           onClick={() => setHops(h)}
-                          className={`px-2 py-0.5 font-mono text-[10.5px] ${hops === h ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]" : "bg-[#1a1e24] text-[#b4bcc5]"
-                            }`}
+                          className={`px-2 py-0.5 font-mono text-[10.5px] ${
+                            hops === h
+                              ? "bg-ink-900 font-semibold text-white dark:bg-[#eef2f6] dark:text-[#0b0f14]"
+                              : "bg-canvas-50 text-ink-600 dark:bg-[#181f2a] dark:text-[#b4bcc5]"
+                          }`}
                         >
                           {h}-hop
                         </button>
                       ))}
                     </div>
                   </div>
-                  <label className="block space-y-1 text-[11.5px] text-[#b4bcc5]">
+                  <label className="block space-y-1 text-[11.5px] text-ink-600 dark:text-[#b4bcc5]">
                     <div className="flex justify-between">
                       <span>Max nodes</span>
                       <span className="font-mono">{limitNodes}</span>
@@ -1267,26 +1302,26 @@ export function KnowledgeExplorerClient({
                       step={10}
                       value={limitNodes}
                       onChange={(e) => setLimitNodes(Number(e.target.value))}
-                      className="w-full accent-[#e9ecf0]"
+                      className="w-full accent-emergency-600 dark:accent-[#e9ecf0]"
                     />
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-[#b4bcc5]">
+                  <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-ink-600 dark:text-[#b4bcc5]">
                     <input
                       type="checkbox"
                       checked={showAllLabels}
                       onChange={(e) => setShowAllLabels(e.target.checked)}
-                      className="accent-[#e9ecf0]"
+                      className="accent-emergency-600 dark:accent-[#e9ecf0]"
                     />
                     <span>Show all node labels</span>
                   </label>
                 </section>
 
                 {/* Semantic Legend */}
-                <section className="space-y-1.5 border-t border-[#1d2228] pt-3 pb-2">
-                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#838d97]">
+                <section className="space-y-1.5 border-t border-ink-100 pb-2 pt-3 dark:border-[#1f2733]">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-ink-400 dark:text-[#838d97]">
                     Legend
                   </div>
-                  <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[10.5px] text-[#b4bcc5]">
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[10.5px] text-ink-600 dark:text-[#b4bcc5]">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#ef4444]" />
                       Contraindication
@@ -1308,7 +1343,7 @@ export function KnowledgeExplorerClient({
                       Mechanism / Pop
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-full border border-[#ffe9b8]" />
+                      <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-emergency-600 dark:border-[#ffe9b8]" />
                       Query Match
                     </span>
                   </div>
@@ -1316,66 +1351,74 @@ export function KnowledgeExplorerClient({
               </aside>
             )}
 
-            {/* Floating Right Dock: Agent Chat + Neighbor Inspector */}
+            {/* Floating Right Dock: Larger Agent Chat + Neighbor Inspector */}
             <aside
               aria-label="Clinical Agent and Evidence Inspector"
-              className={`absolute z-20 flex flex-col overflow-hidden rounded-xl border border-[#272d34] bg-[#13161b]/95 shadow-2xl backdrop-blur-md transition-[height,width] duration-150 ${isDesktop
-                  ? `bottom-3 right-3 top-3 ${rightDockWide ? "w-[540px]" : "w-[420px]"}`
-                  : `bottom-2 left-2 right-2 ${mobileSheet === "peek"
-                    ? "h-[52px]"
-                    : mobileSheet === "expanded"
-                      ? "h-[calc(100%-16px)]"
-                      : "h-[52%]"
-                  }`
-                }`}
+              style={isDesktop ? { width: `${rightDockWidth}px` } : undefined}
+              className={`absolute z-20 flex flex-col overflow-hidden rounded-2xl border border-ink-200 bg-white/95 shadow-card-hover backdrop-blur-md transition-[height,width] duration-150 dark:border-[#26303d] dark:bg-[#131820]/95 ${
+                isDesktop
+                  ? "bottom-3 right-3 top-3"
+                  : `bottom-2 left-2 right-2 ${
+                      mobileSheet === "peek"
+                        ? "h-[54px]"
+                        : mobileSheet === "expanded"
+                          ? "h-[calc(100%-16px)]"
+                          : "h-[62%]"
+                    }`
+              }`}
             >
               {/* Mobile Sheet Header Bar */}
               {!isDesktop && (
-                <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[#272d34] bg-[#13161b] px-3">
+                <div className="flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-ink-100 bg-white px-3.5 dark:border-[#26303d] dark:bg-[#131820]">
                   <button
                     type="button"
                     onClick={() => setMobileSheet((s) => (s === "peek" ? "split" : "peek"))}
-                    className="min-w-0 flex-1 truncate text-left text-[12.5px] font-semibold text-[#e9ecf0]"
+                    className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-ink-900 dark:text-[#e9ecf0]"
                   >
                     {mobileSheet === "peek" ? `⌃ ${sheetTitle}` : `⌄ Show Map (${sheetTitle})`}
                   </button>
                   <button
                     type="button"
                     onClick={() => setMobileSheet((s) => (s === "expanded" ? "split" : "expanded"))}
-                    className="shrink-0 rounded border border-[#272d34] px-2 py-1 text-[11px] font-medium text-[#ffe9b8]"
+                    className="shrink-0 rounded-lg border border-ink-200 bg-canvas-50 px-2.5 py-1 text-[11px] font-semibold text-emergency-600 dark:border-[#2a3444] dark:bg-[#181f2a] dark:text-[#ffe9b8]"
                   >
                     {mobileSheet === "expanded" ? "Split" : "Full"}
                   </button>
                 </div>
               )}
 
-              {/* Dock Tab Header */}
+              {/* Enlarged Dock Tab Header */}
               <div
-                className={`flex shrink-0 items-center justify-between gap-2 border-b border-[#272d34] px-3 py-2 ${!isDesktop && mobileSheet === "peek" ? "hidden" : ""
-                  }`}
+                className={`flex shrink-0 items-center justify-between gap-2.5 border-b border-ink-100 bg-canvas-50/70 px-4 py-2.5 dark:border-[#26303d] dark:bg-[#11161d]/90 ${
+                  !isDesktop && mobileSheet === "peek" ? "hidden" : ""
+                }`}
               >
-                <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg border border-[#272d34] bg-[#111418] p-0.5">
+                <div className="grid flex-1 grid-cols-2 gap-1.5 rounded-xl border border-ink-200 bg-canvas-100 p-1 dark:border-[#26303d] dark:bg-[#0b0f14]">
                   <button
                     type="button"
                     onClick={() => setRightTab("chat")}
-                    className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition ${rightTab === "chat"
-                        ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]"
-                        : "text-[#b4bcc5] hover:text-[#e9ecf0]"
-                      }`}
+                    className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-[13.5px] font-semibold transition ${
+                      rightTab === "chat"
+                        ? "bg-white text-ink-900 shadow-sm dark:bg-[#1f2937] dark:text-[#eef2f6]"
+                        : "text-ink-500 hover:text-ink-900 dark:text-[#94a3b8] dark:hover:text-[#e9ecf0]"
+                    }`}
                   >
-                    Agent Chat
+                    <SparklesIcon className="h-4 w-4 text-emergency-600 dark:text-emergency-500" />
+                    <span>Agent Chat</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setRightTab("inspector")}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition ${rightTab === "inspector"
-                        ? "bg-[#e9ecf0] font-semibold text-[#0d0f12]"
-                        : "text-[#b4bcc5] hover:text-[#e9ecf0]"
-                      }`}
+                    className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-[13.5px] font-semibold transition ${
+                      rightTab === "inspector"
+                        ? "bg-white text-ink-900 shadow-sm dark:bg-[#1f2937] dark:text-[#eef2f6]"
+                        : "text-ink-500 hover:text-ink-900 dark:text-[#94a3b8] dark:hover:text-[#e9ecf0]"
+                    }`}
                   >
+                    <CompassIcon className="h-4 w-4 text-nav-700 dark:text-nav-500" />
                     <span>Inspector</span>
                     {(selectedNode || selectedEdge) && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#e8ab68]" />
+                      <span className="h-2 w-2 rounded-full bg-emergency-500 dark:bg-[#ffe9b8]" />
                     )}
                   </button>
                 </div>
@@ -1384,9 +1427,9 @@ export function KnowledgeExplorerClient({
                   <button
                     type="button"
                     onClick={() => setRightDockWide((w) => !w)}
-                    title={rightDockWide ? "Narrow dock" : "Widen dock"}
-                    aria-label={rightDockWide ? "Narrow dock" : "Widen dock"}
-                    className="h-7 rounded-md border border-[#272d34] bg-[#1a1e24] px-2 font-mono text-[11px] text-[#b4bcc5] hover:border-[#46515c] hover:text-[#e9ecf0]"
+                    title={rightDockWide ? "Standard panel width" : "Expand panel width"}
+                    aria-label={rightDockWide ? "Standard panel width" : "Expand panel width"}
+                    className="inline-flex h-10 items-center justify-center rounded-xl border border-ink-200 bg-white px-2.5 font-mono text-[12px] font-semibold text-ink-600 transition hover:border-ink-300 hover:text-ink-900 dark:border-[#2a3444] dark:bg-[#181f2a] dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
                   >
                     {rightDockWide ? "⇥" : "⇤"}
                   </button>
@@ -1482,46 +1525,46 @@ export function KnowledgeExplorerClient({
             guideDialogRef.current?.close();
           }
         }}
-        className="max-h-[85dvh] w-[min(540px,calc(100%-24px))] rounded-xl border border-[#272d34] bg-[#111418] p-5 text-[#e9ecf0] shadow-2xl backdrop:bg-black/70"
+        className="max-h-[85dvh] w-[min(540px,calc(100%-24px))] rounded-2xl border border-ink-200 bg-white p-5 text-ink-900 shadow-2xl backdrop:bg-ink-900/50 dark:border-[#26303d] dark:bg-[#131820] dark:text-[#e9ecf0] dark:backdrop:bg-black/70"
       >
         <div className="flex items-start justify-between gap-4">
-          <h2 id="kg-guide-title" className="text-[18px] font-semibold">
+          <h2 id="kg-guide-title" className="font-display text-[18px] font-semibold">
             Reading the GV100 Knowledge Graph &amp; Agent
           </h2>
           <button
             type="button"
             onClick={() => guideDialogRef.current?.close()}
             aria-label="Close guide"
-            className="rounded-lg border border-[#272d34] p-1.5 text-[#b4bcc5] hover:text-[#e9ecf0]"
+            className="rounded-lg border border-ink-200 p-1.5 text-ink-500 hover:text-ink-900 dark:border-[#26303d] dark:text-[#b4bcc5] dark:hover:text-[#e9ecf0]"
           >
             <CloseIcon className="h-4 w-4" />
           </button>
         </div>
-        <div className="mt-3 space-y-3 text-[13px] leading-relaxed text-[#b4bcc5]">
+        <div className="mt-3 space-y-3 text-[13px] leading-relaxed text-ink-600 dark:text-[#b4bcc5]">
           <p>
-            <strong className="text-[#e9ecf0]">Semantic shapes &amp; colors.</strong> Red/orange diamonds mark
+            <strong className="text-ink-900 dark:text-[#e9ecf0]">Semantic shapes &amp; colors.</strong> Red/orange diamonds mark
             contraindications and airway/systemic red flags; green squares mark stabilization procedures and antidotes;
             blue squares mark referral criteria and resuscitation formulas; amber/slate circles mark burn mechanisms,
             populations, and clinical findings.
           </p>
           <p>
-            <strong className="text-[#e9ecf0]">Agent Chat syncs onto the graph.</strong> Every clinical question runs
+            <strong className="text-ink-900 dark:text-[#e9ecf0]">Agent Chat syncs onto the graph.</strong> Every clinical question runs
             bounded tool-calling RAG and updates the canvas with its matched GV100 evidence subgraph (highlighted with
-            warm amber halos).
+            warm amber/orange halos).
           </p>
           <p>
-            <strong className="text-[#e9ecf0]">Navigate neighboring knowledge.</strong> Click any node to open the
+            <strong className="text-ink-900 dark:text-[#e9ecf0]">Navigate neighboring knowledge.</strong> Click any node to open the
             Inspector, view its prioritized clinical links (contraindications, red flags, stabilization, transfer), pull
             adjacent corpus links onto the canvas, read verbatim quotes, or ask the Agent directly about that link.
           </p>
-          <p className="border-t border-[#272d34] pt-2.5 text-[11.5px] text-[#838d97]">
+          <p className="border-t border-ink-100 pt-2.5 text-[11.5px] text-ink-400 dark:border-[#26303d] dark:text-[#838d97]">
             Every claim emitted by the Clinical Agent is Flightline span-verified against the 103-document corpus or
             computed via AST math; unsupported proposals are withheld.
           </p>
         </div>
       </dialog>
 
-      <SourceReaderDrawer selection={drawerSel} theme="dark" onClose={() => setDrawerSel(null)} />
+      <SourceReaderDrawer selection={drawerSel} theme={theme} onClose={() => setDrawerSel(null)} />
       <VoiceCallModal
         open={voiceOpen}
         onClose={() => setVoiceOpen(false)}

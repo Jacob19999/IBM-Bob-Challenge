@@ -1,19 +1,93 @@
 import type { ClinicalGraphEdge } from "@triaggent/clinical-rag/types";
 
 export const DARK = {
-  bg: "#0d0f12",
-  bar: "#111418",
-  panel: "rgba(19, 22, 27, 0.94)",
-  raised: "#1a1e24",
-  hover: "#232931",
-  line: "#272d34",
-  lineSoft: "#1d2228",
-  ink: "#e9ecf0",
+  bg: "#0b0f14",
+  bar: "#11161d",
+  panel: "rgba(19, 24, 32, 0.95)",
+  raised: "#181f2a",
+  hover: "#202936",
+  line: "#26303d",
+  lineSoft: "#1d2430",
+  ink: "#eef2f6",
   ink2: "#b4bcc5",
   muted: "#838d97",
   lit: "#ffe9b8",
-  onInk: "#0d0f12",
+  onInk: "#0b0f14",
 } as const;
+
+export interface GraphPalette {
+  bg: string;
+  dot: string;
+  panel: string;
+  line: string;
+  ink: string;
+  ink2: string;
+  muted: string;
+  lit: string;
+  glowFocus: string;
+  glowHighlight: string;
+  pillBg: string;
+}
+
+export const DARK_GRAPH: GraphPalette = {
+  bg: "#0b0f14",
+  dot: "rgba(255, 255, 255, 0.04)",
+  panel: "rgba(19, 24, 32, 0.95)",
+  line: "#26303d",
+  ink: "#eef2f6",
+  ink2: "#b4bcc5",
+  muted: "#838d97",
+  lit: "#ffe9b8",
+  glowFocus: "rgba(233, 236, 240, 0.26)",
+  glowHighlight: "rgba(255, 233, 184, 0.28)",
+  pillBg: "rgba(15, 20, 27, 0.92)",
+};
+
+export const LIGHT_GRAPH: GraphPalette = {
+  bg: "#F4F6FA",
+  dot: "rgba(15, 32, 49, 0.085)",
+  panel: "rgba(255, 255, 255, 0.96)",
+  line: "#CBD5E1",
+  ink: "#0B1B2D",
+  ink2: "#334155",
+  muted: "#64748B",
+  lit: "#EA580C",
+  glowFocus: "rgba(37, 99, 235, 0.20)",
+  glowHighlight: "rgba(234, 88, 12, 0.22)",
+  pillBg: "rgba(255, 255, 255, 0.94)",
+};
+
+export function getGraphPalette(theme: "light" | "dark"): GraphPalette {
+  return theme === "dark" ? DARK_GRAPH : LIGHT_GRAPH;
+}
+
+const COLLECTION_ACRONYMS = new Set([
+  "ABA",
+  "MDH",
+  "CHEMM",
+  "EMTALA",
+  "JTS",
+  "DOD",
+  "HHS",
+  "CMS",
+  "EMS",
+  "MN",
+  "PFC",
+  "CPG",
+  "GV100",
+]);
+
+export function formatCollectionLabel(collection: string): string {
+  return collection
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => {
+      const upper = part.toUpperCase();
+      if (COLLECTION_ACRONYMS.has(upper)) return upper === "DOD" ? "DoD" : upper;
+      return part.charAt(0).toUpperCase() + part.slice(1);
+    })
+    .join(" ");
+}
 
 export type NodeShape = "diamond" | "square" | "circle";
 export type NodeGroup = "alert" | "action" | "rule" | "concept";

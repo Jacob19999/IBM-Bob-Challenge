@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ClinicalGraphEdge, ClinicalGraphNode } from "@triaggent/clinical-rag/types";
 import {
-  DARK,
   NODE_COLOR,
   edgeKeyOf,
+  formatCollectionLabel,
   formatTierShort,
   getEdgeMeta,
+  getGraphPalette,
   getNodeMeta,
 } from "./knowledge-theme";
 
@@ -258,6 +259,7 @@ export function KnowledgeGraphCanvas({
   showAllLabels = false,
   leftInset = 0,
   rightInset = 0,
+  theme = "dark",
   hudSummary,
   onSelectNode,
   onSelectEdge,
@@ -275,6 +277,7 @@ export function KnowledgeGraphCanvas({
   showAllLabels?: boolean;
   leftInset?: number;
   rightInset?: number;
+  theme?: "light" | "dark";
   hudSummary?: string;
   onSelectNode?: (n: ClinicalGraphNode) => void;
   onSelectEdge?: (e: ClinicalGraphEdge) => void;
@@ -375,19 +378,20 @@ export function KnowledgeGraphCanvas({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    const pal = getGraphPalette(theme);
     const { w, h, dpr } = sizeRef.current;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = DARK.bg;
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle dark blueprint dot grid
+    // Subtle blueprint dot grid
     const v = viewRef.current;
     const step = 48 * v.k;
     if (step >= 18) {
       const ox = ((v.x % step) + step) % step;
       const oy = ((v.y % step) + step) % step;
-      ctx.fillStyle = "rgba(255, 255, 255, 0.032)";
+      ctx.fillStyle = pal.dot;
       for (let gx = ox; gx < w; gx += step) {
         for (let gy = oy; gy < h; gy += step) {
           ctx.fillRect(gx, gy, 1.2, 1.2);
@@ -577,11 +581,11 @@ export function KnowledgeGraphCanvas({
         const glowRad = r * (isFocus ? 3.3 : 2.6);
         const grad = ctx.createRadialGradient(s.x, s.y, r * 0.3, s.x, s.y, glowRad);
         if (isFocus) {
-          grad.addColorStop(0, "rgba(233, 236, 240, 0.28)");
-          grad.addColorStop(1, "rgba(233, 236, 240, 0)");
+          grad.addColorStop(0, pal.glowFocus);
+          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         } else {
-          grad.addColorStop(0, "rgba(255, 233, 184, 0.28)");
-          grad.addColorStop(1, "rgba(255, 233, 184, 0)");
+          grad.addColorStop(0, pal.glowHighlight);
+          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         }
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -612,14 +616,14 @@ export function KnowledgeGraphCanvas({
       ctx.fillStyle = meta.color;
       ctx.fill();
       ctx.lineWidth = isSelected ? 2.4 : 1.8;
-      ctx.strokeStyle = isSelected ? DARK.ink : DARK.bg;
+      ctx.strokeStyle = isSelected ? pal.ink : pal.bg;
       ctx.stroke();
 
-      // Highlight ring (#ffe9b8)
+      // Highlight ring
       if (isHighlight && !isSelected) {
         ctx.beginPath();
         ctx.arc(s.x, s.y, r + 4.5, 0, TAU);
-        ctx.strokeStyle = DARK.lit;
+        ctx.strokeStyle = pal.lit;
         ctx.lineWidth = 1.6;
         ctx.stroke();
       }
@@ -628,7 +632,7 @@ export function KnowledgeGraphCanvas({
       if (isSelected || isHovered) {
         ctx.beginPath();
         ctx.arc(s.x, s.y, r + (isSelected ? 5.5 : 3.5), 0, TAU);
-        ctx.strokeStyle = isSelected ? DARK.ink : DARK.ink2;
+        ctx.strokeStyle = isSelected ? pal.ink : pal.ink2;
         ctx.lineWidth = isSelected ? 1.8 : 1.2;
         ctx.stroke();
       }
@@ -674,8 +678,8 @@ export function KnowledgeGraphCanvas({
       for (const ml of edgeMidLabels) {
         const tw = ctx.measureText(ml.text).width + 10;
         const th = 16;
-        ctx.fillStyle = "rgba(13, 15, 18, 0.88)";
-        ctx.strokeStyle = DARK.line;
+        ctx.fillStyle = pal.pillBg;
+        ctx.strokeStyle = pal.line;
         ctx.lineWidth = 1;
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(ml.x - tw / 2, ml.y - th / 2, tw, th, 4);
@@ -688,7 +692,7 @@ export function KnowledgeGraphCanvas({
       ctx.restore();
     }
 
-    // 5. Decluttered node labels with dark halo
+    // 5. Decluttered node labels with background halo
     labelCandidates.sort((a, b) => b.priority - a.priority);
     const placedBoxes: Array<[number, number, number, number]> = [];
     ctx.save();
@@ -710,9 +714,9 @@ export function KnowledgeGraphCanvas({
       }
       placedBoxes.push(box);
       ctx.lineWidth = 4;
-      ctx.strokeStyle = DARK.bg;
+      ctx.strokeStyle = pal.bg;
       ctx.strokeText(c.text, c.x, ly);
-      ctx.fillStyle = c.bright ? DARK.ink : DARK.ink2;
+      ctx.fillStyle = c.bright ? pal.ink : pal.ink2;
       ctx.fillText(c.text, c.x, ly);
     }
     ctx.restore();
@@ -729,6 +733,7 @@ export function KnowledgeGraphCanvas({
     selectedEdgeKey,
     selectedNodeId,
     showAllLabels,
+    theme,
   ]);
 
   const scheduleDraw = useCallback(() => {
@@ -796,7 +801,17 @@ export function KnowledgeGraphCanvas({
   // Redraw when visual-only props change
   useEffect(() => {
     scheduleDraw();
-  }, [selectedNodeId, selectedEdgeKey, highlightEdgeKeys, aliasBridges, showAllLabels, leftInset, rightInset, scheduleDraw]);
+  }, [
+    selectedNodeId,
+    selectedEdgeKey,
+    highlightEdgeKeys,
+    aliasBridges,
+    showAllLabels,
+    leftInset,
+    rightInset,
+    theme,
+    scheduleDraw,
+  ]);
 
   // Ensure externally selected node is visible in openArea
   useEffect(() => {
@@ -1004,10 +1019,63 @@ export function KnowledgeGraphCanvas({
   const hoveredNode = tooltip?.target.kind === "node" ? nodeById.get(tooltip.target.id) : null;
   const hoveredEdge = tooltip?.target.kind === "edge" ? tooltip.target.edge : null;
 
+  const hoverNodeDetails = useMemo(() => {
+    if (!hoveredNode) return null;
+    const meta = getNodeMeta(hoveredNode.type);
+    const incident = incidentByNode.get(hoveredNode.id) ?? [];
+    let outCount = 0;
+    let inCount = 0;
+    for (const ed of incident) {
+      if (ed.source === hoveredNode.id) outCount += 1;
+      if (ed.target === hoveredNode.id) inCount += 1;
+    }
+    const sortedEdges = [...incident].sort((a, b) => {
+      const pa = getEdgeMeta(a.relation).priority;
+      const pb = getEdgeMeta(b.relation).priority;
+      if (pa !== pb) return pa - pb;
+      return (b.support_count ?? 0) - (a.support_count ?? 0);
+    });
+    const topEdges = sortedEdges.slice(0, 4);
+    const featuredEdge = sortedEdges.find((ed) => Boolean(ed.evidence?.[0]?.quote));
+    const featuredEvidence = featuredEdge?.evidence?.[0] ?? null;
+    const collections = Array.isArray(hoveredNode.collections) ? hoveredNode.collections : [];
+    const passagesCount = Array.isArray(hoveredNode.sample_passages) ? hoveredNode.sample_passages.length : 0;
+
+    return {
+      meta,
+      totalLinks: incident.length,
+      outCount,
+      inCount,
+      topEdges,
+      moreLinksCount: Math.max(0, incident.length - topEdges.length),
+      featuredEvidence,
+      collections,
+      passagesCount,
+      isFocus: hoveredNode.id === focusNodeId,
+      isMatch: highlightSet.has(hoveredNode.id),
+    };
+  }, [focusNodeId, highlightSet, hoveredNode, incidentByNode]);
+
+  const tooltipPos = useMemo(() => {
+    if (!tooltip) return null;
+    const cardW = 356;
+    const cardH = hoveredNode ? 330 : 220;
+    const availRight = sizeRef.current.w - rightInset - 8;
+    const left =
+      tooltip.x + 18 + cardW > availRight
+        ? Math.max(12, tooltip.x - cardW - 18)
+        : Math.max(12, tooltip.x + 18);
+    const top =
+      tooltip.y + 18 + cardH > sizeRef.current.h - 12
+        ? Math.max(12, Math.min(sizeRef.current.h - cardH - 12, tooltip.y - cardH + 20))
+        : Math.max(12, tooltip.y + 18);
+    return { left, top };
+  }, [hoveredNode, rightInset, tooltip]);
+
   return (
-    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-[#0d0f12] select-none">
+    <div ref={containerRef} className="relative h-full w-full select-none overflow-hidden bg-canvas dark:bg-[#0b0f14]">
       {nodes.length === 0 ? (
-        <div className="flex h-full w-full items-center justify-center p-6 text-center text-[13px] text-[#838d97]">
+        <div className="flex h-full w-full items-center justify-center p-6 text-center text-[13px] text-ink-500 dark:text-[#838d97]">
           No graph concepts match the active scope filters. Clear filters or ask the Clinical Agent to load an evidence subgraph.
         </div>
       ) : (
@@ -1029,57 +1097,226 @@ export function KnowledgeGraphCanvas({
         />
       )}
 
-      {/* Floating hover tooltip */}
-      {tooltip && (hoveredNode || hoveredEdge) && (
+      {/* Rich Floating Hover Tooltip */}
+      {tooltip && tooltipPos && (hoveredNode || hoveredEdge) && (
         <div
-          className="pointer-events-none absolute z-30 max-w-[300px] rounded-lg border border-[#272d34] bg-[#171b20]/95 px-3 py-2 text-[12px] text-[#e9ecf0] shadow-2xl backdrop-blur-md"
+          className="pointer-events-none absolute z-30 w-[356px] max-w-[calc(100%-24px)] space-y-2.5 rounded-2xl border border-ink-200 bg-white/95 p-3.5 text-[12px] text-ink-900 shadow-card-hover backdrop-blur-md dark:border-[#2a3444] dark:bg-[#131820]/95 dark:text-[#e9ecf0]"
           style={{
-            left: Math.min(Math.max(12, tooltip.x + 14), Math.max(12, sizeRef.current.w - 316)),
-            top: Math.min(Math.max(12, tooltip.y + 14), Math.max(12, sizeRef.current.h - 140)),
+            left: tooltipPos.left,
+            top: tooltipPos.top,
           }}
         >
-          {hoveredNode && (
+          {hoveredNode && hoverNodeDetails && (
             <>
-              <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#b4bcc5]">
-                <span
-                  className="inline-block h-2 w-2 rounded-full"
-                  style={{ background: getNodeMeta(hoveredNode.type).color }}
-                />
-                <span>{getNodeMeta(hoveredNode.type).label}</span>
-                <span>·</span>
-                <span>{formatTierShort(hoveredNode.best_authority_tier)}</span>
+              {/* Header: Shape indicator + Type + Tier + Badges */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-500 dark:text-[#b4bcc5]">
+                  {hoverNodeDetails.meta.shape === "diamond" ? (
+                    <span
+                      className="inline-block h-2.5 w-2.5 rotate-45"
+                      style={{ background: hoverNodeDetails.meta.color }}
+                    />
+                  ) : hoverNodeDetails.meta.shape === "square" ? (
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-[3px]"
+                      style={{ background: hoverNodeDetails.meta.color }}
+                    />
+                  ) : (
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full"
+                      style={{ background: hoverNodeDetails.meta.color }}
+                    />
+                  )}
+                  <span className="font-semibold text-ink-700 dark:text-[#cbd5e1]">{hoverNodeDetails.meta.label}</span>
+                  <span>·</span>
+                  <span>{formatTierShort(hoveredNode.best_authority_tier)}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {hoverNodeDetails.isFocus && (
+                    <span className="rounded-md border border-nav-200 bg-nav-50 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-nav-700 dark:border-[#3987e5]/50 dark:bg-[#3987e5]/15 dark:text-[#8bbded]">
+                      Focus Hub
+                    </span>
+                  )}
+                  {hoverNodeDetails.isMatch && (
+                    <span className="rounded-md border border-emergency-200 bg-emergency-50 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-emergency-700 dark:border-[#ffe9b8]/50 dark:bg-[#ffe9b8]/15 dark:text-[#ffe9b8]">
+                      Query Match
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="mt-1 font-semibold text-[#e9ecf0]">{hoveredNode.label}</div>
-              <div className="mt-1 text-[11px] text-[#838d97]">
-                {hoveredNode.mention_count} mentions · {(incidentByNode.get(hoveredNode.id) ?? []).length} visible links · double-click to expand
+
+              {/* Concept Label */}
+              <div className="line-clamp-2 font-display text-[14px] font-semibold leading-snug text-ink-900 dark:text-[#eef2f6]">
+                {hoveredNode.label}
               </div>
-              {(incidentByNode.get(hoveredNode.id) ?? []).slice(0, 2).map((ed) => {
-                const otherId = ed.source === hoveredNode.id ? ed.target : ed.source;
-                const otherLabel = nodeById.get(otherId)?.label ?? otherId;
-                return (
-                  <div key={edgeKeyOf(ed)} className="mt-1 truncate font-mono text-[10px] text-[#b4bcc5]">
-                    {ed.source === hoveredNode.id ? "→" : "←"} {ed.relation} · {otherLabel}
+
+              {/* 3-stat Metrics Strip */}
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-ink-100 bg-canvas-50 p-2 dark:border-[#232b36] dark:bg-[#0f141b]">
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase text-ink-400 dark:text-[#838d97]">Mentions</div>
+                  <div className="font-display text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">
+                    {hoveredNode.mention_count}
                   </div>
-                );
-              })}
-            </>
-          )}
-          {hoveredEdge && (
-            <>
-              <div className="font-mono text-[10px] uppercase tracking-wider" style={{ color: getEdgeMeta(hoveredEdge.relation).color }}>
-                {hoveredEdge.relation} · {formatTierShort(hoveredEdge.best_authority_tier)}
+                </div>
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase text-ink-400 dark:text-[#838d97]">Visible Links</div>
+                  <div className="font-display text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">
+                    {hoverNodeDetails.totalLinks}
+                    <span className="ml-1 font-mono text-[9.5px] font-normal text-ink-400 dark:text-[#838d97]">
+                      ({hoverNodeDetails.outCount}→/{hoverNodeDetails.inCount}←)
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <div className="font-mono text-[9.5px] uppercase text-ink-400 dark:text-[#838d97]">Passages</div>
+                  <div className="font-display text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">
+                    {hoverNodeDetails.passagesCount}
+                  </div>
+                </div>
               </div>
-              <div className="mt-1 text-[12px] font-medium text-[#e9ecf0]">
-                {nodeById.get(hoveredEdge.source)?.label ?? hoveredEdge.source} →{" "}
-                {nodeById.get(hoveredEdge.target)?.label ?? hoveredEdge.target}
-              </div>
-              {hoveredEdge.evidence[0] && (
-                <div className="mt-1 line-clamp-2 text-[11px] italic text-[#b4bcc5]">
-                  &ldquo;{hoveredEdge.evidence[0].quote}&rdquo;
+
+              {/* Collections Badges */}
+              {hoverNodeDetails.collections.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {hoverNodeDetails.collections.slice(0, 4).map((col) => (
+                    <span
+                      key={col}
+                      className="rounded-md border border-ink-200 bg-canvas-50 px-1.5 py-0.5 font-mono text-[9.5px] text-ink-600 dark:border-[#2a3444] dark:bg-[#181f2a] dark:text-[#b4bcc5]"
+                    >
+                      {formatCollectionLabel(col)}
+                    </span>
+                  ))}
+                  {hoverNodeDetails.collections.length > 4 && (
+                    <span className="font-mono text-[9.5px] text-ink-400 dark:text-[#838d97]">
+                      +{hoverNodeDetails.collections.length - 4}
+                    </span>
+                  )}
                 </div>
               )}
-              <div className="mt-1 text-[10px] text-[#838d97]">
-                {hoveredEdge.evidence.length} verbatim quote{hoveredEdge.evidence.length === 1 ? "" : "s"} · click to inspect
+
+              {/* Prioritized Clinical Relationships */}
+              {hoverNodeDetails.topEdges.length > 0 && (
+                <div className="space-y-1 border-t border-ink-100 pt-2 dark:border-[#232b36]">
+                  <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-ink-400 dark:text-[#838d97]">
+                    Key Clinical Links
+                  </div>
+                  <div className="space-y-1">
+                    {hoverNodeDetails.topEdges.map((ed) => {
+                      const isOut = ed.source === hoveredNode.id;
+                      const otherId = isOut ? ed.target : ed.source;
+                      const otherNode = nodeById.get(otherId);
+                      const otherLabel = otherNode?.label ?? otherId;
+                      const em = getEdgeMeta(ed.relation);
+                      const cond = Array.isArray(ed.conditions) && ed.conditions.length > 0 ? ed.conditions[0] : null;
+                      return (
+                        <div key={edgeKeyOf(ed)} className="space-y-0.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span
+                                className="shrink-0 rounded px-1 py-0.5 font-mono text-[9.5px] font-semibold"
+                                style={{
+                                  color: em.color,
+                                  backgroundColor: `${em.color}18`,
+                                }}
+                              >
+                                {isOut ? "→" : "←"} {ed.relation}
+                              </span>
+                              {otherNode && (
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                  style={{ background: getNodeMeta(otherNode.type).color }}
+                                />
+                              )}
+                              <span className="truncate font-medium text-ink-900 dark:text-[#e9ecf0]">
+                                {otherLabel}
+                              </span>
+                            </div>
+                            <span className="shrink-0 font-mono text-[9.5px] text-ink-400 dark:text-[#838d97]">
+                              ×{ed.support_count}
+                            </span>
+                          </div>
+                          {cond && (
+                            <div className="truncate pl-1 font-mono text-[9.5px] text-warn-700 dark:text-[#e8ab68]">
+                              If: {cond}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {hoverNodeDetails.moreLinksCount > 0 && (
+                      <div className="font-mono text-[9.5px] text-ink-400 dark:text-[#838d97]">
+                        +{hoverNodeDetails.moreLinksCount} more link{hoverNodeDetails.moreLinksCount === 1 ? "" : "s"} in Inspector
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Featured Verbatim Clinical Evidence */}
+              {hoverNodeDetails.featuredEvidence && (
+                <div className="rounded-xl border border-ink-200 bg-canvas-50 p-2 dark:border-[#2a3444] dark:bg-[#0f141b]">
+                  <blockquote className="line-clamp-3 text-[11px] italic leading-snug text-ink-700 dark:text-[#cbd5e1]">
+                    &ldquo;{hoverNodeDetails.featuredEvidence.quote}&rdquo;
+                  </blockquote>
+                  <div className="mt-1 truncate font-mono text-[9.5px] text-ink-400 dark:text-[#838d97]">
+                    {hoverNodeDetails.featuredEvidence.doc_title} · p.{hoverNodeDetails.featuredEvidence.page_start} ·{" "}
+                    {formatTierShort(hoverNodeDetails.featuredEvidence.authority_tier)}
+                  </div>
+                </div>
+              )}
+
+              <div className="border-t border-ink-100 pt-1.5 font-mono text-[9.5px] text-ink-400 dark:border-[#232b36] dark:text-[#838d97]">
+                Click to inspect · Double-click to expand · Drag to reposition
+              </div>
+            </>
+          )}
+
+          {hoveredEdge && (
+            <>
+              <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider">
+                <span className="font-semibold" style={{ color: getEdgeMeta(hoveredEdge.relation).color }}>
+                  {hoveredEdge.relation} · {formatTierShort(hoveredEdge.best_authority_tier)}
+                </span>
+                <span className="text-ink-400 dark:text-[#838d97]">×{hoveredEdge.support_count} support</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold text-ink-900 dark:text-[#eef2f6]">
+                <span className="inline-flex items-center gap-1">
+                  {nodeById.get(hoveredEdge.source) && (
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ background: getNodeMeta(nodeById.get(hoveredEdge.source)!.type).color }}
+                    />
+                  )}
+                  <span>{nodeById.get(hoveredEdge.source)?.label ?? hoveredEdge.source}</span>
+                </span>
+                <span className="font-mono text-[11px] text-ink-400 dark:text-[#838d97]">→</span>
+                <span className="inline-flex items-center gap-1">
+                  {nodeById.get(hoveredEdge.target) && (
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ background: getNodeMeta(nodeById.get(hoveredEdge.target)!.type).color }}
+                    />
+                  )}
+                  <span>{nodeById.get(hoveredEdge.target)?.label ?? hoveredEdge.target}</span>
+                </span>
+              </div>
+              {Array.isArray(hoveredEdge.conditions) && hoveredEdge.conditions.length > 0 && (
+                <div className="rounded-lg border border-warn-200 bg-warn-50 px-2 py-1 font-mono text-[10px] text-warn-800 dark:border-[#e8ab68]/30 dark:bg-[#e8ab68]/10 dark:text-[#ffe9b8]">
+                  If: {hoveredEdge.conditions.join("; ")}
+                </div>
+              )}
+              {hoveredEdge.evidence?.[0] && (
+                <div className="rounded-xl border border-ink-200 bg-canvas-50 p-2 dark:border-[#2a3444] dark:bg-[#0f141b]">
+                  <blockquote className="line-clamp-3 text-[11px] italic leading-snug text-ink-700 dark:text-[#cbd5e1]">
+                    &ldquo;{hoveredEdge.evidence[0].quote}&rdquo;
+                  </blockquote>
+                  <div className="mt-1 truncate font-mono text-[9.5px] text-ink-400 dark:text-[#838d97]">
+                    {hoveredEdge.evidence[0].doc_title} · p.{hoveredEdge.evidence[0].page_start}
+                  </div>
+                </div>
+              )}
+              <div className="border-t border-ink-100 pt-1.5 font-mono text-[9.5px] text-ink-400 dark:border-[#232b36] dark:text-[#838d97]">
+                {hoveredEdge.evidence?.length ?? 0} verbatim quote{(hoveredEdge.evidence?.length ?? 0) === 1 ? "" : "s"} · Click to inspect all
               </div>
             </>
           )}
@@ -1088,16 +1325,16 @@ export function KnowledgeGraphCanvas({
 
       {/* Bottom-left monospace HUD */}
       <div
-        className="pointer-events-none absolute bottom-3 z-10 hidden flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-[#838d97] lg:flex"
+        className="pointer-events-none absolute bottom-3 z-10 hidden flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-ink-500 dark:text-[#838d97] lg:flex"
         style={{ left: leftInset + 14, right: rightInset + 150 }}
       >
         <span>
-          <b className="font-medium text-[#b4bcc5]">{nodes.length}</b> concepts ·{" "}
-          <b className="font-medium text-[#b4bcc5]">{edges.length}</b> edges
+          <b className="font-medium text-ink-800 dark:text-[#b4bcc5]">{nodes.length}</b> concepts ·{" "}
+          <b className="font-medium text-ink-800 dark:text-[#b4bcc5]">{edges.length}</b> edges
         </span>
         {highlightSet.size > 0 && (
           <span>
-            <b className="font-medium text-[#ffe9b8]">{highlightSet.size}</b> query-matched
+            <b className="font-medium text-emergency-600 dark:text-[#ffe9b8]">{highlightSet.size}</b> query-matched
           </span>
         )}
         {hudSummary && <span>{hudSummary}</span>}
@@ -1114,7 +1351,7 @@ export function KnowledgeGraphCanvas({
           onClick={() => zoomBy(1.25)}
           title="Zoom in"
           aria-label="Zoom in"
-          className="h-8 w-8 rounded-lg border border-[#272d34] bg-[#13161b]/95 text-[15px] text-[#b4bcc5] transition hover:border-[#46515c] hover:text-[#e9ecf0]"
+          className="h-8 w-8 rounded-lg border border-ink-200 bg-white/95 text-[15px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
         >
           +
         </button>
@@ -1123,7 +1360,7 @@ export function KnowledgeGraphCanvas({
           onClick={() => zoomBy(1 / 1.25)}
           title="Zoom out"
           aria-label="Zoom out"
-          className="h-8 w-8 rounded-lg border border-[#272d34] bg-[#13161b]/95 text-[15px] text-[#b4bcc5] transition hover:border-[#46515c] hover:text-[#e9ecf0]"
+          className="h-8 w-8 rounded-lg border border-ink-200 bg-white/95 text-[15px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
         >
           −
         </button>
@@ -1135,7 +1372,7 @@ export function KnowledgeGraphCanvas({
           }}
           title="Fit graph to view"
           aria-label="Fit graph to view"
-          className="h-8 rounded-lg border border-[#272d34] bg-[#13161b]/95 px-2.5 font-mono text-[11px] text-[#b4bcc5] transition hover:border-[#46515c] hover:text-[#e9ecf0]"
+          className="h-8 rounded-lg border border-ink-200 bg-white/95 px-2.5 font-mono text-[11px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
         >
           Fit
         </button>
@@ -1144,7 +1381,7 @@ export function KnowledgeGraphCanvas({
           onClick={relayout}
           title="Re-run force layout"
           aria-label="Re-run force layout"
-          className="h-8 rounded-lg border border-[#272d34] bg-[#13161b]/95 px-2.5 font-mono text-[11px] text-[#b4bcc5] transition hover:border-[#46515c] hover:text-[#e9ecf0]"
+          className="h-8 rounded-lg border border-ink-200 bg-white/95 px-2.5 font-mono text-[11px] text-ink-600 shadow-sm transition hover:border-ink-300 hover:text-ink-900 dark:border-[#272d34] dark:bg-[#13161b]/95 dark:text-[#b4bcc5] dark:hover:border-[#46515c] dark:hover:text-[#e9ecf0]"
         >
           Layout
         </button>

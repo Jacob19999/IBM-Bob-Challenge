@@ -2446,7 +2446,7 @@ function SegmentedControl<T extends string>({
           key={opt.v}
           type="button"
           onClick={() => onChange(opt.v)}
-          className={`min-h-[40px] flex-1 rounded-lg px-4 text-[13px] font-semibold capitalize transition md:flex-none ${value === opt.v ? "bg-white text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-800"
+          className={`min-h-[40px] flex-1 rounded-lg px-4 text-[13px] font-semibold capitalize transition md:flex-none ${value === opt.v ? "bg-white text-ink-900 shadow-sm dark:bg-[#232d3b] dark:text-[#f1f5f9]" : "text-ink-500 hover:text-ink-800 dark:text-[#94a3b8] dark:hover:text-[#e2e8f0]"
             }`}
         >
           {opt.label}

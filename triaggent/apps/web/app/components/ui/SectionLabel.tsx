@@ -13,7 +13,10 @@ export function SectionLabel({
   className?: string;
   tone?: "neutral" | "accent";
 }) {
-  const toneClass = tone === "accent" ? "text-emergency-700" : "text-ink-400";
+  const toneClass =
+    tone === "accent"
+      ? "text-emergency-700 dark:text-emergency-500"
+      : "text-ink-400 dark:text-[#94a3b8]";
   return (
     <div className={`text-[11px] font-bold uppercase tracking-eyebrow ${toneClass} ${className}`}>
       {children}

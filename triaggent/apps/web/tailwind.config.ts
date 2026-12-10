@@ -14,17 +14,17 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Background surfaces
+        // Background surfaces (backed by CSS custom properties so light/dark flip cleanly)
         canvas: {
-          DEFAULT: "#F4F6FA", // page background (soft light gray)
-          50: "#F8FAFC",
-          100: "#F1F4F9",
-          200: "#E6EAF1",
+          DEFAULT: "rgb(var(--canvas) / <alpha-value>)",
+          50: "rgb(var(--canvas-50) / <alpha-value>)",
+          100: "rgb(var(--canvas-100) / <alpha-value>)",
+          200: "rgb(var(--canvas-200) / <alpha-value>)",
         },
         surface: {
-          DEFAULT: "#FFFFFF",
-          muted: "#F8FAFC",
-          raised: "#FFFFFF",
+          DEFAULT: "rgb(var(--surface) / <alpha-value>)",
+          muted: "rgb(var(--surface-muted) / <alpha-value>)",
+          raised: "rgb(var(--surface-raised) / <alpha-value>)",
         },
         // Ink / text ramp — dark navy for clinical seriousness
         ink: {

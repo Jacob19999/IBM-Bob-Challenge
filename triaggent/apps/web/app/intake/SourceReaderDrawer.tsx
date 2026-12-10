@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { CorpusPassage, EvidenceSnapshot, SnapshotPassage, VerifiedSpan } from "@triaggent/clinical-rag/types";
+import { useAppExperience } from "../components/AppExperienceProvider";
 import { Badge, Button, CheckIcon, CopyIcon, ExternalLinkIcon, SectionLabel } from "../components/ui";
 
 /**
@@ -26,7 +27,7 @@ export interface SourceReaderSelection {
 export function SourceReaderDrawer({
   selection,
   snapshot,
-  theme = "light",
+  theme,
   onClose,
 }: {
   selection: SourceReaderSelection | null;
@@ -34,7 +35,8 @@ export function SourceReaderDrawer({
   theme?: "light" | "dark";
   onClose: () => void;
 }) {
-  const dark = theme === "dark";
+  const { theme: appTheme } = useAppExperience();
+  const dark = (theme ?? appTheme) === "dark";
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
