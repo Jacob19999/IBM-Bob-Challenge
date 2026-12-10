@@ -7,7 +7,7 @@ import { CapacityWorkerStack } from "../lib/capacity-worker-stack.js";
 
 const app = new App();
 const env = {
-  account: process.env.CDK_DEFAULT_ACCOUNT ?? "504018231158",
+  account: process.env.CDK_DEFAULT_ACCOUNT,
   region: process.env.CDK_DEFAULT_REGION ?? "us-east-1",
 };
 

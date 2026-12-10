@@ -3,7 +3,7 @@
 //
 // Usage:
 //   AWS_PROFILE=triaggent AWS_REGION=us-east-1 \
-//   AWS_ACCOUNT_ID=504018231158 \
+//   AWS_ACCOUNT_ID=<your-aws-account-id> \
 //   node services/documents/scripts/upload-mn-template.mjs
 //
 // Key: templates/MN_Patient_transfer_template.docx (matches MN_TEMPLATE_S3_KEY default).
@@ -17,7 +17,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = resolve(__dirname, "../templates/MN_Patient_transfer_template.docx");
 const KEY = process.env.MN_TEMPLATE_S3_KEY ?? "templates/MN_Patient_transfer_template.docx";
 
-const account = process.env.AWS_ACCOUNT_ID ?? "504018231158";
+const account = process.env.AWS_ACCOUNT_ID ?? "";
+if (!account) {
+  throw new Error("Missing AWS_ACCOUNT_ID environment variable");
+}
 const region = process.env.AWS_REGION ?? "us-east-1";
 const Bucket = `triaggent-docs-${account}-${region}`;
 

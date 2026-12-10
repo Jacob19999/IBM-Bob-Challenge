@@ -1,7 +1,7 @@
 import type { RankedCandidate } from "@triaggent/shared";
 import edgeData from "@triaggent/shared/edge-cache.json" with { type: "json" };
 
-// Tier D edge-cache provider per Triaggent.md L629-632.
+// Tier D edge-cache provider.
 // Returns a static national fallback list (top 10 ABA-verified burn centers
 // + top 5 Level 1 trauma per state if state hinted via env). No DB calls.
 

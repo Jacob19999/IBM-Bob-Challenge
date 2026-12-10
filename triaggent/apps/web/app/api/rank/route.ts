@@ -280,7 +280,7 @@ export async function POST(req: Request) {
     const distinctHospitals = new Set(
       assignments.filter((a) => a.hospitalId).map((a) => a.hospitalId!),
     ).size;
-    // Physician identity: Clerk userId when provisioned (MD L568); null in demo mode.
+    // Physician identity: Clerk userId when provisioned; null in demo mode.
     let physicianId: string | null = null;
     if (process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
       try {
@@ -290,9 +290,8 @@ export async function POST(req: Request) {
       } catch { /* Clerk hiccup — run as single-session */ }
     }
 
-    // Persist case row + audit_log entry per MD L226 + Vanta posture (every
-    // recommendation served). Fire-and-forget so DB hiccups don't block the
-    // emergency response.
+    // Persist case row + audit_log entry for every recommendation served.
+    // Fire-and-forget so DB hiccups don't block the emergency response.
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
     const userAgent = req.headers.get("user-agent") ?? null;
     const isCohort = patients.length > 1;

@@ -187,10 +187,9 @@ export class ApiStack extends Stack {
       environment: runtimeEnv,
     });
 
-    // Secrets Manager read access for all Triaggent Lambdas. Per Triaggent.md
-    // L569: API keys live in Secrets Manager. Env vars remain populated at
-    // deploy time so existing code paths work; the IAM policy unblocks runtime
-    // fetching when we migrate each handler to read from the secret directly.
+    // Secrets Manager read access for all Triaggent Lambdas. Env vars remain
+    // populated at deploy time so existing code paths work; the IAM policy
+    // unblocks runtime fetching when handlers read from the secret directly.
     const secretArn = `arn:aws:secretsmanager:${this.region}:${this.account}:secret:triaggent/production-*`;
     const secretsRead = new PolicyStatement({
       effect: Effect.ALLOW,

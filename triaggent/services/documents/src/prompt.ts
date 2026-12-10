@@ -1,11 +1,9 @@
 import { graniteChat, GRANITE_MODELS } from "@triaggent/shared";
 import type { RoutingRecommendation, CaseInput } from "@triaggent/shared";
 
-// Per Triaggent.md L561: "Build transfer document generator: Claude
-// structured output → @react-pdf/renderer → S3". Claude produces the
-// narrative fields (impression, clinical considerations, handoff
-// instructions); we bolt them onto the structured case + candidate data
-// for PDF layout.
+// Transfer document generator: Granite structured output → @react-pdf/renderer
+// → S3. Granite produces the narrative fields (impression, clinical considerations,
+// handoff instructions); we attach them to structured case + candidate data.
 
 const SYSTEM_PROMPT = `You are Triaggent's transfer-document composer. Given a burn case and the routing recommendation, produce a compact clinical handoff packet for the receiving burn-center team.
 

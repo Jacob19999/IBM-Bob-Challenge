@@ -50,7 +50,7 @@ const InputSchema = withCaseInputValidation(
 );
 
 function bucket(kind: "voice" | "docs"): string {
-  const account = process.env.AWS_ACCOUNT_ID ?? "504018231158";
+  const account = process.env.AWS_ACCOUNT_ID ?? "";
   const region = process.env.AWS_REGION ?? "us-east-1";
   return `triaggent-${kind}-${account}-${region}`;
 }

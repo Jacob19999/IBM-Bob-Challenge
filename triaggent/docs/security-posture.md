@@ -1,195 +1,70 @@
-# Triaggent Security Posture
+# BurnRoute (Triaggent) Security & Clinical Safety Posture
 
-*Prepared for Vanta prize submission · O1 Summit 2026 HealthTech*
-*Generated 2026-04-18*
+*Prepared for the IBM AI Builders Challenge – North America*
 
 ## Summary
 
-Triaggent is an autonomous burn-care referral agent operating over protected
-health information (PHI-adjacent) in a live clinical context. Security posture
-prioritizes (a) confidentiality of patient intake data, (b) integrity of the
-routing recommendation, and (c) auditable physician accountability for every
-decision surfaced by the system.
+BurnRoute (Triaggent) is a clinical decision support (CDS) and burn-care transfer copilot operating in an acute emergency workflow. Security and clinical safety prioritize:
+1. **Confidentiality** of patient intake inputs (minimal demographic footprint; no names, MRNs, or SSNs collected at intake),
+2. **Integrity and Verifiability** of every clinical recommendation (deterministic B01–B17 rules, AST-verified fluid math, verbatim source-span grounding, and fail-closed claim withholding), and
+3. **Auditable Physician Accountability** (`POST /api/triage/signoff` and `audit_log` persistence).
 
-## Data classification
+## Data Classification
 
 | Category | Examples | Storage | At-rest encryption |
 |---|---|---|---|
-| Patient clinical inputs | age, TBSA, mechanism, inhalation flag | Supabase `cases` | pg AES-256 (Supabase default) |
-| Patient location | lat/lng resolved from ZIP/city/address | Supabase `cases.patient_location` (PostGIS) | pg AES-256 |
-| Voice briefing transcripts + MP3 | Claude-generated scripts, ElevenLabs audio | S3 `triaggent-voice-<acct>-<region>` | SSE-KMS (`alias/triaggent`) |
-| Transfer PDF packets | Case summary + top-3 receiving centers | S3 `triaggent-docs-<acct>-<region>` | SSE-KMS (`alias/triaggent`) |
-| Physician identity | Clerk user id (when signed in) | Supabase `cases.created_by` | pg AES-256 |
-| Hospital reference data | NIRD dataset (635 centers, public) | Supabase `hospitals` | n/a (public) |
+| Patient clinical inputs | age, weight, TBSA, mechanism, depth, airway/trauma flags | Supabase `cases` | Postgres AES-256 (Supabase default) |
+| Patient origin | lat/lng resolved from ZIP/city | Supabase `cases.patient_location` (PostGIS) | Postgres AES-256 |
+| Clinician sign-off & audit trail | sign-off timestamp, verifier decisions, ranked candidates | Supabase `audit_log` | Postgres AES-256 |
+| Hospital reference data | NIRD & regional trauma/burn center capabilities | Supabase `hospitals` | Public reference data |
+| Clinical protocol corpus | Published ABA, DoD JTS, CHEMM, MDH, StatPearls texts | Local read-only bundle (`data/clinical-corpus/`) | Public published literature |
 
-No names, contact info, or SSNs are collected at intake. Patient demographics
-stop at age, weight, and TBSA.
+No names, phone numbers, dates of birth, MRNs, or SSNs are collected during triage intake.
 
-## Network architecture
+## Network & Application Architecture
 
-```
-  Browser ──HTTPS──▶ Cloudflare (WAF, Turnstile, rate limit)
+```text
+  Browser ──HTTPS──▶ Vercel (Next.js App Router — burn-route.vercel.app)
                          │
-                         ├──▶ Vercel (Next.js SSR — triaggent.com, www)
-                         │
-                         └──▶ AWS API Gateway v2 — api.triaggent.com
+                         ├──▶ /api/rank            (Rules B01–B17 + transport + capability rank)
+                         ├──▶ /api/triage          (Hybrid RAG + GV100 Graph + AST math + 2-Stage Verifier)
+                         ├──▶ /api/triage/signoff  (Clinician verification sign-off)
+                         └──▶ /api/cases/*         (Transfer confirmation & handoff)
                                   │
-                                  ├── Lambda: /health
-                                  ├── Lambda: /rank          (criteria + transport + capacity)
-                                  ├── Lambda: /nearest       (Tier C location-only)
-                                  ├── Lambda: /render-documents (voice + PDF)
-                                  ├── Lambda: /fallback-static (Tier D edge-cached)
-                                  └── Lambda: /webhooks/retell  (signed)
-                                           │
-                                           ├──▶ Supabase (RLS on every table)
-                                           ├──▶ S3 (SSE-KMS)
-                                           ├──▶ OSRM EC2 (private VPC)
-                                           ├──▶ Anthropic API
-                                           └──▶ ElevenLabs / Retell / TinyFish
+                                  ├──▶ Supabase Postgres/PostGIS (server-side service_role key; RLS on tables)
+                                  ├──▶ IBM Granite (IBM watsonx.ai / IBM Bob Inference API, server-only)
+                                  └──▶ NOAA METAR / OSRM / AWS Location (optional external routing/weather)
 ```
 
-All traffic between the browser and our origins is HTTPS-only with TLS 1.2+
-enforced at Cloudflare. Custom domain `api.triaggent.com` terminates TLS at
-API Gateway via an ACM cert.
+All browser-to-Vercel traffic is HTTPS-only. Provider API keys (`SUPABASE_SERVICE_ROLE_KEY`, `WATSONX_API_KEY`, `IBM_BOB_API_KEY`, `AWS_LOCATION_API_KEY`) are strictly server-side environment variables and are never exposed to client bundles.
 
-## Access control
+## Access Control & Secret Management
 
-**Supabase** — Row-Level Security is enabled on every application table. The
-`supabaseService` client (service-role key) is used only from server-side
-Lambdas; browser code uses the anon key and cannot escape RLS. See migration
-`0010_rls_baseline.sql`.
+- **Supabase:** Row-Level Security policies are defined in `infra/supabase/migrations/0010_rls_baseline.sql`. Server-side Next.js API routes use the service-role client solely on the server; client bundles have access only to `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+- **Environment Secrets:** Local development uses gitignored `.env.local` files; production secrets are stored in Vercel Project Environment Variables. Neither `.env.local` nor any secret key is tracked in Git.
+- **Optional Clerk Auth:** When `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` is configured, Next.js middleware enforces physician authentication and attaches `physicianId` to audit records.
 
-**AWS IAM** — each Lambda has a least-privilege execution role:
-- Documents Lambda: `s3:PutObject` + `s3:GetObject` only on the two Triaggent
-  buckets; `kms:GenerateDataKey` + `kms:Decrypt` only on `alias/triaggent`.
-- All Lambdas: `secretsmanager:GetSecretValue` scoped to the
-  `triaggent/production-*` ARN pattern.
-- No Lambda has `s3:*` or wildcard KMS permissions.
+## Webhook Integrity & Outbound Calling Safeguards
 
-**Clerk** (optional, scaffolded) — when
-`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` is set, the Next.js middleware enforces
-auth on `/api/*` routes. The web /rank handler attaches the Clerk `userId` as
-`physicianId` in the response so downstream documents can persist
-`cases.created_by`.
+- Optional webhook endpoints (`/webhooks/retell` in `services/api`) verify the `Retell-Signature` HMAC-SHA256 header (`RETELL_WEBHOOK_SECRET`) before accepting capacity callbacks.
+- Optional outbound facility capacity calls in `packages/voice-agents/src/capacity-cascade.ts` enforce a per-hospital cooldown throttle (`RETELL_THROTTLE_SECONDS`) and record call metadata to `call_log`.
 
-## Secrets management
+## Graceful Degradation as a Safety Feature
 
-All third-party API keys live in a single AWS Secrets Manager secret:
+BurnRoute uses multi-tier degradation so a clinician never faces a blank screen during an emergency if an upstream dependency is slow or unreachable:
+1. If **IBM Granite (`watsonx.ai` / Bob Inference)** is unconfigured or rate-limited, `@triaggent/clinical-rag` falls back cleanly to deterministic exact-span extractive synthesis while still enforcing all AST math and safety checks.
+2. If **Supabase** credentials are unavailable or unreachable, `@triaggent/capability-registry` falls back to the offline Minnesota burn & trauma center registry and returns ranked transfer candidates with clear offline telemetry badges.
+3. If **OSRM** ground routing is unavailable, `@triaggent/transport` falls back to Haversine road-factor estimation and labels `routingSource: "Haversine"`.
 
-```
-arn:aws:secretsmanager:us-east-1:<account>:secret:triaggent/production-*
-```
+## Clinical Safety & FDA §3060 Non-Device CDS Positioning
 
-Keys stored: Supabase service-role, Anthropic, ElevenLabs, Retell, TinyFish,
-OSRM base URL. Rotation is manual for the hackathon; post-demo we rotate on
-every deploy (see `scripts/push-secrets-manager.ts`).
+BurnRoute is positioned strictly as **Clinical Decision Support** rather than autonomous medical diagnosis or dispatch authority:
+- **Fail-Closed Verification:** Any generated claim lacking a valid verbatim quote span in the indexed clinical corpus—or containing a dosing/contradiction/safety error—is withheld by the Verification Gate (`verifier.ts`) rather than displayed.
+- **Weight-Missing Abstention:** If patient weight is omitted or `<= 0`, fluid resuscitation rate calculation abstains (`abstained_missing_weight`) instead of guessing a default adult weight.
+- **Explicit Clinician Sign-Off:** Recommendations are presented with source spans, epistemic statement kinds, applicability conditions, and a mandatory sign-off confirmation (`POST /api/triage/signoff`).
 
-Lambda execution roles hold `GetSecretValue` on this ARN; no other IAM
-principal has read access. Secrets are also currently materialized into
-Lambda env vars at deploy time from the developer's `.env.local` so handlers
-that haven't migrated to runtime-fetching still work. The env-var path is
-opaque in CloudFormation output — no secret value is written to any template.
+## Production Hardening Roadmap (Beyond Prototype Scope)
 
-`.env.local` is gitignored. `git log -- .env.local` returns empty.
-
-## Edge protections
-
-**Cloudflare WAF** — rate-limit rule applied via
-`scripts/cloudflare-security.ts`. Free plan allows 1 rule with
-period=10s and mitigation=10s, so we consolidate the two most
-expensive paths under one rule:
-- `/rank`, `/render-documents`, `/render-documents-tierc`: 5 req /
-  10s / IP (≈30/min burst), 10s block.
-- `/webhooks/retell` intentionally uncovered — it already
-  authenticates by HMAC signature before any downstream work.
-
-When we upgrade to Business, the script re-expands into the three
-dedicated rules with per-path limits documented here.
-
-**Browser Integrity Check**, **Security Level: Medium**,
-**Always-HTTPS**, **TLS 1.2 minimum**, and **Email Obfuscation** are
-enabled on the zone. Bot Fight Mode requires a paid plan and is
-deferred until we upgrade past Free.
-
-**Turnstile** — initially shipped as the bot-protection layer on the
-public intake form, removed for the hackathon demo to eliminate
-token-refresh UX friction during live submissions. The widget
-definition is still provisioned in the Cloudflare account
-(`triaggent-intake`) and the server-side verification pattern is
-documented in this repo's history. Restoring it is a 10-minute job:
-add `verifyTurnstileToken()` back to packages/shared, wire the
-site/secret keys into env, and re-render the widget in IntakeForm.
-Post-demo we run Turnstile + Clerk + WAF together — each filters a
-different class of threat.
-
-**Zero Trust** — admin dashboards (when added post-demo) will be behind
-Cloudflare Access with email-domain restrictions to `@triaggent.com`
-employees only.
-
-## Webhook integrity
-
-`/webhooks/retell` verifies the `Retell-Signature` header against
-`RETELL_WEBHOOK_SECRET` (HMAC-SHA256) before persisting any call transcript.
-Invalid signatures return 401 and are logged to CloudWatch.
-
-## Retell outbound calling throttle
-
-Per Triaggent.md L546: max 1 Retell call per hospital per 15 minutes. The
-`capacity-worker` queue enforces this in `services/capacity-worker/src/throttle.ts`
-and every call is audit-logged to `call_log` with physician context, hospital,
-and call purpose. This prevents us from behaving like a robocaller against
-clinical staff.
-
-## Observability
-
-- **CloudWatch Logs** — structured JSON from every Lambda (Powertools logger
-  planned; current handlers log with contextual `caseId` and `physicianId`).
-- **CloudFormation drift detection** — weekly cron via GitHub Actions post-demo.
-- **Supabase logs** — all RPC calls visible in the project's logs tab.
-
-## Degradation as a security feature
-
-Triaggent has four degradation tiers (A through D). Tier D serves a
-Cloudflare-cacheable static list of national ABA-verified burn centers so
-that even a total origin outage (Lambda cold-start failure, Supabase
-unreachable, Anthropic rate-limit) does not leave a physician staring at a
-blank screen during an active emergency. This is a core reliability
-*and* safety property: the physician always gets actionable phone numbers.
-
-## Clinical positioning
-
-Triaggent is positioned as a clinical decision support tool, not a decision
-maker. Every ranked recommendation is presented with transparent reasoning
-(Claude-generated, grounded in the distilled ABA referral criteria pack at
-`packages/criteria-packs/burn`). The receiving-team-facing transfer PDF is
-labeled "AI-generated to assist clinical handoff, not replace clinical
-judgment." This is the same legal and operational posture as MDCalc and
-UpToDate.
-
-## Gaps called out honestly
-
-- **PHI controls.** Supabase project is in the default security posture — no
-  BAA is signed for a hackathon project. Production deployment would require
-  an AWS RDS / Aurora migration + signed BAA, or a HIPAA-compliant Supabase
-  instance.
-- **Key rotation.** Manual during the demo. Credentials exposed during local
-  development will be rotated post-event (see session memory pointer).
-- **Cloudflare token scope.** The API token in use is DNS-scoped; full WAF /
-  zone-settings automation requires an elevated token applied by the operator.
-- **Penetration testing.** None performed. Planned for V1.1 before any live
-  state-trauma-office pilot.
-
-## Incident response
-
-If a credential leak or capacity-signal-integrity incident occurs during the
-hackathon, the process is:
-
-1. Rotate the affected key in the upstream provider (Supabase / Anthropic /
-   etc.) dashboard.
-2. Run `scripts/push-secrets-manager.ts` to update Secrets Manager.
-3. Redeploy Lambdas (`cdk deploy TriaggentApi`) — new env vars propagate.
-4. Post-mortem in `docs/incidents/YYYY-MM-DD-<slug>.md`.
-
----
-
-*Contact: dameeshk@gmail.com*
+- **BAA & HIPAA Environment:** Production clinical deployment requires executing a signed Business Associate Agreement (BAA) with cloud/database providers and enabling private VPC isolation + audit log retention policies.
+- **Clinical Governance Review:** Formal institutional burn-director sign-off on local hospital order sets (`regional_surge_and_orders`) and scheduled corpus version validation.
+- **Mandatory SSO / RBAC:** Enforce institution-level OIDC/SAML authentication for all clinician and admin routes.

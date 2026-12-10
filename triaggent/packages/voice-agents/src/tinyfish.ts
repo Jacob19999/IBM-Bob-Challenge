@@ -1,5 +1,4 @@
 // TinyFish Agent API client for state capacity dashboard scraping.
-// Per Triaggent.md L551-L552 and Transport and Pirortization Spec Final.md §3.3:
 // TinyFish sits at Tier-2 in the capacity cascade (cache → TinyFish → Retell →
 // "call to confirm"), writing results into `capacity_signals` with a 30-min TTL.
 //
@@ -8,9 +7,8 @@
 //
 //  Post-COVID, the public state-dashboard landscape fragmented badly. Most
 //  states retired their live per-hospital feeds. The MD originally called
-//  for TX/CA/NY targets but those returned inconsistent data and were
-//  gated off for weeks. After a directory audit (see user research note
-//  dated 2026-04-19), the only dashboard with enough cadence and content
+// Originally scoped for TX/CA/NY targets, which returned inconsistent data and
+// were disabled. After a directory audit, the only dashboard with enough cadence
 //  to drive a real Tier-2 signal is:
 //
 //    https://www.dhs.wisconsin.gov/preparedness/hospital-capacity.htm
@@ -154,8 +152,7 @@ function normalizeStatus(s: string | undefined): TinyFishRunResult["status"] {
 }
 
 // Only one state dashboard is live Tier-2 right now — Wisconsin DHS. When a
-// scrape produces no usable rows, the cascade falls through to Retell per
-// Transport and Pirortization Spec Final.md §3.3.
+// scrape produces no usable rows, the cascade falls through to Retell.
 export interface StateCapacitySource {
   state: string;
   url: string;

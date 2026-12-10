@@ -9,8 +9,8 @@ import { putObject } from "@triaggent/voice-agents";
 import { renderTierCPdfBuffer } from "./pdf.js";
 
 // Tier C documents endpoint — location-only handoff template.
-// Per Triaggent.md L646: voice briefing skipped, minimal PDF with
-// patient location + nearest center contact info pre-filled.
+// Voice briefing skipped; minimal PDF with patient location + nearest center
+// contact info pre-filled.
 
 const engine = createRoutingEngine({
   pack: burnPack,
@@ -21,7 +21,7 @@ const engine = createRoutingEngine({
 const InputSchema = z.object({ patientLocation: LocationInputSchema });
 
 function bucket(kind: "docs"): string {
-  const account = process.env.AWS_ACCOUNT_ID ?? "504018231158";
+  const account = process.env.AWS_ACCOUNT_ID ?? "";
   const region = process.env.AWS_REGION ?? "us-east-1";
   return `triaggent-${kind}-${account}-${region}`;
 }

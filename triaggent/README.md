@@ -1,147 +1,113 @@
-# Triaggent
+# BurnRoute (Triaggent)
 
-Autonomous AI referral agent for acute burn care. Built for the O1 Summit 2026 HealthTech track.
+Verified Clinical RAG, Pre-Transfer Burn Stabilization Copilot, and Regional Transfer Routing Stack for acute burn care.
 
-See [Triaggent.md](./Triaggent.md) for the full spec and 24-hour roadmap.
+Built for the **IBM AI Builders Challenge – North America** and deployed to Vercel at [burn-route.vercel.app](https://burn-route.vercel.app).
 
 ## Monorepo Layout
 
-```
-apps/          Next.js 14 frontends (web, admin)      → Vercel
-services/      Backend workers                        → AWS Lambda
-packages/      Shared code (routing engine, criteria packs, capability registry)
-infra/         AWS / Cloudflare / Supabase as code
-data/          NIRD hospital seed + ABA criteria
+```text
+apps/
+  web/         Next.js 14 Clinical Command UI + Vercel-native API routes
+  admin/       Next.js 14 case review, regional capacity & capability management app
+packages/
+  shared/              Zod schemas, IBM Granite client (Bob + watsonx.ai), Supabase/GEO helpers
+  clinical-rag/        Hybrid BM25 + semantic + GV100 Protocol Graph RAG, AST fluid math, 2-stage verifier
+  criteria-packs/burn/ Extended ABA B01–B17 transfer rules & Granite reasoning pass
+  capability-registry/ Supabase hospital capabilities + 11-hospital MN resilient offline fallback
+  routing-engine/      Specialty-agnostic candidate scorer & ranker
+  transport/           Ground (OSRM / Haversine) + Air (HEMS coverage + NOAA METAR gating)
+  voice-agents/        ElevenLabs briefing, Retell capacity call & TinyFish scrape helpers
+services/
+  api/                 Optional AWS API Gateway + Lambda HTTP handlers
+  capacity-worker/     Optional async hospital capacity refresh worker
+  documents/           Transfer PDF generator (@react-pdf/renderer + Granite/Claude prompt)
+infra/
+  supabase/            Postgres 17 + PostGIS migrations (0001–0018) & RPC definitions
+  aws/                 Optional AWS CDK stacks (API, CapacityWorker, OSRM, Storage)
+  cloudflare/          WAF / security helper definitions
+data/
+  clinical-corpus/     IBM Docling + JATS/HTML corpus (103 docs, 4,616 passages) & GV100 Protocol Graph
+  nird-seed/           Hospital & trauma/burn center reference seeds
+scripts/               Corpus pipeline (IBM Docling / GV100), seeding & adversarial verifier eval
+docs/                  Burn transfer decision table & security posture
 ```
 
 ## Requirements
 
-- Node >= 20
-- pnpm >= 10
-- AWS CLI v2 (configured)
-- Supabase CLI (for migrations)
+- Node `>= 20`
+- `pnpm >= 10` (`pnpm@10.33.0`)
+- Supabase project (`triaggent-dev`) with migrations `0001`–`0018` applied (offline MN fallback operates even when DB keys are absent)
+- Optional LLM credentials for live synthesis & quote audit:
+  - **IBM watsonx.ai:** `WATSONX_API_KEY` + `WATSONX_PROJECT_ID` (default model `ibm/granite-4-h-small`)
+  - **IBM Bob Inference:** `IBM_BOB_API_KEY`
+  - **Anthropic:** `ANTHROPIC_API_KEY` (optional fallback)
 
 ## Quick Start
 
 ```bash
 pnpm install
-cp .env.example .env.local   # fill in keys
-pnpm dev
+cp .env.example .env.local   # fill in Supabase + optional Granite/IBM keys
+pnpm --filter @triaggent/web dev
+```
+
+## Verification Commands
+
+```bash
+# Typecheck core runtime packages + Next.js web app
+pnpm --filter @triaggent/shared --filter @triaggent/criteria-pack-burn --filter @triaggent/capability-registry --filter @triaggent/routing-engine --filter @triaggent/clinical-rag --filter @triaggent/web typecheck
+
+# Run adversarial claim-verification benchmark (expect 16/16 pass, 0/11 hallucinations admitted)
+pnpm --filter @triaggent/scripts exec tsx eval-clinical-verifier.ts
 ```
 
 ---
 
 ## Architecture
 
-Triaggent is a specialty-agnostic clinical routing stack, currently configured for acute burn transfers. A referring physician submits a case in the browser; within ~5s the system returns a ranked list of receiving hospitals, a voice briefing, and a signed transfer PDF. Capacity intel is refreshed asynchronously by scraping state dashboards and by placing autonomous phone calls to transfer coordinators.
+BurnRoute combines deterministic burn-transfer decision rules (**B01–B17**), dual-mode ground/air transport estimation, and an **Agentic Verified Clinical RAG** stabilization copilot built directly into the Next.js App Router (`apps/web`):
 
-### High-level diagram
-
-```
-                          ┌────────────────────────┐
-   Physician browser ────▶│  apps/web (Vercel)     │  Clerk auth, Leaflet map,
-                          │  Next.js 14 App Router │  intake form, voice player
-                          └───────────┬────────────┘
-                                      │ POST /rank
-                                      ▼
-                     ┌────────────────────────────────┐
-   Cloudflare WAF ──▶│  API Gateway + Lambda          │
-                     │  services/api                  │
-                     │  /health /nearest /rank        │
-                     │  /capacity-get /prenotify      │
-                     │  /retell-webhook               │
-                     └──┬────────┬────────┬────────┬──┘
-                        │        │        │        │
-           ┌────────────┘        │        │        └──────────────┐
-           ▼                     ▼        ▼                       ▼
-  ┌─────────────────┐   ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐
-  │ Anthropic Claude│   │ Supabase PG  │  │ OSRM on EC2  │  │ services/        │
-  │ (criteria +     │   │ hospitals,   │  │ (ground      │  │ capacity-worker  │
-  │  ranking +      │   │ cases,       │  │  routing via │  │ (async Lambda)   │
-  │  narrative)     │   │ capacity,    │  │  OSM)        │  │                  │
-  └─────────────────┘   │ audit_log    │  └──────────────┘  └──┬────────────┬──┘
-                        └──────────────┘                       │            │
-                               ▲                               ▼            ▼
-                               │                      ┌────────────┐  ┌──────────┐
-                               │                      │ TinyFish   │  │ Retell AI│
-                               │                      │ scraper    │  │ voice    │
-                               │                      │ (WI DHS    │  │ agent    │
-                               │                      │  dashboard)│  │ (phones  │
-                               │                      └─────┬──────┘  │  xfer    │
-                               │                            │         │  coord)  │
-                               └────────────────────────────┴─────────┴──────────┘
-                                 capacity_signals cache (30-min TTL)
-
-                        ┌────────────────────┐     ┌──────────────────┐
-   services/api ───────▶│ services/documents │────▶│ S3 (SSE-KMS)     │
-   (rank complete)      │ @react-pdf/renderer│     │ PDF audit archive│
-                        │ + Claude narrative │     └──────────────────┘
-                        └──────────┬─────────┘
+```text
+  Clinician browser ──HTTPS──▶ apps/web (Vercel — burn-route.vercel.app)
                                    │
-                                   ▼
-                             ┌──────────┐
-                             │ElevenLabs│   voice briefing streamed to browser
-                             │   TTS    │
-                             └──────────┘
+          ┌────────────────────────┼─────────────────────────┐
+          ▼                        ▼                         ▼
+   POST /api/rank           POST /api/triage         POST /api/triage/signoff
+   (rules B01-B17,          (Hybrid RAG + Graph,     (Clinician / Medical
+    transport + rank,        AST fluid math,          Control sign-off audit)
+    2-leg trauma staging)    2-stage Verification Gate)
+          │                        │                         │
+          ├──────────┬─────────────┴───────────┬─────────────┘
+          ▼          ▼                         ▼
+   Supabase PG    IBM Granite             Clinical Corpus
+   (PostGIS +     (watsonx.ai /           & GV100 Graph
+    resilient      Bob Inference +         (4,616 passages,
+    MN fallback)   extractive fallback)    6,896 nodes, 5,058 edges)
 ```
 
 ### Apps ([apps/](apps/))
 
 | App | Stack | Role |
 | --- | --- | --- |
-| [apps/web](apps/web) | Next.js 14, React 18, Tailwind, Leaflet, Clerk | Physician intake form, heatmap, ranked hospital list, voice briefing player. Deployed to Vercel. |
-| [apps/admin](apps/admin) | Next.js 14, React 18, Tailwind | Case review + audit, regional capacity view, hospital capability management. |
+| [apps/web](apps/web) | Next.js 14, React 18, Tailwind, Leaflet, Clerk (optional) | Clinician intake form, 5 MN demo presets, 3-tab Clinical Command UI (Transfer Routing, Stabilization Copilot, Evidence & Protocol Graph), Source Span Reader, and live API routes deployed on Vercel. |
+| [apps/admin](apps/admin) | Next.js 14, React 18, Tailwind | Case audit log review, regional capacity overview, and hospital capability management. |
 
-### Services ([services/](services/))
-
-| Service | Trigger | Responsibilities | Calls |
-| --- | --- | --- | --- |
-| [services/api](services/api) | API Gateway HTTP (behind Cloudflare) | Core request handlers — `/rank` runs the routing engine; `/retell-webhook` ingests call outcomes. | Supabase, Claude, OSRM, NOAA METAR, documents Lambda |
-| [services/capacity-worker](services/capacity-worker) | EventBridge (30-min) + direct invoke from `/rank` | Refreshes hospital capacity. **Sweep** mode scrapes WI DHS via TinyFish; **cascade** mode places Retell phone calls when scraping yields nothing. | TinyFish, Retell AI, Supabase `capacity_signals` |
-| [services/documents](services/documents) | Lambda invoke from rank handler | Generates signed transfer PDFs with Claude-written clinical handoff. | Claude, S3 (SSE-KMS) |
-| OSRM (EC2 ARM Graviton) | HTTP from rank handler | Self-hosted Open Source Routing Machine — ground transport time/distance over OSM road network. No rate limits. | — |
-
-### Shared packages ([packages/](packages/))
+### Shared Packages ([packages/](packages/))
 
 | Package | Purpose |
 | --- | --- |
-| [packages/shared](packages/shared) | Zod schemas (`CaseInput`, `CapabilityTag`, `Mechanism`), Anthropic SDK wrapper, Supabase service client, geocoding, ZIP centroids, edge cache. |
-| [packages/routing-engine](packages/routing-engine) | Specialty-agnostic factory — accepts a `CriteriaPack`, `CapabilityRegistry`, and `Transport` provider, returns `RankedCandidate[]`. |
-| [packages/criteria-packs/burn](packages/criteria-packs/burn) | ABA burn transfer criteria (TBSA thresholds, pediatric gates, mechanism rules) + Claude-grounded reasoning. Sibling stubs exist for `stemi`, `stroke`, `trauma`. |
-| [packages/capability-registry](packages/capability-registry) | Loads NIRD registry and tags each hospital (`aba_verified_burn`, `pediatric_burn`, `level_1_trauma`, etc.). |
-| [packages/transport](packages/transport) | Dual-mode ground + air transport estimator. Ground via OSRM; air via haversine + HEMS speed, gated by NOAA METAR weather and ADAMS coverage. |
-| [packages/voice-agents](packages/voice-agents) | ElevenLabs briefing synthesis, Retell call orchestration, TinyFish scraper goals, capacity-cascade fallback chain, pre-notification payload builder. |
+| [packages/shared](packages/shared) | Zod schemas (`CaseInput`, `BurnDecision`, `StagedTransferPlan`), IBM Granite fetch client (`granite.ts` — IBM Bob Inference & watsonx.ai), Supabase client, geocoding, ZIP centroids, and air-state logic. |
+| [packages/clinical-rag](packages/clinical-rag) | Multi-query BM25 + `Qwen3-Embedding-8B` semantic neighbor expansion + GV100 graph traversal (`planner-retriever.ts`), replayable AST fluid resuscitation calculator (`arithmetic.ts`), exact-span + clinical safety + isolated Granite quote verifier (`verifier.ts`), and Focus Graph / transfer audit pipeline (`pipeline.ts`). |
+| [packages/criteria-packs/burn](packages/criteria-packs/burn) | ABA burn referral rules (`B01`–`B17`, `evaluateBurnDecision()`, `transfer_now` vs. `consult_only`, staged trauma-first logic) + grounded Granite reasoning pass. |
+| [packages/capability-registry](packages/capability-registry) | Queries live Supabase hospital capabilities and falls back gracefully to an offline 11-hospital Minnesota burn/trauma registry when Supabase credentials are unavailable. |
+| [packages/routing-engine](packages/routing-engine) | Specialty-agnostic ranking factory scoring ABA capability match, bed capacity signals, and dual-mode transport time. |
+| [packages/transport](packages/transport) | Ground routing via OSRM / Haversine and HEMS air routing gated by coverage radius and NOAA METAR weather. |
+| [packages/voice-agents](packages/voice-agents) | Optional ElevenLabs voice synthesis, Retell outbound capacity call throttle, and TinyFish capacity scraper helpers. |
 
-### Infrastructure ([infra/](infra/))
+### Data & Verification Flow
 
-- **[infra/aws](infra/aws)** — CDK TypeScript. `ApiStack` (API Gateway + Lambdas), `CapacityWorkerStack` (EventBridge schedule), `OSRMStack` (EC2), `StorageStack` (S3 SSE-KMS). Secrets in AWS Secrets Manager; structured logs to CloudWatch.
-- **[infra/supabase](infra/supabase)** — Postgres 17 (HIPAA BAA-eligible) with migrations for `hospitals`, `hospital_capabilities`, `cases`, `capacity_signals`, `transfer_documents`, `audit_log`, `call_log`. RLS policies, PostGIS + pgvector, `find_hospitals_rpc()` stored procedure, real-time subscriptions for capacity updates.
-- **[infra/cloudflare](infra/cloudflare)** — WAF + DDoS + Zero Trust in front of the AWS API (frontends stay on Vercel). Bot management, Turnstile, geo-blocking, rate limiting.
-
-### External services
-
-| Service | Purpose | Where |
-| --- | --- | --- |
-| Anthropic Claude | Criteria application, ranking rationale, PDF narrative | api + documents |
-| Supabase | Primary Postgres + auth + realtime | all services |
-| Retell AI | Autonomous outbound calls to transfer coordinators | capacity-worker (cascade) |
-| TinyFish | Browser automation to scrape state health dashboards | capacity-worker (sweep) |
-| ElevenLabs | Voice synthesis for physician briefing | web (or api) |
-| OSRM (self-hosted) | Ground routing | api `/rank` |
-| NOAA METAR | Air-transport weather gating | packages/transport |
-| Clerk | OAuth for web + admin | apps middleware |
-| AWS S3 | Encrypted PDF archive (7-year audit) | documents |
-| Leaflet + OSM | Map tiles (free, keyless) | apps/web |
-
-### Core referral data flow
-
-1. Physician opens [apps/web](apps/web), authenticates via Clerk, submits an intake (location, TBSA, mechanism, age, comorbidities).
-2. Browser posts to [services/api](services/api) `/rank` through Cloudflare → API Gateway → Lambda.
-3. Rank handler validates input, geocodes the ZIP, queries Supabase `find_hospitals_rpc()` for candidates, and reads cached `capacity_signals` (30-min TTL).
-4. [packages/routing-engine](packages/routing-engine) assembles the burn criteria pack + capability registry + transport provider. Claude receives the case and candidate list and returns a structured `RankedCandidate[]` with rationale.
-5. [packages/transport](packages/transport) scores each candidate: OSRM for ground time, haversine + HEMS + METAR for air time.
-6. Rank handler fan-outs: async invoke of [services/capacity-worker](services/capacity-worker) (cascade mode) for any hospital lacking fresh capacity, and async invoke of [services/documents](services/documents) to generate the transfer PDF.
-7. Case is persisted (anonymized) to Supabase `cases` + `audit_log`. Response returns to the browser and renders as map pins, hospital cards, and an ElevenLabs voice briefing.
-8. Capacity cascade: TinyFish attempts to scrape; on miss, Retell places a phone call. On callback the `/retell-webhook` endpoint writes the outcome into `capacity_signals`, which is pushed to any open web session via Supabase realtime.
-
-Target end-to-end p95 for steps 1–7 is ≤5s; the capacity cascade runs in parallel and updates the UI as signals land.
+1. Clinician submits intake metrics (location, age, weight, TBSA, mechanism, depth, regions, inhalation/trauma flags) in [apps/web](apps/web) or picks a pre-loaded Minnesota clinical preset.
+2. `POST /api/rank` geocodes the origin, evaluates extended ABA decision rules (`B01`–`B17`), checks live Supabase PostGIS hospitals (or offline MN fallback), scores ground + air ETAs, and returns ranked receiving facilities (including a **2-leg staged plan** `Trauma Center -> ABA Burn Center` when concomitant major trauma dominates).
+3. `POST /api/triage` runs `@triaggent/clinical-rag`: retrieves relevant corpus blocks, expands via the GV100 Protocol Graph and `Qwen3-Embedding-8B` semantic neighbors, computes replayable fluid resuscitation rates (or **abstains** if weight is missing), and passes every candidate clinical statement through the 2-stage **Verification Gate** before surfacing **Red-Flag Assessment Prompts**, **Stabilization Steps**, **Do-Not-Do Cautions**, and **Transfer Readiness** cards.
+4. Every verified claim links directly to its **Protocol Graph** path and verbatim **Source Span Reader** citation (`character_start..character_end`). Unverified or mis-cited claims fail closed and are withheld.
+5. `POST /api/triage/signoff` records mandatory clinician / Medical Control verification decisions to `cases` and `audit_log` in Supabase (with in-memory resilience in offline demo mode).

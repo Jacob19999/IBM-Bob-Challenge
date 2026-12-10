@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = CORPUS_ROOT / "raw"
 RAW_MANIFEST_PATH = CORPUS_ROOT / "raw_manifest.json"
 
-USER_AGENT = "TriaggentClinicalCorpus/1.0 (https://github.com/eatingcereal/BurnRoute.ai)"
+USER_AGENT = "TriaggentClinicalCorpus/1.0 (https://github.com/Jacob19999/IBM-Bob-Challenge)"
 
 # NCBI requires <=3 req/sec without API key; keep >=0.5s between any NCBI hits.
 _last_ncbi_call = 0.0

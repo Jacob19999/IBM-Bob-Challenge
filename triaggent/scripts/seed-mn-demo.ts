@@ -5,9 +5,8 @@ import { supabaseService } from "@triaggent/shared";
 
 // Seeds the Minnesota admin tab with:
 // - The 11 real MN burn-capable facilities (ABA Verified, Definitive, or
-//   Stabilization) from the Heatmap Hackathon reference dashboard, so
-//   hospitals.state='MN' has rows the /api/admin/minnesota/live RPC can
-//   return. Idempotent on nird_id like scripts/seed-synthetic-hospitals.ts.
+//   Stabilization) so hospitals.state='MN' has rows the /api/admin/minnesota/live
+//   RPC can return. Idempotent on nird_id like scripts/seed-synthetic-hospitals.ts.
 // - Ten plausible MN physicians anchored at those hospitals.
 // - Twenty historical cases spread across statuses (intake / routed /
 //   transferred / closed) with realistic MN patient lat/lng. Half get
@@ -63,9 +62,9 @@ const FACILITIES: FacilitySeed[] = [
     beds_burn: 18,
     verified_source: "aba",
     peds: true,
-    // Fallback baked from the public Regions Burn Center page so the O1
-    // demo still reads back transfer criteria if the scrape script hasn't
-    // run. scripts/scrape-regions-burn.ts overwrites this with live data.
+    // Fallback baked from the public Regions Burn Center page so the demo
+    // still reads back transfer criteria if the scrape script hasn't run.
+    // scripts/scrape-regions-burn.ts overwrites this with live data.
     transfer_protocol: {
       accepts_criteria:
         "Regions accepts adult and pediatric burn patients per ABA burn-center referral criteria: partial-thickness burns greater than 10 percent TBSA, any full-thickness burn, burns involving face, hands, feet, genitalia, perineum, or major joints, electrical and chemical burns, inhalation injury, circumferential burns, and burn patients with concomitant trauma or pre-existing medical conditions complicating management.",
@@ -265,7 +264,7 @@ async function main() {
     verified_source: f.verified_source,
     metadata: {
       peds: f.peds,
-      demo_source: "heatmap_hackathon_mn",
+      demo_source: "mn_burn_network_seed",
       ...(f.transfer_protocol ? { transfer_protocol: f.transfer_protocol } : {}),
     },
   }));

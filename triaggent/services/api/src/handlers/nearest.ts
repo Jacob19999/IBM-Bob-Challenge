@@ -11,7 +11,6 @@ import { logger } from "../lib/logger.js";
 
 // Tier C endpoint — physician has a location, nothing clinical yet.
 // Returns nearest capable centers annotated with capability tags.
-// Per Triaggent.md L620-628.
 
 const engine = createRoutingEngine({
   pack: burnPack,

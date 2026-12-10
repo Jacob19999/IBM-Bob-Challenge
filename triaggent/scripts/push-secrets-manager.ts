@@ -1,7 +1,6 @@
 // Mirrors sensitive env keys from .env.local into a single AWS Secrets Manager
-// secret `triaggent/production`. Per Triaggent.md L569: "Secrets Manager for API keys".
-// Lambdas can optionally fetch at cold start (deferred); for the hackathon demo
-// the secret's presence + IAM restrictions are what matters for Vanta posture.
+// secret `triaggent/production`. Lambdas can optionally fetch at cold start
+// (deferred); IAM Read restrictions isolate secret access to runtime roles.
 
 import "dotenv/config";
 import { SecretsManagerClient, CreateSecretCommand, UpdateSecretCommand, DescribeSecretCommand } from "@aws-sdk/client-secrets-manager";

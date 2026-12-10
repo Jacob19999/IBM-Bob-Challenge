@@ -51,7 +51,7 @@ function resolveWatsonxConfig(): WatsonxConfig | null {
   const projectId = (process.env.WATSONX_PROJECT_ID ?? "").trim();
   if (!apiKey || !projectId) return null;
   const url = (process.env.WATSONX_URL ?? "https://us-south.ml.cloud.ibm.com").replace(/\/+$/, "");
-  const modelId = (process.env.WATSONX_MODEL_ID ?? "ibm/granite-3-8b-instruct").trim();
+  const modelId = (process.env.WATSONX_MODEL_ID ?? "ibm/granite-4-h-small").trim();
   return { apiKey, projectId, url, modelId };
 }
 

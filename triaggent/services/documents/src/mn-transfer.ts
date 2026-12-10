@@ -36,7 +36,7 @@ const InputSchema = z.object({
 });
 
 function bucket(kind: "docs"): string {
-  const account = process.env.AWS_ACCOUNT_ID ?? "504018231158";
+  const account = process.env.AWS_ACCOUNT_ID ?? "";
   const region = process.env.AWS_REGION ?? "us-east-1";
   return `triaggent-${kind}-${account}-${region}`;
 }

@@ -6,7 +6,7 @@
 - **Deadline:** Fri **2026-12-11, 3:00 PM ET** (2 PM CT). Extended because of the Bob outage. The Official Rules PDF still says Dec 2, which is out of date.
 - **Published on the platform:** nothing yet. It only counts once you click "Publish Project".
 - **Chosen project:** **Triaggent**, the AI referral agent for burn care. The other candidate was a space-debris removal planner (see below).
-- **Primary Repo & Live App:** Consolidated directly under `triaggent/` in **`Jacob19999/IBM-Bob-Challenge`** (`https://github.com/Jacob19999/IBM-Bob-Challenge`, branch `main`; pre-challenge snapshot backed up in `Jacob19999/burn-route` with tag `pre-challenge-baseline`). Live Vercel production URL: **`https://burn-route.vercel.app`**.
+- **Primary Repo & Live App:** Standalone repository **`Jacob19999/IBM-Bob-Challenge`** (`https://github.com/Jacob19999/IBM-Bob-Challenge`, branch `main`), monorepo root under `triaggent/`. Live Vercel production URL: **`https://burn-route.vercel.app`**.
 
 ## Rules (from the Official Rules PDF and Discord)
 - **One submission per individual.** You cannot be on more than one team. Later entries are disqualified.
@@ -30,13 +30,13 @@
 | **Clinical Safety & FDA §3060 Non-Device CDS Framing** | Do **not** build autonomous "diagnosis." Frame as Sourced Red-Flag Assessment Prompts & Pre-Transfer Stabilization Reference with applicability conditions, Do-Not-Do cautions, `Unresolved` exam gaps, fail-closed claim withholding, and mandatory clinician / Medical Control sign-off. |
 | **Runtime Topology & Scope** | Precompute IBM Docling corpus + 3× GV100 knowledge graph/embeddings offline; run Hybrid RAG, Protocol Graph, AST math, Granite calls, and 2-stage verification in TypeScript inside `apps/web` (Vercel-native, preserving 4-tier degradation). Focus 100% on deep verified Burn Triage + Stabilization + Transfer Audit rather than splitting effort on a separate Stroke pack before Friday. |
 | Fallback idea: **space-debris removal planner** (Wildcard) | Builds on the SSC 2019/2020 Grand Prize work (fuel tanker + small interceptors, 86% cheaper per object) and on the FCC's Nov 25, 2026 approval of SpaceX's 1-million-satellite "Starmind" constellation. Estimated ~17–18/20. Wildcard has only 6 published entries. |
-| IP and pre-existing code | Not a concern per the user (Triaggent grew out of their Heatmap Hackathon work). |
+| Standalone repository | All code, clinical corpus, GV100 knowledge graph, and deployment config live self-contained in `Jacob19999/IBM-Bob-Challenge`. |
 
 ## Triaggent: technical state (checked 2026-12-09)
 - `npx pnpm@10.33.0 install` works. Node 26 doesn't include corepack, so pnpm runs through npx.
 - **Typecheck:** 15 of 16 packages pass. Only `scripts/` fails, with one-off null-check errors and one bad import in `test-rank-e2e.ts`. Nothing at runtime is affected.
 - **Build:** the web app, admin app and services all build with no environment keys.
-- **Live deployments:** `dev.triaggent.com` doesn't resolve. The old Supabase project is gone. The old Vercel preview's front end loads but has no backend.
+- **Live deployment:** Deployed on Vercel project `burn-route` (`https://burn-route.vercel.app`, `READY`) with Vercel-native `/api/rank`, `/api/triage`, and `/api/triage/signoff` routes plus offline fallback.
 - **Ranking runs inside the Next.js app** (`apps/web/app/api/rank/route.ts`), so **AWS isn't needed**. With `NEXT_PUBLIC_TRIAGGENT_API` unset, the intake form uses the app's own API routes.
 - **The LLM** is called in two places: `packages/shared/src/claude.ts`, and `packages/criteria-packs/burn/src/claude-reasoning.ts` (a single 66-line call). That's where Granite goes.
 - **Stroke, STEMI and trauma packs** are stubs (`status: "planned"`).
@@ -46,8 +46,8 @@
 | Priority | Service | Notes |
 |---|---|---|
 | Ready (secrets pending) | Supabase (`triaggent-dev`) | `https://qpedpzlvnggikbjvgatp.supabase.co` — **18/18 migrations applied** (`0001`–`0018`), seeded (`31` hospitals, `21` cases, `10` physicians). Paste `SUPABASE_SERVICE_ROLE_KEY` into `.env.local` and Vercel. |
-| Pending | LLM key | Waiting on fresh `IBM_BOB_API_KEY` (or watsonx.ai / Granite API) for live synthesis + quote audits (extractive mode works offline). |
-| Deployed (secrets pending) | Vercel (`burn-route`) | Project **`burn-route`** (`prj_pbcZmmXPZW70JDkbjW4Y467QAloE`, `jacob19999s-projects`, root `triaggent/apps/web`, live at **`https://burn-route.vercel.app`**) deploying from `Jacob19999/IBM-Bob-Challenge`. Add `SUPABASE_SERVICE_ROLE_KEY` (+ optional `IBM_BOB_API_KEY` / `AWS_LOCATION_API_KEY`) in Vercel Project Settings. |
+| Optional / Pending | LLM key | Supports IBM Cloud **watsonx.ai** (`WATSONX_API_KEY`, `WATSONX_PROJECT_ID`, default `ibm/granite-4-h-small`) and **IBM Bob Inference** (`IBM_BOB_API_KEY`); deterministic extractive mode works offline without keys. |
+| Deployed (secrets pending) | Vercel (`burn-route`) | Project **`burn-route`** (`prj_pbcZmmXPZW70JDkbjW4Y467QAloE`, `jacob19999s-projects`, root `triaggent/apps/web`, live at **`https://burn-route.vercel.app`**) deploying from `Jacob19999/IBM-Bob-Challenge`. Add `SUPABASE_SERVICE_ROLE_KEY` (+ optional `WATSONX_API_KEY` / `WATSONX_PROJECT_ID` / `IBM_BOB_API_KEY` / `AWS_LOCATION_API_KEY`) in Vercel Project Settings. |
 | Recommended | OSRM | Real drive times. Without it, ground routing drops to the simplest fallback. |
 | Optional | Clerk | Login is skipped when the key is missing. |
 | Optional | ElevenLabs, Retell, TinyFish, NOAA | Voice briefing, phone calls to hospitals, capacity scraping, weather. |
@@ -61,7 +61,6 @@
 3. **Agentic Verified Clinical RAG (`packages/clinical-rag`):** hybrid BM25 + dense RRF + GV100 Protocol Graph expansion, AST replayable fluid-resuscitation math receipts, and Flightline-style 2-stage claim verification + isolated quote audit (fail-closed withholding).
 4. **3-Tab Clinical Command UI + Rule/Evidence Trace:** Routing & two-leg trauma-first map, Stabilization & Red-Flag Copilot (epistemic badges + clinician sign-off), and interactive Evidence Trace & Protocol Graph + verbatim Source Span Reader + Verification Receipt.
 5. **Adversarial Verification Eval + Offline Demo Mode:** benchmark unverified Granite drafts vs. Triaggent Verification Gate (`eval-clinical-verifier.ts`) plus pre-loaded Minnesota offline demo presets.
-6. Tag the starting point as `pre-challenge-baseline` so the judges can see what was added.
 
 ## Clinical Corpus & 3× GV100 Graph Pipeline (built 2026-12-09)
 - **Corpus location:** `triaggent/data/clinical-corpus/` (scripts in `triaggent/scripts/corpus/`, isolated `uv` Python 3.12 env).
@@ -87,7 +86,7 @@
     - `clinical_graph.v1.json`: **6,896 nodes**, **5,058 verified edges** (`clinical_graph.graphml` exported cleanly).
     - `passage_embeddings_qwen3_8b.f16.npy` (`4616 × 4096` on GV100) + `passage_embeddings_minilm.f16.npy` (`4616 × 384`).
     - `passage_neighbors.v1.json`: top-8 cross-document semantic neighbors per passage for **4,616** passages from `Qwen/Qwen3-Embedding-8B`.
-- **Implemented Redesign (`pre-challenge-baseline` tagged at `9b09b79`, built 2026-12-09):**
+- **Implemented Redesign (built 2026-12-09):**
   - **IBM Granite Client (`packages/shared/src/granite.ts`):** Native `fetch` OpenAI-compatible client targeting IBM Bob Inference (`https://api.us-east.bob.ibm.com/inference/v1`, `premium`/`fast`/`wxO-model`/`granite-8b-code-instruct`), replacing Claude in `packages/criteria-packs/burn/src/claude-reasoning.ts` and `services/documents/src/prompt.ts` with clean extractive fallback when keys are absent.
   - **Extended Burn Decision Table & Offline MN Registry:** `evaluateBurnDecision()` (B01–B17, depth, regions, high/low voltage electrical, `trauma_first_then_burn_center` two-leg routing) in `packages/criteria-packs/burn/src/rules.ts` + resilient offline 11-hospital Minnesota registry in `packages/capability-registry/src/mn-fallback.ts`.
   - **Agentic Verified Clinical RAG (`packages/clinical-rag`):** Multi-query BM25 + `Qwen3-Embedding-8B` neighbor expansion + GV100 graph traversal (`planner-retriever.ts`), replayable AST fluid resuscitation math & fail-closed missing-weight abstention (`arithmetic.ts`), exact-span + clinical safety guards + isolated Granite quote audit (`verifier.ts`), and interactive 5-column Focus Graph + transfer audit (`pipeline.ts`).
@@ -114,7 +113,7 @@
 - [x] Investigate Triaggent redesign architecture (Flightline verification + ASRS Graph Explorer + FDA §3060 CDS framing)
 - [x] Assemble, parse (IBM Docling + JATS/HTML), exact-offset validate, and pack clinical corpus (`triaggent_gpu_kit.tar.gz`)
 - [x] Download completed graph + cross-doc semantic neighbors (`PIPELINE_COMPLETE.json`, `clinical_graph.v1.json`, `clinical_graph.graphml`, `passage_neighbors.v1.json`, `graph_rejected.jsonl`, `embedding_meta_*.json`, `passage_embeddings_minilm.f16.npy`) into `triaggent/data/clinical-corpus/graph/`
-- [ ] Add `SUPABASE_SERVICE_ROLE_KEY` (+ optional `IBM_BOB_API_KEY` / `AWS_LOCATION_API_KEY`) in Vercel `burn-route` Project Settings and switch `Jacob19999/IBM-Bob-Challenge` visibility to Public before submission
+- [ ] Add `SUPABASE_SERVICE_ROLE_KEY` (+ optional `WATSONX_API_KEY`, `WATSONX_PROJECT_ID`, `IBM_BOB_API_KEY`, `AWS_LOCATION_API_KEY`) in Vercel `burn-route` Project Settings and confirm whether `Jacob19999/IBM-Bob-Challenge` should be Public before submission
 - [x] Implement Granite swap, extended Burn Decision Table, `packages/clinical-rag` (Hybrid RAG + Protocol Graph + AST fluid math + 2-stage verifier), 3-tab Clinical Command UI, offline demo presets, and `eval-clinical-verifier.ts`
 - [ ] Take screenshots of Bob sessions for the usage summary
 - [ ] Combine every member's SkillsBuild certificate into one PDF

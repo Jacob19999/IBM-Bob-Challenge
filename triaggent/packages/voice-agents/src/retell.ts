@@ -1,6 +1,6 @@
-// Retell AI outbound-call client for capacity checks (per Triaggent.md L553-L555).
+// Retell AI outbound-call client for capacity checks.
 // Scripted agent that identifies as AI, asks structured capacity questions,
-// posts outcome back to our webhook. Identification-as-AI is mandatory per MD.
+// and posts the outcome back to our webhook. Identification-as-AI is mandatory.
 
 const RETELL_BASE = "https://api.retellai.com";
 const SCRIPT_VERSION = "capacity-v1";

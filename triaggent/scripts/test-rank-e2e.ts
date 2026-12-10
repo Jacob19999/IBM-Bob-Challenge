@@ -7,7 +7,7 @@ import { handler as rankHandler } from "../services/api/src/handlers/rank.js";
 import { evaluateCase } from "@triaggent/criteria-pack-burn";
 import { CaseInputSchema } from "@triaggent/shared";
 
-// Three demo cases straight from Triaggent.md L575-578.
+// Three reference clinical test cases.
 const CASES = [
   {
     label: "Rural severe — Montana, 25% TBSA flame, adult, healthy",

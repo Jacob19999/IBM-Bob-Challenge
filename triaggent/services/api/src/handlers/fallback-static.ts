@@ -8,7 +8,6 @@ import { ok } from "../lib/response.js";
 // Tier D endpoint — Cloudflare-cacheable static fallback.
 // Served when the full pipeline is unreachable. No DB calls — the edge cache
 // ships as a JSON file bundled in the Lambda artifact.
-// Per Triaggent.md L629-632.
 
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   const state = event.queryStringParameters?.state;

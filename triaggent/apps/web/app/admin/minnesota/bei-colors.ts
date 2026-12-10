@@ -1,6 +1,4 @@
-// BEI color helpers ported from the reference Heatmap_Hackathon dashboard
-// (outputs/dashboard/index.html). Kept in sync with those stops so this tab
-// looks identical to the standalone dashboard that the data scientists ship.
+// Minnesota Burn Equity Index (BEI) color helpers for choropleth rendering.
 
 type Stop = [number, string];
 

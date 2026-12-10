@@ -9,10 +9,7 @@ if (!TOKEN || !ZONE) {
   process.exit(1);
 }
 
-// MD Hour 0-2: api.triaggent.com behind Cloudflare → AWS API Gateway.
-// MD Hour 17-20: adds WAF/Turnstile/Zero Trust. For now we just create the
-// proxied DNS records so the custom domain works.
-//
+// Configure proxied Cloudflare DNS records for custom domains:
 // Apex + www → Vercel (CNAME target provided by Vercel for the project).
 // api    → AWS API Gateway HTTP API default endpoint.
 

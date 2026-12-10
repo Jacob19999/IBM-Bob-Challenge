@@ -14,8 +14,8 @@ import {
 // Sweep the public state capacity dashboards defined in STATE_CAPACITY_SOURCES
 // (currently WI DHS only — see packages/voice-agents/src/tinyfish.ts) via
 // TinyFish and upsert fresh capacity_signals. Invoked on a schedule in
-// production (EventBridge every 30 min once Hour 17-20 wiring lands); for
-// hackathon it's called manually via `pnpm sweep:tinyfish`.
+// production (EventBridge every 30 min); in demo mode it can be called
+// manually via `pnpm sweep:tinyfish`.
 
 async function sweepSource(src: StateCapacitySource) {
   console.log(`[tinyfish] ${src.state} → ${src.url}`);

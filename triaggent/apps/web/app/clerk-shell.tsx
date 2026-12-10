@@ -3,7 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 
 // Server component wrapper that only renders when Clerk env vars are configured.
 // Imported lazily from app/layout.tsx so the Clerk module never loads in demo mode.
-// Per Triaggent.md L568 ("cases log under physician account").
+// Cases log under the authenticated physician account when enabled.
 //
 // The header rendered here is the single source of truth for the top bar
 // when Clerk is enabled. It intentionally mirrors the visual language of

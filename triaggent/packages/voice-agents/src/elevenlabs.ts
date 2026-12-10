@@ -1,5 +1,4 @@
-// ElevenLabs TTS client — per Triaggent.md L560: "Integrate ElevenLabs TTS —
-// generate audio, store in S3 with SSE-KMS".
+// ElevenLabs TTS client — generates MP3 audio for S3 storage with SSE-KMS.
 //
 // Endpoint: POST /v1/text-to-speech/{voice_id} returns MP3 bytes by default.
 

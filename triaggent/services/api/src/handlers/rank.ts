@@ -27,9 +27,8 @@ const engine = createRoutingEngine({
   edgeCache: edgeCacheProvider(),
 });
 
-// Cache-only capacity lookup per MD L554. The full cascade (TinyFish + Retell)
-// runs in services/capacity-worker; rank() only reads fresh signals so it stays
-// fast (<5s p95 target).
+// Cache-only capacity lookup. The full cascade (TinyFish + Retell) runs in
+// services/capacity-worker; rank() only reads fresh signals so it stays fast.
 interface CapacityHit {
   available: string;
   confidence: number;
@@ -363,8 +362,8 @@ async function persistCase(args: {
     row.patients_json = { patients: args.patients, assignments: args.assignments ?? [] };
   }
   await db.from("cases").upsert(row);
-  // Append an audit_log row so the Vanta "every recommendation served" claim
-  // maps to an actual database row, not just CloudWatch.
+  // Append an audit_log row so every recommendation served maps to an actual
+  // database row in addition to CloudWatch logs.
   await db.from("audit_log").insert({
     case_id: args.caseId,
     actor: "system:rank_handler",

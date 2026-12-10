@@ -1,4 +1,4 @@
-// NOAA METAR weather gating per Triaggent.md L546.
+// NOAA METAR weather gating.
 // Source: aviationweather.gov public API. Keyless.
 //
 // HEMS VFR minimums (FAR Part 135.609 / Air Ambulance NVG OpSpec): the two

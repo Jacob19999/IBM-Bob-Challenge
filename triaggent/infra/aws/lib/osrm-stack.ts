@@ -19,8 +19,7 @@ import {
 import { Role, ServicePrincipal, ManagedPolicy } from "aws-cdk-lib/aws-iam";
 import type { Construct } from "constructs";
 
-// OSRM on EC2 Graviton per Triaggent.md L544:
-//   "Deploy OSRM on AWS EC2 ARM Graviton instance with OSM North America extract"
+// OSRM on EC2 ARM Graviton instance with OSM North America extract.
 // Stack provisions a c7g.4xlarge (16 vCPU / 32 GiB) with 300 GiB gp3, user-data
 // that installs Docker, pulls osrm/osrm-backend (arm64), downloads the latest
 // north-america PBF from Geofabrik, runs extract/partition/customize (MLD),

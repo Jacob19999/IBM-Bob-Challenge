@@ -160,9 +160,8 @@ export async function renderPdfBuffer(props: TransferPdfProps): Promise<Buffer> 
   return Buffer.concat(chunks);
 }
 
-// Tier C minimal handoff template per Triaggent.md L646. No clinical
-// parameters, no AI narrative — just patient location + nearest centers
-// with contact info so the physician has something to hand over.
+// Tier C minimal handoff template. No clinical parameters, no AI narrative —
+// just patient location + nearest centers with contact info for handoff.
 export interface MinimalTemplateProps {
   caseId: string;
   patientLocation: { lat: number; lng: number };

@@ -12,7 +12,7 @@ import { runAgent } from "@triaggent/voice-agents";
 // "mn-regions-burn". The /prenotify handler reads that blob and reads
 // it back in the pre-notification call.
 //
-// Phone number on the page is intentionally ignored — per O1 demo plan
+// Phone number on the page is intentionally ignored — per demo safety rules
 // the dial target is whatever the rest of the demo uses (hospitals.phone
 // or RETELL_DEMO_OVERRIDE_TO_DEV), not the real Regions transfer line.
 //

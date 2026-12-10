@@ -1,4 +1,4 @@
-// Applies Cloudflare security posture per Triaggent.md L568:
+// Applies Cloudflare security posture:
 // - WAF custom rules: rate-limit /rank, /nearest, /render-documents, /webhooks/retell
 // - Enable Bot Fight Mode (free tier) + Browser Integrity Check
 // - Create a Turnstile widget for public intake form

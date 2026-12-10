@@ -7,9 +7,8 @@ import type {
   PatientAssignment,
 } from "@triaggent/shared";
 
-// Per Triaggent.md L559: "Build Claude prompt that converts ranked
-// recommendation into a voice-ready script". Keep output tight and
-// structured so ElevenLabs pacing is predictable. Two flavors: single
+// Converts ranked recommendation into a voice-ready script. Keep output tight
+// and structured so ElevenLabs pacing is predictable. Two flavors: single
 // patient (~25s, <75 words) and mass-casualty cohort (~60s, <180 words,
 // narrates every patient plus the destination split).
 

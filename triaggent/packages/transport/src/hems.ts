@@ -1,11 +1,9 @@
 import type { LatLng } from "@triaggent/shared";
 import { haversineNm } from "./air.js";
 
-// Per Triaggent.md L546: "hardcode HEMS service coverage polygons for demo states".
-// For hackathon scope we use radius-around-base approximations rather than true
-// polygons — much simpler, good enough for the MD demo states. Each base's
-// effective range is ~150 nm one-way (takeoff → patient → hospital within the
-// fuel envelope of light twin HEMS airframes with reserve).
+// HEMS service coverage radius-around-base approximations for demo states.
+// Each base's effective range is ~150 nm one-way (takeoff → patient → hospital
+// within the fuel envelope of light twin HEMS airframes with reserve).
 //
 // Bases drawn from public service-area maps: REACH, Life Flight Network,
 // MedCenter Air, Mercy Flight, Boston MedFlight, AirMed, Native American Air
@@ -23,7 +21,7 @@ export interface HemsBase {
 }
 
 export const HEMS_BASES: HemsBase[] = [
-  // Demo-state coverage per MD L575-578
+  // Regional base coverage
   { id: "mt-bil", name: "Billings", operator: "HELP Flight", state: "MT", location: { lat: 45.8, lng: -108.5 }, radiusNm: HEMS_RADIUS_NM },
   { id: "mt-msl", name: "Missoula", operator: "Life Flight Network", state: "MT", location: { lat: 46.87, lng: -113.99 }, radiusNm: HEMS_RADIUS_NM },
   { id: "mt-bzn", name: "Bozeman", operator: "HELP Flight", state: "MT", location: { lat: 45.68, lng: -111.04 }, radiusNm: HEMS_RADIUS_NM },

@@ -9,9 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-// Per Triaggent.md L549-L555: services/capacity-worker hosts the fallback
-// cascade (cache → TinyFish → Retell → call-to-confirm) and runs the TinyFish
-// sweep on schedule.
+// services/capacity-worker hosts the fallback cascade (cache → TinyFish →
+// Retell → call-to-confirm) and runs the TinyFish sweep on schedule.
 
 export class CapacityWorkerStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
@@ -53,7 +52,7 @@ export class CapacityWorkerStack extends Stack {
       environment: runtimeEnv,
     });
 
-    // MD L552 mandates a 30-min TTL on capacity_signals; sweep at the same cadence
+    // Enforce a 30-min TTL on capacity_signals; sweep at the same cadence
     // so every cached signal stays within the freshness budget.
     new Rule(this, "TinyFishSweepRule", {
       schedule: Schedule.rate(Duration.minutes(30)),

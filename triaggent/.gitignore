@@ -52,6 +52,8 @@ cdk.context.json
 # Supabase
 supabase/.temp/
 supabase/.branches/
+infra/supabase/.temp/
+infra/supabase/.branches/
 
 # Data (large reference files)
 data/nird-seed/*.csv

@@ -13,9 +13,11 @@ CLAUDE.md
 **/.env*.local
 !**/.env.example
 
-# Vercel local links
+# Vercel local links & Supabase CLI temp metadata
 .vercel/
 **/.vercel/
+**/infra/supabase/.temp/
+**/infra/supabase/.branches/
 
 # Node / Next.js / Turbo build outputs
 **/node_modules/

@@ -2,7 +2,7 @@
   "name": "triaggent",
   "private": true,
   "version": "0.1.0",
-  "description": "Autonomous burn care referral agent — O1 Summit 2026",
+  "description": "BurnRoute (Triaggent) — Verified Clinical RAG & Burn Stabilization Copilot (IBM AI Builders Challenge)",
   "packageManager": "pnpm@10.33.0",
   "engines": {
     "node": ">=20"

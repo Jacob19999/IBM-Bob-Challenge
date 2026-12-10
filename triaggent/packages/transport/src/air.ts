@@ -1,6 +1,6 @@
 import type { LatLng } from "@triaggent/shared";
 
-// HEMS air-transport model per O1 demo spec:
+// HEMS air-transport accessibility model:
 //   total = flight segment (distance / 135 KTAS) + 37 min fixed penalty
 // The penalty covers everything that isn't wheels-up time: dispatch,
 // crew transit to launch, landing approach, and receiving-facility handoff.

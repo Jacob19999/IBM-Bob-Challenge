@@ -9,7 +9,7 @@ import {
   type CapacityDecision,
 } from "@triaggent/voice-agents";
 
-// Per Triaggent.md L549-L555 the fallback cascade lives here:
+// The fallback capacity cascade lives here:
 //   cache (capacity_signals) → TinyFish → Retell → "call to confirm" flag
 //
 // Two entry points:

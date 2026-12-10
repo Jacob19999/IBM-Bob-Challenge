@@ -1,7 +1,7 @@
-// Build packages/shared/src/edge-cache.json — static fallback list for Tier D.
-// Per Triaggent.md L629-632: top-10 ABA-verified burn centers nationally with
-// phone numbers + top-5 Level 1 trauma per state. Served when the full
-// pipeline fails; physician confirms by phone before transfer.
+// Build packages/shared/src/edge-cache.json — static fallback list for Tier D:
+// top-10 ABA-verified burn centers nationally with phone numbers + top-5 Level 1
+// trauma centers per state. Served when the full pipeline fails; physician
+// confirms by phone before transfer.
 
 import "dotenv/config";
 import { supabaseService } from "@triaggent/shared";

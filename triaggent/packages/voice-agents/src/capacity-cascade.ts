@@ -1,10 +1,10 @@
 import { supabaseService } from "@triaggent/shared";
 import { placeCapacityCall } from "./retell.js";
 
-// Capacity fallback cascade per Triaggent.md L554:
+// Capacity fallback cascade:
 //   cache (capacity_signals, < 30 min) → TinyFish → Retell → "call to confirm" flag
 //
-// Throttle (MD L555): max 1 Retell call per hospital per 15 min.
+// Throttle: max 1 Retell call per hospital per cooldown window.
 
 export type CapacityAvailability = "available" | "full" | "unknown";
 export type CapacitySource = "cache" | "tinyfish" | "retell" | "manual" | "stale";
@@ -29,11 +29,10 @@ interface CascadeOptions {
   demoOverrideToNumber?: string | null;  // route all demo calls here if set
 }
 
-// Hackathon demo value — prod should be 15 minutes per Triaggent.md L287
-// ("max 1 call per hospital per 15 min across all active cases") to protect
-// transfer coordinators from AI-call spam. 15 seconds lets us rehearse
-// Case 2 back-to-back without tripping the audit-log check. Flip back to
-// 15 * 60 before any real rollout.
+// Demo cooldown value — prod should be 15 minutes ("max 1 call per hospital
+// per 15 min across all active cases") to protect transfer coordinators from
+// AI-call spam. 15 seconds lets us test cases back-to-back without tripping
+// the audit-log check. Flip back to 15 * 60 before any real rollout.
 const RETELL_THROTTLE_SECONDS = 15;
 
 export async function resolveCapacity(
@@ -98,7 +97,7 @@ export async function resolveCapacity(
 
   // 4. Final fallback — "call to confirm" flag
   const rationale =
-    !canCall ? `throttled (1 Retell call / hospital / ${RETELL_THROTTLE_SECONDS}s — hackathon window)` :
+    !canCall ? `throttled (1 Retell call / hospital / ${RETELL_THROTTLE_SECONDS}s — demo window)` :
     !opts.agentId ? "Retell agent not provisioned yet" :
     !target ? "no phone number for hospital" :
     "Retell placement failed";
