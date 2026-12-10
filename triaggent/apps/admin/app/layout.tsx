@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Triaggent Admin",
-  description: "Case review + audit dashboard",
+  title: "BurnRoute Admin",
+  description: "Case review + regional burn-care audit dashboard",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

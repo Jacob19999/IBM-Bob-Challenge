@@ -5,7 +5,7 @@ import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
 
 // Modern popover-based date picker that wraps react-day-picker with the
-// Triaggent design tokens. Replaces the native <input type="date"> control
+// BurnRoute design tokens. Replaces the native <input type="date"> control
 // which renders a browser-default calendar that clashes visually with our
 // clinical surface and, more importantly, is painful for DOB entry on very
 // young / very old patients because there's no quick year jump.
@@ -112,7 +112,7 @@ export function DatePicker({
               // RDP applies user classNames via object-spread *over* the
               // defaults, so we must re-include `rdp-root` ourselves to
               // keep the library's baseline styles + CSS variable scope.
-              root: "rdp-root triaggent-rdp",
+              root: "rdp-root burnroute-rdp",
             }}
           />
           <div className="flex items-center justify-between border-t border-ink-100 px-1 pt-2 text-xs">

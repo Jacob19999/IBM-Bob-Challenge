@@ -18,7 +18,7 @@ import {
 import type { ClinicalTriageBundle } from "@triaggent/clinical-rag/types";
 import { MnTransferModal } from "./MnTransferModal";
 import { DemoPresetStrip, ExtendedClinicalFields } from "./ExtendedClinicalFields";
-import type { DemoPreset } from "./demoPresets";
+import { DEMO_PRESETS, type DemoPreset } from "./demoPresets";
 import { TriageCommandTabs } from "./TriageCommandTabs";
 import { loadIntakeCache, saveIntakeCache, clearIntakeCache } from "./intakeCache";
 import {
@@ -517,6 +517,44 @@ export function IntakeForm() {
 
   useEffect(() => {
     if (hydratedRef.current) return;
+    if (typeof window !== "undefined") {
+      const presetParam = new URLSearchParams(window.location.search).get("preset");
+      if (presetParam) {
+        const match = DEMO_PRESETS.find((p) => p.id === presetParam);
+        if (match) {
+          setActivePresetId(match.id);
+          setMode("zip");
+          setZip(match.zip);
+          setSplitZipChoice(null);
+          setPatientCount("1");
+          setAge(match.age);
+          setWeightKg(match.weightKg);
+          setTbsa(match.tbsa);
+          setMechanism(match.mechanism);
+          setAdditionalMechanisms(match.additionalMechanisms);
+          setInhalation(match.inhalation);
+          setComorbidities(new Set(match.comorbidities));
+          setBurnDepth(match.burnDepth);
+          setBurnRegions(match.burnRegions);
+          setElectricalVoltage(match.electricalVoltage);
+          setInhalationSigns(match.inhalationSigns);
+          setPoorlyControlledPain(match.poorlyControlledPain);
+          setConcomitantTrauma(match.concomitantTrauma);
+          setTraumaDominant(match.traumaDominant);
+          setTransferOriginType(match.transferOriginType);
+          setChemicalAgent(match.chemicalAgent);
+          setNotes(match.notes);
+          postHydrateGraceRef.current = true;
+          Promise.resolve().then(() => {
+            hydratedRef.current = true;
+          });
+          const t = setTimeout(() => {
+            postHydrateGraceRef.current = false;
+          }, 250);
+          return () => clearTimeout(t);
+        }
+      }
+    }
     const cached = loadIntakeCache();
     if (!cached) {
       hydratedRef.current = true;
@@ -930,7 +968,7 @@ export function IntakeForm() {
         capacityCallState: c.callToConfirm ? "calling" : "resolved",
       }));
       setResult(rec);
-      setTimeout(() => document.getElementById("triaggent-results")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+      setTimeout(() => document.getElementById("burnroute-results")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
 
       // Run 4-stage Verified Clinical RAG + AST Fluid Math + Focus Graph
       setTriageLoading(true);
@@ -1245,7 +1283,7 @@ export function IntakeForm() {
             />
             {mode === "zip" ? (
               <div className="grid gap-3">
-                <div className="flex items-start gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                   <input
                     type="text"
                     inputMode="numeric"
@@ -1263,7 +1301,7 @@ export function IntakeForm() {
                     size="md"
                     onClick={useMyLocation}
                     disabled={geoBusy}
-                    className="shrink-0 whitespace-nowrap"
+                    className="w-full shrink-0 whitespace-nowrap sm:w-auto"
                     leadingIcon={<CrosshairIcon className="h-[14px] w-[14px]" />}
                   >
                     {geoBusy ? "Locating…" : "Use my location"}
@@ -1372,7 +1410,7 @@ export function IntakeForm() {
           {/* Section 2 — Clinical */}
           <section className="grid gap-4">
             <SectionLabel>Injury</SectionLabel>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Field label="Age" hint="years">
                 <input
                   type="number"
@@ -1398,19 +1436,21 @@ export function IntakeForm() {
                   className="input"
                 />
               </Field>
-              <Field label="# of patients" hint="1 = single · 2+ = mass-cas">
-                <input
-                  type="number"
-                  min={1}
-                  max={50}
-                  required
-                  inputMode="numeric"
-                  value={patientCount}
-                  onChange={(e) => setPatientCount(e.target.value)}
-                  placeholder="1"
-                  className="input"
-                />
-              </Field>
+              <div className="col-span-2 sm:col-span-1">
+                <Field label="# of patients" hint="1 = single · 2+ = mass-cas">
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    required
+                    inputMode="numeric"
+                    value={patientCount}
+                    onChange={(e) => setPatientCount(e.target.value)}
+                    placeholder="1"
+                    className="input"
+                  />
+                </Field>
+              </div>
             </div>
 
             <div>
@@ -2554,7 +2594,7 @@ function Results({
   );
 
   return (
-    <div id="triaggent-results" className="space-y-5 scroll-mt-8">
+    <div id="burnroute-results" className="space-y-5 scroll-mt-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <SectionLabel tone="accent">Recommendation</SectionLabel>
@@ -2868,7 +2908,7 @@ function PrimaryRecommendation({
 
       {/* Plain-language recommendation line — spelled out so a dispatcher
           or family member glancing at the screen immediately sees which
-          mode Triaggent is advising, and the time it saves. */}
+          mode BurnRoute is advising, and the time it saves. */}
       {!transferred && (() => {
         const recMode = c.transportMode;
         const recMinutes = recMode === "air" ? airMinutes : groundMinutes;
@@ -2885,7 +2925,7 @@ function PrimaryRecommendation({
               <Icon className="h-3.5 w-3.5" />
             </span>
             <span className="text-[13px] text-emergency-800">
-              <strong className="font-semibold">Triaggent recommends {label}</strong>
+              <strong className="font-semibold">BurnRoute recommends {label}</strong>
               {typeof recMinutes === "number" && (
                 <span className="tabular-nums"> — about {recMinutes} min</span>
               )}
@@ -2900,8 +2940,8 @@ function PrimaryRecommendation({
 
       {/* Primary action row — Mode, Call, Auto pre-notify, Confirm */}
       {!transferred && (
-        <div className="mt-4 grid gap-3 border-t border-ink-100 pt-5 md:grid-cols-[1fr_auto_auto_auto] md:items-center">
-          <div className="flex items-center gap-2">
+        <div className="mt-4 grid grid-cols-1 gap-3 border-t border-ink-100 pt-5 sm:grid-cols-2 md:grid-cols-[1fr_auto_auto_auto] md:items-center">
+          <div className="flex items-center gap-2 sm:col-span-2 md:col-span-1">
             <SectionLabel>Mode</SectionLabel>
             <div className="inline-flex rounded-lg border border-ink-100 bg-white p-0.5 text-[12px]">
               <ModeBtn
@@ -2932,6 +2972,8 @@ function PrimaryRecommendation({
 
           <ButtonLink
             href={`tel:${/* placeholder — integrate with real transfer line */"1-800-000-0000"}`}
+            aria-label="Call transfer center (demo line)"
+            title="Demo placeholder transfer line"
             variant="secondary"
             size="lg"
             leadingIcon={<PhoneIcon className="h-4 w-4" />}
@@ -3739,7 +3781,7 @@ function ModeBtn({
   const title = disabled
     ? "mode reported unavailable (HEMS coverage / weather / OSRM)"
     : recommended
-      ? "Triaggent recommends this mode"
+      ? "BurnRoute recommends this mode"
       : "override — physician selects alternate mode";
   // Recommended + selected → filled emergency pill (unmistakable).
   // Recommended + not selected → subtle emergency tint so clinicians see

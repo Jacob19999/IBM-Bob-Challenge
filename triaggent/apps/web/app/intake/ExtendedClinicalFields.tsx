@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type {
   BurnDepth,
   BurnRegion,
@@ -7,7 +8,7 @@ import type {
   InhalationSign,
   TransferOriginType,
 } from "@triaggent/shared";
-import { Badge, SectionLabel } from "../components/ui";
+import { Badge, ChevronDownIcon, SectionLabel, SlidersIcon } from "../components/ui";
 import { DEMO_PRESETS, type DemoPreset } from "./demoPresets";
 
 const DEPTH_OPTIONS: Array<{ value: BurnDepth; label: string }> = [
@@ -54,16 +55,22 @@ export function DemoPresetStrip({
   onSelect: (preset: DemoPreset) => void;
 }) {
   return (
-    <div className="mb-5 rounded-card border border-ink-100 bg-white p-4 shadow-card">
+    <div
+      data-tour="demo-presets"
+      className="mb-5 rounded-card border border-ink-100 bg-white p-3.5 shadow-card sm:p-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <SectionLabel tone="accent">Quick clinical scenarios (Minnesota network)</SectionLabel>
+          <div className="flex items-center gap-2">
+            <SectionLabel tone="accent">Quick clinical scenarios (Minnesota network)</SectionLabel>
+            <Badge tone="info" size="sm">1-tap fill</Badge>
+          </div>
           <p className="mt-0.5 text-[12px] text-ink-500">
             Load a pre-built case to test ABA staging, hydrofluoric decontamination, trauma-first routing, or fail-closed weight abstention.
           </p>
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="no-scrollbar mt-3 flex snap-x gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 lg:grid-cols-5">
         {DEMO_PRESETS.map((preset) => {
           const active = activePresetId === preset.id;
           return (
@@ -72,9 +79,9 @@ export function DemoPresetStrip({
               type="button"
               onClick={() => onSelect(preset)}
               title={preset.description}
-              className={`group flex flex-col items-start rounded-xl border px-3 py-2 text-left transition ${
+              className={`group flex min-w-[205px] shrink-0 snap-start flex-col items-start rounded-xl border px-3 py-2.5 text-left transition sm:min-w-0 ${
                 active
-                  ? "border-emergency-400 bg-emergency-50 text-ink-900 shadow-sm"
+                  ? "border-emergency-400 bg-emergency-50 text-ink-900 shadow-sm ring-1 ring-emergency-200"
                   : "border-ink-100 bg-canvas-50 text-ink-700 hover:border-emergency-200 hover:bg-white"
               }`}
             >
@@ -116,17 +123,64 @@ export function ExtendedClinicalFields(props: {
   showElectrical: boolean;
   showChemical: boolean;
 }) {
+  const hasExtendedData =
+    props.weightKg.trim() !== "" ||
+    props.burnDepth !== "unknown" ||
+    props.burnRegions.length > 0 ||
+    props.electricalVoltage !== "none" ||
+    props.inhalationSigns.length > 0 ||
+    props.poorlyControlledPain ||
+    props.concomitantTrauma ||
+    props.transferOriginType !== "scene" ||
+    props.chemicalAgent.trim() !== "" ||
+    props.notes.trim() !== "";
+
+  // On mobile phones, collapse optional clinical details until tapped (or auto-expanded when filled/preset)
+  // so EMS can execute a 10-second triage without scrolling past 15 optional fields.
+  const [mobileOpen, setMobileOpen] = useState(hasExtendedData);
+
+  useEffect(() => {
+    if (hasExtendedData) setMobileOpen(true);
+  }, [hasExtendedData]);
+
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setMobileOpen((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 rounded-xl border border-ink-100 bg-canvas-50 px-3 py-2.5 text-left sm:hidden"
+        >
+          <div className="flex items-center gap-2">
+            <SlidersIcon className="h-4 w-4 text-emergency-600" />
+            <div>
+              <div className="text-[12px] font-bold uppercase tracking-eyebrow text-ink-700">
+                Stabilization, weight &amp; staging
+              </div>
+              <div className="text-[11px] text-ink-500">
+                {hasExtendedData
+                  ? "Optional clinical flags active"
+                  : "Optional: weight (kg), depth, sites, airway, trauma"}
+              </div>
+            </div>
+          </div>
+          <ChevronDownIcon
+            className={`h-4 w-4 shrink-0 text-ink-500 transition-transform ${
+              mobileOpen ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        <div className="hidden items-center gap-2 sm:flex">
           <SectionLabel>Stabilization, depth &amp; staging details</SectionLabel>
           <Badge tone="neutral" size="sm">ABA &amp; AST Math</Badge>
         </div>
-        <span className="text-[11px] text-ink-400">
+        <span className="hidden text-[11px] text-ink-400 sm:inline">
           Weight is never assumed — leave blank to inspect fail-closed math abstention
         </span>
       </div>
+
+      <div className={`${mobileOpen ? "grid" : "hidden"} gap-4 sm:grid`}>
 
       {/* Row 1: Weight kg, Depth, Origin */}
       <div className="grid gap-3 md:grid-cols-3">
@@ -352,6 +406,7 @@ export function ExtendedClinicalFields(props: {
           placeholder="e.g. Closed-space smoke, ring on swollen fingers, dry chemical brushed off..."
           className="input min-h-[64px] py-2"
         />
+      </div>
       </div>
     </section>
   );

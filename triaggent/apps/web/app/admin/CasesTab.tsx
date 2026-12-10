@@ -56,7 +56,72 @@ export function CasesTab({
 }) {
   return (
     <>
-      <div className="overflow-hidden rounded-card border border-ink-100 bg-white shadow-card">
+      {/* Mobile Card List */}
+      <div className="space-y-3 md:hidden">
+        {cases.length === 0 ? (
+          <div className="rounded-card border border-ink-100 bg-white px-4 py-8 text-center text-[13px] text-ink-400 shadow-card">
+            No active cases. All patients are finalized or no intake has been submitted yet.
+          </div>
+        ) : (
+          cases.map((c) => {
+            const state = statusMeta(c.status);
+            const physicianName =
+              (c.physician_id && physicians.get(c.physician_id)) ||
+              (c.created_by && physicians.get(c.created_by)) ||
+              null;
+            const hospitalLabel = c.recommended_hospital_id
+              ? hospitals.get(c.recommended_hospital_id) ?? c.recommended_hospital_id.slice(0, 8)
+              : "—";
+            return (
+              <div
+                key={c.id}
+                className="rounded-card border border-ink-100 bg-white p-4 shadow-card"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[12px] font-semibold text-ink-600">
+                      #{c.id.slice(0, 8)}
+                    </span>
+                    <Badge tone={state.tone} size="sm">{state.label}</Badge>
+                  </div>
+                  <Badge tone={tierTone(c.degradation_tier)} size="sm">
+                    Tier {c.degradation_tier?.charAt(0) ?? "—"}
+                  </Badge>
+                </div>
+
+                <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                  <div className="font-display text-[15px] font-semibold capitalize text-ink-900">
+                    {c.mechanism ?? "—"}
+                    {c.additional_mechanisms && c.additional_mechanisms.length > 0 && (
+                      <span className="ml-1.5 rounded bg-ink-100 px-1.5 py-0.5 text-[10px] font-medium normal-case text-ink-600">
+                        +{c.additional_mechanisms.length}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[13px] font-semibold tabular-nums text-ink-900">
+                    {c.age_years ?? "—"} yo · {c.tbsa_percent != null ? `${c.tbsa_percent}%` : "—"} TBSA
+                  </div>
+                </div>
+
+                <div className="mt-2 space-y-1 border-t border-ink-100 pt-2 text-[12px] text-ink-600">
+                  <div>
+                    <span className="font-semibold text-ink-700">Center:</span> {hospitalLabel}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-ink-500">
+                    <span>
+                      {physicianName ?? (c.created_by ? "unnamed physician" : "single-session")}
+                    </span>
+                    <span>{new Date(c.created_at).toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden overflow-x-auto rounded-card border border-ink-100 bg-white shadow-card md:block">
         <table className="w-full text-[13px]">
           <thead className="bg-canvas-50 text-[11px] font-bold uppercase tracking-eyebrow text-ink-400">
             <tr>

@@ -1,0 +1,63 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ActivityIcon, BookOpenIcon, FlameIcon, HomeIcon } from "./ui";
+
+const NAV_ITEMS = [
+  { href: "/" as const, label: "Home", Icon: HomeIcon },
+  { href: "/intake" as const, label: "Triage", Icon: FlameIcon },
+  { href: "/methodology" as const, label: "Docs", Icon: BookOpenIcon },
+  { href: "/admin" as const, label: "Ops", Icon: ActivityIcon },
+];
+
+export function MobileBottomNav() {
+  const pathname = usePathname();
+
+  // Hide on /intake so it never collides with IntakeForm's critical sticky
+  // "Run triage recommendation" CTA bar, and hide on Clerk auth routes.
+  if (
+    pathname === "/intake" ||
+    pathname.startsWith("/sign-in") ||
+    pathname.startsWith("/sign-up")
+  ) {
+    return null;
+  }
+
+  return (
+    <nav
+      aria-label="Mobile navigation"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 backdrop-blur-md md:hidden"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <div className="mx-auto grid max-w-md grid-cols-4">
+        {NAV_ITEMS.map(({ href, label, Icon }) => {
+          const active =
+            href === "/"
+              ? pathname === "/"
+              : pathname === href || pathname.startsWith(`${href}/`);
+          return (
+            <Link
+              key={href}
+              href={href}
+              className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 px-2 py-1.5 text-[11px] font-semibold transition ${
+                active
+                  ? "text-emergency-600"
+                  : "text-ink-500 hover:text-ink-900"
+              }`}
+            >
+              <span
+                className={`flex h-7 w-11 items-center justify-center rounded-full transition ${
+                  active ? "bg-emergency-50 text-emergency-600" : ""
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+              </span>
+              <span>{label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

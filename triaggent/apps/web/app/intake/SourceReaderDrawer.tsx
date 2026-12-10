@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { EvidenceSnapshot, SnapshotPassage, VerifiedSpan } from "@triaggent/clinical-rag/types";
-import { Badge, Button, SectionLabel } from "../components/ui";
+import { Badge, Button, CheckIcon, CopyIcon, ExternalLinkIcon, SectionLabel } from "../components/ui";
 
 export interface SourceReaderSelection {
   passage: SnapshotPassage;
@@ -22,6 +23,26 @@ export function SourceReaderDrawer({
   snapshot: EvidenceSnapshot;
   onClose: () => void;
 }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setCopied(false);
+  }, [selection?.passage.passage_id, selection?.highlightSpan?.quote]);
+
+  useEffect(() => {
+    if (!selection) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [selection, onClose]);
+
   if (!selection) return null;
   const { passage, highlightSpan } = selection;
 
@@ -65,35 +86,88 @@ export function SourceReaderDrawer({
     }
   }
 
+  async function copyCitation() {
+    const snippet = highlightSpan?.quote ?? passage.text.slice(0, 200);
+    const formatted = `[${passage.sourceNum}] ${passage.doc_title} (${passage.section_path}, p.${passage.page_start}): "${snippet}"`;
+    try {
+      await navigator.clipboard.writeText(formatted);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      /* clipboard permission denied */
+    }
+  }
+
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-ink-900/40 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Source ${passage.sourceNum}: ${passage.doc_title}`}
+      className="fixed inset-0 z-50 flex justify-end bg-ink-900/45 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-xl flex-col overflow-hidden border-l border-ink-100 bg-white shadow-2xl"
+        className="flex h-full w-full flex-col overflow-hidden border-l border-ink-100 bg-white shadow-2xl sm:max-w-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-ink-100 bg-canvas-50 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-ink-100 bg-canvas-50 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone="emergency" size="sm">Source [{passage.sourceNum}]</Badge>
               <Badge tone="info" size="sm">Parser: {passage.parser_used}</Badge>
               <Badge tone="neutral" size="sm">{passage.authority_tier}</Badge>
             </div>
-            <h3 className="mt-2 font-display text-[17px] font-semibold leading-snug text-ink-900">
+            <h3 className="mt-2 font-display text-[16px] font-semibold leading-snug text-ink-900 sm:text-[17px]">
               {passage.doc_title}
             </h3>
             <div className="mt-1 text-[12px] text-ink-500">
               {passage.section_path} · Page {passage.page_start} · {passage.word_count} words
             </div>
           </div>
-          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            onClick={onClose}
+            className="shrink-0"
+          >
             Close
           </Button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+          {/* Quick citation actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={copyCitation}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3 text-[12px] font-semibold text-ink-700 hover:bg-ink-50"
+            >
+              {copied ? (
+                <>
+                  <CheckIcon className="h-3.5 w-3.5 text-go-600" />
+                  <span className="text-go-700">Citation copied</span>
+                </>
+              ) : (
+                <>
+                  <CopyIcon className="h-3.5 w-3.5 text-ink-500" />
+                  <span>Copy citation</span>
+                </>
+              )}
+            </button>
+            {passage.source_url && (
+              <a
+                href={passage.source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3 text-[12px] font-semibold text-nav-700 hover:bg-nav-50"
+              >
+                <span>Publisher source</span>
+                <ExternalLinkIcon className="h-3.5 w-3.5" />
+              </a>
+            )}
+          </div>
+
           {highlightSpan && (
             <div className="rounded-clinical border border-warn-200 bg-warn-50 p-3.5">
               <SectionLabel>Flightline Verified Verbatim Span</SectionLabel>
@@ -115,7 +189,10 @@ export function SourceReaderDrawer({
             </div>
           </div>
 
-          <div className="rounded-clinical border border-ink-100 bg-canvas-50 p-3.5 text-[11px] text-ink-500">
+          <div
+            className="rounded-clinical border border-ink-100 bg-canvas-50 p-3.5 text-[11px] text-ink-500"
+            style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+          >
             <div>
               <strong className="text-ink-700">Passage ID:</strong>{" "}
               <span className="font-mono">{passage.passage_id}</span>

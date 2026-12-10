@@ -103,28 +103,17 @@ export default async function AdminPage() {
   const hospitalsEntries = Array.from(hospitals.entries());
   const physiciansEntries = Array.from(physicians.entries());
   return (
-    <main className="min-h-screen bg-canvas">
-      {!CLERK_ENABLED && (
-        <TopBar
-          rightSlot={
-            <Link
-              href="/"
-              className="hidden rounded-full border border-ink-100 bg-white px-3 py-1 text-[11px] font-semibold text-ink-500 hover:text-ink-900 md:inline-block"
-            >
-              Exit
-            </Link>
-          }
-        />
-      )}
+    <main className="min-h-screen bg-canvas pb-20 md:pb-0">
+      {!CLERK_ENABLED && <TopBar />}
       <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-10">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <SectionLabel tone="accent">Admin</SectionLabel>
-            <h1 className="mt-2 font-display text-[28px] font-semibold tracking-tight text-ink-900 md:text-[34px]">
-              Triaggent operations
+            <SectionLabel tone="accent">Regional Operations &amp; Audit</SectionLabel>
+            <h1 className="mt-2 font-display text-[26px] font-semibold tracking-tight text-ink-900 sm:text-[30px] md:text-[34px]">
+              BurnRoute operations
             </h1>
-            <p className="mt-2 text-[14px] text-ink-500">
-              Case audit trail · Minnesota regional operations
+            <p className="mt-1.5 text-[14px] text-ink-500">
+              Active case audit trail · Minnesota regional burn &amp; trauma network
             </p>
           </div>
           <div className="flex items-center gap-3">

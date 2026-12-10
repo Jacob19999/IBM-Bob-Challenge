@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /*
- * Triaggent clinical command-interface tokens.
+ * BurnRoute clinical command-interface tokens.
  *
  * Colors are kept in sync with tailwind.config.ts (semantic palette:
  * canvas / surface / ink / emergency / go / warn / stop / nav). Pages
@@ -41,6 +41,16 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  scroll-behavior: smooth;
+}
+
+/* Hide scrollbars on horizontal mobile pill strips while preserving touch swipe */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Tabular numbers everywhere we show ETAs, bed counts, confidence %.
@@ -123,7 +133,8 @@ a {
  * We scope overrides to `.triaggent-rdp` so library consumers that
  * might want the stock theme elsewhere aren't affected.
  * ---------------------------------------------------------------- */
-.triaggent-rdp.rdp-root {
+.triaggent-rdp.rdp-root,
+.burnroute-rdp.rdp-root {
   --rdp-accent-color: #1D4ED8;            /* nav-700  */
   --rdp-accent-background-color: #EFF6FF; /* nav-50   */
   --rdp-today-color: #C2410C;             /* emergency-700 — "today" reads as an active clinical marker */
@@ -141,7 +152,9 @@ a {
 }
 
 .triaggent-rdp .rdp-caption_label,
-.triaggent-rdp .rdp-month_caption {
+.triaggent-rdp .rdp-month_caption,
+.burnroute-rdp .rdp-caption_label,
+.burnroute-rdp .rdp-month_caption {
   font-weight: 600;
   color: rgb(var(--ink-800));
 }

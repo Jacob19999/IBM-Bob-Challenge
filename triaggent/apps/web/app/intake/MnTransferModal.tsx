@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { DatePicker } from "./DatePicker";
 import { HospitalSearchField, suggestContactName } from "./HospitalSearchField";
+import { Badge, Button, CheckIcon, CloseIcon, SectionLabel } from "../components/ui";
 
 // Modal shown when the user clicks "Begin transfer paperwork" on a
 // Minnesota-destination candidate. Collects the subset of MHA Patient
@@ -79,6 +80,19 @@ export function MnTransferModal({ caseCtx, hospital, apiBase, onClose }: Props) 
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MnTransferResponse | null>(null);
 
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
   function bind<K extends keyof typeof fields>(k: K) {
     return {
       value: fields[k],
@@ -127,45 +141,67 @@ export function MnTransferModal({ caseCtx, hospital, apiBase, onClose }: Props) 
   }
 
   return (
-    <div className="fixed inset-0 z-[1100] flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-sm">
-      <div className="my-8 w-full max-w-2xl rounded-lg border border-slate-200 bg-white shadow-xl">
-        <header className="flex items-baseline justify-between border-b border-slate-100 px-5 py-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Minnesota Patient Transfer Form"
+      className="fixed inset-0 z-[1100] flex items-end justify-center overflow-y-auto bg-ink-900/50 backdrop-blur-sm sm:items-start sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[94dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-ink-100 bg-white shadow-2xl sm:my-8 sm:max-h-none sm:rounded-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-ink-100 bg-canvas-50 px-5 py-4">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">MN Patient Transfer Form</h2>
-            <p className="text-xs text-slate-500">
-              Receiving: <strong>{hospital.name}</strong>
-              {hospital.city ? ` · ${hospital.city}, MN` : ""}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <SectionLabel tone="accent">MN MHA Transfer Form</SectionLabel>
+              <Badge tone="info" size="sm">Paperwork</Badge>
+            </div>
+            <h2 className="mt-1 font-display text-[17px] font-semibold text-ink-900 sm:text-lg">
+              Receiving: {hospital.name}
+            </h2>
+            {hospital.city && (
+              <p className="text-[12px] text-ink-500">
+                {hospital.city}, MN
+              </p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
+            aria-label="Close transfer form"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-ink-200 bg-white text-ink-500 hover:bg-ink-50 hover:text-ink-900"
           >
-            close
+            <CloseIcon className="h-4 w-4" />
           </button>
         </header>
 
         {result ? (
           <div className="grid gap-4 p-5">
-            <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-              <strong>Transfer packet ready.</strong> The MHA Patient Transfer Form has been
-              filled with the details you provided and uploaded for this case.
+            <div className="flex items-start gap-2.5 rounded-2xl border border-go-200 bg-go-50 p-4 text-[13px] text-go-900">
+              <CheckIcon className="mt-0.5 h-5 w-5 shrink-0 text-go-700" />
+              <div>
+                <strong>Transfer packet ready.</strong> The MHA Patient Transfer Form has been
+                filled with the details you provided and uploaded for this case.
+              </div>
             </div>
             <a
               href={result.presignedUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-medium text-white shadow-sm hover:bg-slate-700"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-ink-900 px-4 text-sm font-semibold text-white shadow-sm hover:bg-ink-700"
             >
               Download filled .docx
             </a>
           </div>
         ) : (
-          <form onSubmit={onSubmit} className="grid gap-5 p-5">
-            <FieldRow label="Patient last name" required><input className="input" {...bind("patientLastName")} required /></FieldRow>
-            <FieldRow label="Patient first name" required><input className="input" {...bind("patientFirstName")} required /></FieldRow>
-            <div className="grid grid-cols-3 gap-3">
+          <form onSubmit={onSubmit} className="grid gap-4 p-5 sm:gap-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FieldRow label="Patient last name" required><input className="input" {...bind("patientLastName")} required /></FieldRow>
+              <FieldRow label="Patient first name" required><input className="input" {...bind("patientFirstName")} required /></FieldRow>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <FieldRow label="DOB" required>
                 <DatePicker
                   value={fields.patientDob}
@@ -200,11 +236,6 @@ export function MnTransferModal({ caseCtx, hospital, apiBase, onClose }: Props) 
                 value={fields.transferringFacility}
                 onChange={(v) => setFields((p) => ({ ...p, transferringFacility: v }))}
                 onSelect={(h) => {
-                  // Auto-populate the sibling rows. We *only* overwrite
-                  // fields the user hasn't already typed into — otherwise
-                  // picking a hospital would stomp a manually-entered
-                  // nurse name, which is infuriating during a chaotic
-                  // stabilisation room workflow.
                   setFields((p) => ({
                     ...p,
                     transferringContactName: p.transferringContactName || suggestContactName(h.id),
@@ -215,7 +246,7 @@ export function MnTransferModal({ caseCtx, hospital, apiBase, onClose }: Props) 
                 required
               />
             </FieldRow>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <FieldRow label="Transferring contact name"><input className="input" {...bind("transferringContactName")} /></FieldRow>
               <FieldRow label="Transferring phone"><input className="input" type="tel" {...bind("transferringPhone")} /></FieldRow>
             </div>
@@ -224,7 +255,7 @@ export function MnTransferModal({ caseCtx, hospital, apiBase, onClose }: Props) 
             <FieldRow label="Primary diagnosis"><textarea rows={2} className="input" {...bind("primaryDiagnosis")} /></FieldRow>
             <FieldRow label="Reason for transfer / continued care"><textarea rows={2} className="input" {...bind("reasonForTransfer")} /></FieldRow>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <FieldRow label="Allergies (or NKA)"><input className="input" {...bind("allergies")} /></FieldRow>
               <FieldRow label="Code status">
                 <select className="input" {...bind("codeStatus")}>
@@ -240,26 +271,31 @@ export function MnTransferModal({ caseCtx, hospital, apiBase, onClose }: Props) 
             <FieldRow label="Form completed by"><input className="input" {...bind("formCompletedBy")} /></FieldRow>
 
             {error && (
-              <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+              <div className="rounded-xl border border-stop-200 bg-stop-50 p-3 text-sm text-stop-800">
                 Error: {error}
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
-              <button
+            <div
+              className="flex flex-col-reverse gap-2 border-t border-ink-100 pt-4 sm:flex-row sm:items-center sm:justify-end"
+              style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+            >
+              <Button
                 type="button"
+                variant="secondary"
+                size="md"
                 onClick={onClose}
-                className="min-h-[40px] rounded-md border border-slate-200 px-4 text-sm text-slate-600 hover:bg-slate-50"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
+                variant="emergency"
+                size="md"
                 disabled={loading}
-                className="min-h-[40px] rounded-md bg-burn-700 px-4 text-sm font-medium text-white shadow-sm hover:bg-burn-900 disabled:opacity-50"
               >
                 {loading ? "Filling form…" : "Generate transfer form"}
-              </button>
+              </Button>
             </div>
           </form>
         )}
@@ -271,8 +307,8 @@ export function MnTransferModal({ caseCtx, hospital, apiBase, onClose }: Props) 
 function FieldRow({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
   return (
     <label className="grid gap-1 text-sm">
-      <span className="font-medium text-slate-700">
-        {label}{required && <span className="ml-0.5 text-red-600">*</span>}
+      <span className="font-semibold text-ink-700">
+        {label}{required && <span className="ml-0.5 text-stop-600">*</span>}
       </span>
       {children}
     </label>

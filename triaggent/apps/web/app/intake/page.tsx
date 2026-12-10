@@ -11,31 +11,38 @@ const CLERK_ENABLED = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 export default function IntakePage() {
   return (
     <main className="min-h-screen bg-canvas">
-      {!CLERK_ENABLED && (
-        <TopBar
-          rightSlot={
-            <Link
-              href="/"
-              className="hidden rounded-full border border-ink-100 bg-white px-3 py-1 text-[11px] font-semibold text-ink-500 hover:text-ink-900 md:inline-block"
-            >
-              Exit
+      {!CLERK_ENABLED && <TopBar />}
+      <div className="mx-auto max-w-5xl px-3.5 py-4 sm:px-4 sm:py-6 md:px-8 md:py-10">
+        {/* Compact mobile quick-nav strip (since MobileBottomNav hides on /intake to protect sticky Run Triage CTA) */}
+        <div className="mb-3 flex items-center justify-between gap-2 md:hidden">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-500">
+            <Link href="/" className="rounded-full border border-ink-200 bg-white px-2.5 py-1 hover:text-ink-900">
+              ← Home
             </Link>
-          }
-        />
-      )}
-      <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-10">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <Link href="/methodology" className="rounded-full border border-ink-200 bg-white px-2.5 py-1 hover:text-ink-900">
+              Docs
+            </Link>
+            <Link href="/admin" className="rounded-full border border-ink-200 bg-white px-2.5 py-1 hover:text-ink-900">
+              Ops
+            </Link>
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-eyebrow text-go-700">
+            Zero-PHI Intake
+          </span>
+        </div>
+
+        <div data-tour="intake-header" className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-6">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-eyebrow text-emergency-700">
-              Case intake
+              BurnRoute Case Intake
             </div>
-            <h1 className="mt-2 font-display text-[28px] font-semibold leading-tight tracking-tight text-ink-900 md:text-[34px]">
+            <h1 className="mt-1.5 font-display text-[24px] font-semibold leading-tight tracking-tight text-ink-900 sm:mt-2 sm:text-[30px] md:text-[34px]">
               New burn transfer case
             </h1>
-            <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-ink-500">
+            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-ink-500 sm:mt-2 sm:text-[14px]">
               No patient identifiers required. Use age, location, TBSA, and
-              mechanism only. Triaggent will rank regional centers the moment
-              you submit.
+              mechanism only. BurnRoute ranks regional centers and cites
+              stabilization guidance the moment you submit.
             </p>
           </div>
         </div>

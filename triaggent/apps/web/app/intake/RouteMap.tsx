@@ -14,7 +14,7 @@ L.Icon.Default.mergeOptions({
 });
 
 const patientIcon = L.divIcon({
-  className: "triaggent-pt-marker",
+  className: "burnroute-pt-marker",
   html: `<div style="background:#c2410c;color:white;border-radius:9999px;padding:4px 8px;font-size:10px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.3);white-space:nowrap;">Patient</div>`,
   iconSize: [60, 22],
   iconAnchor: [30, 11],
@@ -27,7 +27,7 @@ function rankedIcon(rank: number, isPrimary: boolean) {
   const bg = isPrimary ? "#c2410c" : "#1f2937";
   const ring = isPrimary ? "#fed7aa" : "#e5e7eb";
   return L.divIcon({
-    className: "triaggent-hosp-marker",
+    className: "burnroute-hosp-marker",
     html: `
       <div style="position:relative;width:28px;height:36px;">
         <div style="

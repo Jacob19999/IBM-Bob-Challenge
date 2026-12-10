@@ -7,7 +7,7 @@ import type {
   FocusGraphPayload,
   VerificationReceipt,
 } from "@triaggent/clinical-rag/types";
-import { Badge, Card, SectionLabel } from "../components/ui";
+import { Badge, Card, LayersIcon, ListIcon, SectionLabel } from "../components/ui";
 
 const COLUMN_TITLES: Record<0 | 1 | 2 | 3 | 4, string> = {
   0: "1. Patient Findings",
@@ -42,6 +42,7 @@ export function ProtocolGraphView({
   const [selectedEdge, setSelectedEdge] = useState<FocusGraphEdge | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [withheldOpen, setWithheldOpen] = useState(true);
+  const [mobileView, setMobileView] = useState<"list" | "graph">("list");
 
   const visibleEdges = useMemo(() => {
     if (filter === "all") return focusGraph.edges;
@@ -101,7 +102,29 @@ export function ProtocolGraphView({
               <span className="font-mono text-ink-700">{receipt.snapshotId}</span>. Click any node or edge to trace citations.
             </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="mr-1 inline-flex rounded-full border border-ink-200 bg-canvas-50 p-0.5 md:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileView("list")}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                  mobileView === "list" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"
+                }`}
+              >
+                <ListIcon className="h-3 w-3" />
+                <span>Step list</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileView("graph")}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                  mobileView === "graph" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"
+                }`}
+              >
+                <LayersIcon className="h-3 w-3" />
+                <span>5-col graph</span>
+              </button>
+            </div>
             {(
               [
                 ["all", "All links"],
@@ -127,7 +150,52 @@ export function ProtocolGraphView({
           </div>
         </div>
 
-        <div className="mt-4 overflow-x-auto rounded-clinical border border-ink-100 bg-canvas-50/70 p-2">
+        {/* Mobile Step List View (easy to tap with one hand on phones) */}
+        {mobileView === "list" && (
+          <div className="mt-4 space-y-3 md:hidden">
+            {([0, 1, 2, 3, 4] as const).map((col) => {
+              const colNodes = nodePositions.byCol[col] ?? [];
+              if (colNodes.length === 0) return null;
+              return (
+                <div key={col} className="rounded-xl border border-ink-100 bg-canvas-50/70 p-3">
+                  <div className="text-[10px] font-bold uppercase tracking-eyebrow text-ink-500">
+                    {COLUMN_TITLES[col]}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {colNodes.map((node) => (
+                      <button
+                        key={node.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedNodeId(selectedNodeId === node.id ? null : node.id);
+                          setSelectedEdge(null);
+                          if (node.sourceNum) onOpenSource(node.sourceNum);
+                        }}
+                        className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-semibold ${NODE_STYLE[node.kind]}`}
+                      >
+                        <span>{node.label}</span>
+                        {node.sourceNum && (
+                          <span className="ml-1.5 font-mono text-[10px] opacity-75">
+                            [{node.sourceNum}]
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div
+          className={`mt-4 overflow-x-auto rounded-clinical border border-ink-100 bg-canvas-50/70 p-2 ${
+            mobileView === "list" ? "hidden md:block" : "block"
+          }`}
+        >
+          <div className="mb-1 text-[10px] font-semibold text-ink-400 md:hidden">
+            Swipe horizontally to explore all 5 graph columns →
+          </div>
           <div className="relative min-w-[960px]" style={{ height: `${nodePositions.svgHeight}px` }}>
             {/* Column Headers */}
             {([0, 1, 2, 3, 4] as const).map((col) => (

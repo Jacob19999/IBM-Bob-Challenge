@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, IBM_Plex_Sans } from "next/font/google";
+import { AppExperienceProvider } from "./components/AppExperienceProvider";
 import "./globals.css";
 
 // Typography — Inter for UI body, IBM Plex Sans for display/numerics.
@@ -20,16 +21,21 @@ const plex = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Triaggent — clinical command interface",
+  title: "BurnRoute — Clinical Command Interface",
   description:
-    "Autonomous burn-care referral agent. Ranks regional burn centers by ABA criteria, live capacity, and transport time.",
+    "Burn-care transfer routing and fail-closed clinical stabilization copilot. Ranks regional burn centers by ABA criteria, live capacity, and transport time.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0B1B2D",
 };
 
 // Clerk shell lives in a sibling module (./clerk-shell.tsx) that is imported
 // dynamically — this keeps @clerk/nextjs out of the bundle entirely when
 // NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY is absent (demo mode).
-// The previous attempt top-level-imported Clerk and Next 404'd at runtime
-// because Clerk v7 throws on missing keys even before its components render.
 const CLERK_ENABLED = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -37,14 +43,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (!CLERK_ENABLED) {
     return (
       <html lang="en" className={`${inter.variable} ${plex.variable}`}>
-        <body className={bodyClass}>{children}</body>
+        <body className={bodyClass}>
+          <AppExperienceProvider>{children}</AppExperienceProvider>
+        </body>
       </html>
     );
   }
   const { ClerkShell } = await import("./clerk-shell");
   return (
     <ClerkShell htmlClassName={`${inter.variable} ${plex.variable}`} bodyClassName={bodyClass}>
-      {children}
+      <AppExperienceProvider>{children}</AppExperienceProvider>
     </ClerkShell>
   );
 }

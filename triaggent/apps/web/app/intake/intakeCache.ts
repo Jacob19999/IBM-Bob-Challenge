@@ -16,7 +16,8 @@
 // existing demo flow runs Clerk-less. If a shared kiosk ever lands we can
 // add user-scoped keys without changing call-sites (the key lives here).
 
-const CACHE_KEY = "triaggent:intake:cache:v1";
+const CACHE_KEY = "burnroute:intake:cache:v1";
+const LEGACY_CACHE_KEY = "triaggent:intake:cache:v1";
 const CACHE_VERSION = 1;
 
 // Matches the shape Results / RankedCandidate consume. Kept structural /
@@ -71,7 +72,9 @@ export interface IntakeCachePayload {
 export function loadIntakeCache(): IntakeCachePayload | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(CACHE_KEY);
+    const raw =
+      window.localStorage.getItem(CACHE_KEY) ??
+      window.localStorage.getItem(LEGACY_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as IntakeCachePayload;
     if (!parsed || parsed.version !== CACHE_VERSION) return null;
@@ -101,6 +104,7 @@ export function clearIntakeCache(): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(CACHE_KEY);
+    window.localStorage.removeItem(LEGACY_CACHE_KEY);
   } catch {
     /* noop */
   }

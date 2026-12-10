@@ -14,7 +14,7 @@ L.Icon.Default.mergeOptions({
 });
 
 const patientIcon = L.divIcon({
-  className: "triaggent-pt-marker",
+  className: "burnroute-pt-marker",
   html: `<div style="background:#c2410c;color:white;border-radius:9999px;padding:3px 7px;font-size:10px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.3);white-space:nowrap;">Patient</div>`,
   iconSize: [56, 20],
   iconAnchor: [28, 10],
