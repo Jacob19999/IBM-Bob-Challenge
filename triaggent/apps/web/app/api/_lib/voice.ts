@@ -1,11 +1,13 @@
 // Server-only module (imported exclusively by route handlers).
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { hasGraniteKey } from "@triaggent/shared";
 
 // Server-only voice helpers for the Vercel-native routes. Every function
 // degrades cleanly when its optional key is missing (never throws for that).
 
 const ELEVENLABS_BASE = "https://api.elevenlabs.io/v1";
 const RETELL_BASE = "https://api.retellai.com";
+const CAPACITY_SCRIPT_VERSION = "capacity-v2";
 
 export interface SpeechResult {
   ttsProvider: "elevenlabs" | "browser_speech_synthesis";
@@ -13,8 +15,74 @@ export interface SpeechResult {
   mimeType: "audio/mpeg" | null;
 }
 
+export interface VoiceCapabilities {
+  livePhoneCapacity: boolean;
+  livePhonePrenotif: boolean;
+  elevenLabsTts: boolean;
+  graniteLlm: boolean;
+  defaultOverrideConfigured: boolean;
+}
+
+/**
+ * Normalize US/international phone input into E.164 format (`+1XXXXXXXXXX` or `+<country><number>`).
+ * Returns null if the input is empty or invalid.
+ */
+export function normalizePhoneNumber(raw?: string | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const hasLeadingPlus = trimmed.startsWith("+");
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return null;
+
+  let e164: string;
+  if (hasLeadingPlus) {
+    e164 = `+${digits}`;
+  } else if (digits.length === 10) {
+    e164 = `+1${digits}`;
+  } else if (digits.length === 11 && digits.startsWith("1")) {
+    e164 = `+${digits}`;
+  } else if (digits.length >= 10 && digits.length <= 15) {
+    e164 = `+${digits}`;
+  } else {
+    return null;
+  }
+
+  return /^\+[1-9]\d{9,14}$/.test(e164) ? e164 : null;
+}
+
+/** Mask an E.164 phone number for safe UI/audit display, e.g. `+1 (•••) •••-4821`. */
+export function maskPhone(e164: string): string {
+  const digits = e164.replace(/\D/g, "");
+  const last4 = digits.slice(-4);
+  if (e164.startsWith("+1") && digits.length === 11) {
+    return `+1 (•••) •••-${last4}`;
+  }
+  return `+${digits.slice(0, Math.max(1, digits.length - 4)).replace(/\d/g, "•")}${last4}`;
+}
+
 export function hasElevenLabs(): boolean {
   return Boolean(process.env.ELEVENLABS_API_KEY?.trim() && process.env.ELEVENLABS_VOICE_ID?.trim());
+}
+
+export function retellCapacityConfig(): { apiKey: string; agentId: string; fromNumber: string } | null {
+  const apiKey = process.env.RETELL_API_KEY?.trim();
+  const agentId = process.env.RETELL_AGENT_ID?.trim();
+  const fromNumber = process.env.RETELL_FROM_NUMBER?.trim();
+  if (!apiKey || !agentId || !fromNumber) return null;
+  return { apiKey, agentId, fromNumber };
+}
+
+export function getVoiceCapabilities(): VoiceCapabilities {
+  return {
+    livePhoneCapacity: Boolean(retellCapacityConfig()),
+    livePhonePrenotif: Boolean(retellPrenotifConfig()),
+    elevenLabsTts: hasElevenLabs(),
+    graniteLlm: hasGraniteKey(),
+    defaultOverrideConfigured: Boolean(
+      process.env.RETELL_DEMO_OVERRIDE_TO?.trim() || process.env.RETELL_DEMO_OVERRIDE_TO_DEV?.trim(),
+    ),
+  };
 }
 
 /** ElevenLabs MP3 (eleven_turbo_v2_5) or a browser speechSynthesis fallback signal. */
@@ -55,6 +123,47 @@ export function retellPrenotifConfig(): { apiKey: string; agentId: string; fromN
   // Never reuse the capacity-cascade agent for pre-notification.
   if (agentId === process.env.RETELL_AGENT_ID?.trim()) return null;
   return { apiKey, agentId, fromNumber };
+}
+
+export async function placeRetellCapacityCall(input: {
+  apiKey: string;
+  agentId: string;
+  fromNumber: string;
+  toNumber: string;
+  caseSummary?: string;
+  metadata: {
+    case_id: string;
+    hospital_id: string;
+    hospital_name: string;
+    script_version?: string;
+  };
+}): Promise<{ call_id: string; call_status?: string }> {
+  const scriptVersion = input.metadata.script_version ?? CAPACITY_SCRIPT_VERSION;
+  const res = await fetch(`${RETELL_BASE}/v2/create-phone-call`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${input.apiKey}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      from_number: input.fromNumber,
+      to_number: input.toNumber,
+      override_agent_id: input.agentId,
+      metadata: {
+        ...input.metadata,
+        call_type: "capacity",
+        script_version: scriptVersion,
+      },
+      retell_llm_dynamic_variables: {
+        hospital_name: input.metadata.hospital_name,
+        case_id: input.metadata.case_id,
+        case_summary: input.caseSummary ?? "Incoming burn transfer check",
+      },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    const err = await res.text().catch(() => "");
+    throw new Error(`retell create-phone-call ${res.status}${err ? `: ${err.slice(0, 160)}` : ""}`);
+  }
+  return (await res.json()) as { call_id: string; call_status?: string };
 }
 
 export async function placeRetellPhoneCall(input: {

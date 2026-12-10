@@ -48,6 +48,7 @@ const InputSchema = z.object({
   transportMode: z.enum(["ground", "air"]),
   referringHospitalName: z.string().trim().min(1).max(120).optional(),
   clientEnv: z.enum(["production", "preview", "development"]).optional(),
+  judgePhone: z.string().max(32).optional(),
   patients: z.array(CohortPatientSchema).min(1).max(50).optional(),
   sceneTotalPatients: z.number().int().positive().max(50).optional(),
   // Optional verified RAG handoff summary (see sanitizeRagSummaryStructural).
@@ -93,10 +94,12 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   // the developer's cell, not a real coordinator. Mirrors capacity-refresh.
   const devOverride = process.env.RETELL_DEMO_OVERRIDE_TO_DEV || null;
   const prodOverride = process.env.RETELL_DEMO_OVERRIDE_TO || null;
+  const normalizedJudge = input.judgePhone?.trim() ? input.judgePhone.trim() : null;
   const demoOverrideTarget =
-    input.clientEnv === "production" ? prodOverride :
+    normalizedJudge ??
+    (input.clientEnv === "production" ? prodOverride :
     input.clientEnv === "preview" || input.clientEnv === "development" ? (devOverride ?? prodOverride) :
-    prodOverride;
+    prodOverride);
 
   // Always hydrate the hospital row for metadata.transfer_protocol (used by
   // the script builder below) even when the demo override wins on phone

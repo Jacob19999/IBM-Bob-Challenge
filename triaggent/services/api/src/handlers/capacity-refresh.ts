@@ -16,6 +16,7 @@ const InputSchema = z.object({
   // Vercel env that issued this request. Selects between the dev and prod
   // demo-override numbers so the right developer's cell rings during testing.
   clientEnv: z.enum(["production", "preview", "development"]).optional(),
+  judgePhone: z.string().max(32).optional(),
 });
 
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
@@ -25,7 +26,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   const parsed = InputSchema.safeParse(payload);
   if (!parsed.success) return bad(422, "validation failed", parsed.error.flatten());
 
-  const { caseId, hospitalIds, clientEnv } = parsed.data;
+  const { caseId, hospitalIds, clientEnv, judgePhone } = parsed.data;
   logger.appendKeys({ caseId, handler: "capacity-refresh" });
   logger.info("capacity_refresh_start", { hospitals: hospitalIds.length, clientEnv: clientEnv ?? "unknown" });
 
@@ -44,10 +45,12 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   // isn't populated, keeping existing single-env setups working.
   const devOverride = process.env.RETELL_DEMO_OVERRIDE_TO_DEV || null;
   const prodOverride = process.env.RETELL_DEMO_OVERRIDE_TO || null;
+  const normalizedJudge = judgePhone?.trim() ? judgePhone.trim() : null;
   const demoOverrideTarget =
-    clientEnv === "production" ? prodOverride :
+    normalizedJudge ??
+    (clientEnv === "production" ? prodOverride :
     clientEnv === "preview" || clientEnv === "development" ? (devOverride ?? prodOverride) :
-    prodOverride;
+    prodOverride);
 
   const results = await Promise.all(
     hospitals.map(async (h) => {

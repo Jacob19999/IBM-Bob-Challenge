@@ -8,6 +8,7 @@ import { CompassIcon, LayersIcon } from "./ui";
 const DESKTOP_LINKS = [
   { href: "/" as const, label: "Home" },
   { href: "/intake" as const, label: "Emergency Triage" },
+  { href: "/calls" as const, label: "Call Simulator" },
   { href: "/knowledge" as const, label: "Knowledge Explorer" },
   { href: "/methodology" as const, label: "Documentation" },
   { href: "/admin" as const, label: "Regional Ops" },

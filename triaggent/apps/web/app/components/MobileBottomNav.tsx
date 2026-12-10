@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ActivityIcon, BookOpenIcon, FlameIcon, HomeIcon } from "./ui";
+import { ActivityIcon, BookOpenIcon, FlameIcon, HomeIcon, PhoneIcon } from "./ui";
 
 const NAV_ITEMS = [
   { href: "/" as const, label: "Home", Icon: HomeIcon },
   { href: "/intake" as const, label: "Triage", Icon: FlameIcon },
+  { href: "/calls" as const, label: "Calls", Icon: PhoneIcon },
   { href: "/methodology" as const, label: "Docs", Icon: BookOpenIcon },
   { href: "/admin" as const, label: "Ops", Icon: ActivityIcon },
 ];
@@ -30,7 +31,7 @@ export function MobileBottomNav() {
       className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 backdrop-blur-md md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <div className="mx-auto grid max-w-md grid-cols-4">
+      <div className="mx-auto grid max-w-md grid-cols-5">
         {NAV_ITEMS.map(({ href, label, Icon }) => {
           const active =
             href === "/"

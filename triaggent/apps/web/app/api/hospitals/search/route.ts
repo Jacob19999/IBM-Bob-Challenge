@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { supabaseService } from "@triaggent/shared";
+import { hasSupabaseServiceConfig, OFFLINE_MN_HOSPITALS } from "@triaggent/capability-registry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // Lightweight hospital search for intake autocomplete. Intended for the
-// "Transferring facility" field in the MN transfer packet — we want the
+// "Transferring facility" field in the transfer paperwork packet — we want the
 // clinician to type a few characters of the sending ED's name (or city)
 // and get back id, display name, city/state, and phone so the contact
 // row can auto-populate.
@@ -15,6 +16,22 @@ export const dynamic = "force-dynamic";
 
 const DEFAULT_LIMIT = 8;
 const MAX_LIMIT = 25;
+
+function searchOfflineHospitals(q: string, state: string, limit: number) {
+  const ql = q.toLowerCase();
+  return OFFLINE_MN_HOSPITALS.filter((h) => {
+    if (state && h.state.toUpperCase() !== state) return false;
+    return h.name.toLowerCase().includes(ql) || h.city.toLowerCase().includes(ql);
+  })
+    .slice(0, limit)
+    .map((h) => ({
+      id: h.hospitalId,
+      name: h.name,
+      city: h.city,
+      state: h.state,
+      phone: null as string | null,
+    }));
+}
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -27,37 +44,42 @@ export async function GET(req: Request) {
     return NextResponse.json({ results: [] });
   }
 
-  const db = supabaseService();
-  let query = db
-    .from("hospitals")
-    .select("id, name, city, state, phone")
-    .limit(limit);
-
-  // ilike is supported by Postgres's pg_trgm index (hospitals_name_trgm)
-  // for prefix/contains searches; combine name OR city so a clinician can
-  // type either "St. Luke's" or "Duluth" and get the ED.
-  const safe = q.replace(/[%_]/g, (c) => `\\${c}`);
-  query = query.or(`name.ilike.%${safe}%,city.ilike.%${safe}%`);
-
-  if (state) {
-    query = query.eq("state", state);
+  if (!hasSupabaseServiceConfig()) {
+    return NextResponse.json({ results: searchOfflineHospitals(q, state, limit) });
   }
 
-  const { data, error } = await query;
-  if (error) {
-    return NextResponse.json(
-      { error: "search_failed", message: error.message },
-      { status: 500 },
-    );
-  }
+  try {
+    const db = supabaseService();
+    let query = db
+      .from("hospitals")
+      .select("id, name, city, state, phone")
+      .limit(limit);
 
-  return NextResponse.json({
-    results: (data ?? []).map((h) => ({
-      id: h.id,
-      name: h.name,
-      city: h.city ?? null,
-      state: h.state ?? null,
-      phone: h.phone ?? null,
-    })),
-  });
+    // ilike is supported by Postgres's pg_trgm index (hospitals_name_trgm)
+    // for prefix/contains searches; combine name OR city so a clinician can
+    // type either "St. Luke's" or "Duluth" and get the ED.
+    const safe = q.replace(/[%_]/g, (c) => `\\${c}`);
+    query = query.or(`name.ilike.%${safe}%,city.ilike.%${safe}%`);
+
+    if (state) {
+      query = query.eq("state", state);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return NextResponse.json({ results: searchOfflineHospitals(q, state, limit) });
+    }
+
+    return NextResponse.json({
+      results: (data ?? []).map((h) => ({
+        id: h.id,
+        name: h.name,
+        city: h.city ?? null,
+        state: h.state ?? null,
+        phone: h.phone ?? null,
+      })),
+    });
+  } catch {
+    return NextResponse.json({ results: searchOfflineHospitals(q, state, limit) });
+  }
 }

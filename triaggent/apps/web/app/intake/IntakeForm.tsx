@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useMemo, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { resolveZip, splitZipEntry, type SplitZipOption } from "@triaggent/shared/geocode";
 import { deriveAirState } from "@triaggent/shared/air-state";
 import {
@@ -17,10 +18,25 @@ import {
 } from "@triaggent/shared";
 import type { ClinicalTriageBundle } from "@triaggent/clinical-rag/types";
 import { MnTransferModal } from "./MnTransferModal";
+import { getTemplateById, recommendTemplateForHospital } from "./transferTemplates";
 import { DemoPresetStrip, ExtendedClinicalFields } from "./ExtendedClinicalFields";
 import { DEMO_PRESETS, type DemoPreset } from "./demoPresets";
 import { TriageCommandTabs } from "./TriageCommandTabs";
 import { loadIntakeCache, saveIntakeCache, clearIntakeCache } from "./intakeCache";
+import {
+  HospitalCallModal,
+  type HospitalCallType,
+  type PrenotifCompletePayload,
+  type SimulatedCallTurnPayload,
+  type SimulatedCapacityUpdatePayload,
+} from "../components/HospitalCallModal";
+import {
+  loadCallDeliveryMode,
+  loadJudgePhone,
+  saveCallDeliveryMode,
+  saveJudgePhone,
+  type CallDeliveryMode,
+} from "../components/speech";
 import {
   Card,
   Button,
@@ -500,6 +516,20 @@ export function IntakeForm() {
   const [transferBusy, setTransferBusy] = useState(false);
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
+  const [callDeliveryMode, setCallDeliveryMode] = useState<CallDeliveryMode>("simulate_web");
+  const [judgePhone, setJudgePhone] = useState("");
+  const [activeCallModal, setActiveCallModal] = useState<{
+    callType: HospitalCallType;
+    hospital: RankedCandidate;
+  } | null>(null);
+  const [prenotifByHospitalId, setPrenotifByHospitalId] = useState<
+    Record<string, PrenotifCompletePayload>
+  >({});
+
+  useEffect(() => {
+    setCallDeliveryMode(loadCallDeliveryMode());
+    setJudgePhone(loadJudgePhone());
+  }, []);
 
   // Persistence — hydrate cached intake state on first mount so a page
   // refresh (or a forced re-login that kicks the user back to /intake)
@@ -766,6 +796,8 @@ export function IntakeForm() {
     setConfirmError(null);
     setError(null);
     setGeoError(null);
+    setActiveCallModal(null);
+    setPrenotifByHospitalId({});
     setCacheSavedAt(null);
     clearIntakeCache();
     if (typeof window !== "undefined") {
@@ -798,6 +830,45 @@ export function IntakeForm() {
     return { address: "" };
   }
 
+  const handleCapacityUpdate = useCallback((update: SimulatedCapacityUpdatePayload) => {
+    setResult((prev) => {
+      if (!prev) return prev;
+      const pcount = prev.patientCount ?? 1;
+      const nextCandidates = prev.candidates.map((c) => {
+        if (c.hospitalId !== update.hospitalId) return c;
+        const sufficient = update.bedsAvailable >= pcount;
+        return {
+          ...c,
+          capacityAvailable: update.available,
+          capacityConfidence: update.confidence,
+          bedsAvailable: update.bedsAvailable,
+          bedsSufficient: sufficient,
+          capacitySource: "retell",
+          capacityObservedAt: update.observedAt,
+          capacityCallState: "resolved" as const,
+          callToConfirm: false,
+        };
+      });
+      const top3Beds = nextCandidates
+        .slice(0, 3)
+        .reduce((sum, c) => sum + (c.bedsAvailable ?? 0), 0);
+      const cohortFitsTop1 = nextCandidates[0]?.bedsSufficient === true;
+      return {
+        ...prev,
+        candidates: nextCandidates,
+        ...(prev.cohortSummary
+          ? {
+              cohortSummary: {
+                ...prev.cohortSummary,
+                cohortFitsTop1,
+                top3CombinedBeds: top3Beds,
+              },
+            }
+          : {}),
+      };
+    });
+  }, []);
+
   // Polls /capacity every 4s, up to 90s, merging fresh signals into the
   // candidates. Stops early when every awaiting hospital is resolved or
   // the stopHandle is tripped (e.g. user submits a new case).
@@ -805,11 +876,12 @@ export function IntakeForm() {
     const started = Date.now();
     const DEADLINE_MS = 90_000;
     const INTERVAL_MS = 4_000;
+    const capacityEndpoint = apiBase ? `${apiBase}/capacity` : "/api/capacity";
     const tick = async () => {
       if (stopHandle.stop) return;
       if (Date.now() - started > DEADLINE_MS) return;
       try {
-        const res = await fetch(`${apiBase}/capacity?hospitalIds=${encodeURIComponent(hospitalIds.join(","))}`);
+        const res = await fetch(`${capacityEndpoint}?hospitalIds=${encodeURIComponent(hospitalIds.join(","))}`);
         const json = (await res.json()) as { signals?: Array<{ hospital_id: string; available?: string; source?: string; beds_available?: number | null; confidence?: number; observed_at?: string }> };
         if (stopHandle.stop) return;
         const byHid = new Map((json.signals ?? []).map((s) => [s.hospital_id, s]));
@@ -938,11 +1010,18 @@ export function IntakeForm() {
     if (patients) body.patients = patients;
     setCaseSnapshot({
       ageYears: templateProfile.ageYears,
+      weightKg: templateProfile.weightKg,
       tbsaPercent: templateProfile.tbsaPercent,
       mechanism: templateProfile.mechanism,
       additionalMechanisms: templateProfile.additionalMechanisms,
       inhalationInjury: templateProfile.inhalationInjury,
       comorbidities: templateProfile.comorbidities,
+      burnDepth,
+      burnRegions,
+      electricalVoltage,
+      inhalationSigns,
+      chemicalAgent: chemicalAgent.trim() || undefined,
+      notes: notes.trim() || undefined,
       patientLocation: body.patientLocation as Record<string, unknown>,
       patientCount: pcount,
       patients,
@@ -960,12 +1039,11 @@ export function IntakeForm() {
         return;
       }
       const rec = data as RoutingRecommendation;
-      // Pre-mark hospitals that triggered the call-to-confirm path so the
-      // badge renders as "Calling…" immediately rather than flashing amber
-      // then transitioning. Actual state updates arrive via polling below.
+      // Only mark as "calling" on initial load when the automatic Lambda cascade
+      // is active; otherwise leave as "idle" so "Check beds (Call)" is ready.
       rec.candidates = rec.candidates.map((c) => ({
         ...c,
-        capacityCallState: c.callToConfirm ? "calling" : "resolved",
+        capacityCallState: c.callToConfirm ? (apiBase ? "calling" : "idle") : "resolved",
       }));
       setResult(rec);
       setTimeout(() => document.getElementById("burnroute-results")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
@@ -1706,6 +1784,19 @@ export function IntakeForm() {
           transferBusy={transferBusy}
           confirmError={confirmError}
           cachedAt={cacheSavedAt}
+          callDeliveryMode={callDeliveryMode}
+          judgePhone={judgePhone}
+          prenotifByHospitalId={prenotifByHospitalId}
+          onCallSettingsChange={(m, p) => {
+            setCallDeliveryMode(m);
+            saveCallDeliveryMode(m);
+            setJudgePhone(p);
+            saveJudgePhone(p);
+          }}
+          onOpenCallModal={(callType, hospital) => setActiveCallModal({ callType, hospital })}
+          onPrenotifComplete={(hospitalId, payload) =>
+            setPrenotifByHospitalId((prev) => ({ ...prev, [hospitalId]: payload }))
+          }
           onConfirm={confirmPlan}
           onTransfer={markTransferred}
           onBeginMnTransfer={(c) => setMnModalFor(c)}
@@ -1713,14 +1804,70 @@ export function IntakeForm() {
         />
       )}
 
+      {activeCallModal && result && caseSnapshot && (
+        <HospitalCallModal
+          open={Boolean(activeCallModal)}
+          onClose={() => setActiveCallModal(null)}
+          callType={activeCallModal.callType}
+          hospital={{
+            id: activeCallModal.hospital.hospitalId,
+            name: activeCallModal.hospital.name,
+            city: activeCallModal.hospital.city,
+            state: activeCallModal.hospital.state,
+            transportMinutes: activeCallModal.hospital.transportMinutes,
+            transportMode: activeCallModal.hospital.transportMode,
+            transferProtocol: activeCallModal.hospital.transferProtocol,
+          }}
+          caseId={result.caseId}
+          caseFields={{
+            ageYears: caseSnapshot.ageYears,
+            tbsaPercent: caseSnapshot.tbsaPercent,
+            mechanism: caseSnapshot.mechanism as Mechanism,
+            additionalMechanisms: caseSnapshot.additionalMechanisms as Mechanism[],
+            inhalationInjury: caseSnapshot.inhalationInjury,
+          }}
+          triageBundle={triage}
+          patientCount={result.patientCount ?? 1}
+          initialDeliveryMode={callDeliveryMode}
+          initialJudgePhone={judgePhone}
+          onDeliverySettingsChange={(m, p) => {
+            setCallDeliveryMode(m);
+            saveCallDeliveryMode(m);
+            setJudgePhone(p);
+            saveJudgePhone(p);
+          }}
+          onCapacityUpdate={handleCapacityUpdate}
+          onPrenotifComplete={(payload) =>
+            setPrenotifByHospitalId((prev) => ({
+              ...prev,
+              [activeCallModal.hospital.hospitalId]: payload,
+            }))
+          }
+        />
+      )}
+
       {mnModalFor && caseSnapshot && result && (
         <MnTransferModal
-          caseCtx={{ caseId: result.caseId, ...caseSnapshot }}
+          caseCtx={{
+            caseId: result.caseId,
+            ...caseSnapshot,
+            fluidRateMlHr:
+              triage?.fluidReceipt.status === "verified_computed"
+                ? triage.fluidReceipt.first8hRateMlHr
+                : undefined,
+            fluidFormula:
+              triage?.fluidReceipt.status === "verified_computed"
+                ? triage.fluidReceipt.formulaName
+                : undefined,
+            transportMode: mnModalFor.transportMode,
+            transportMinutes: mnModalFor.transportMinutes,
+          }}
           hospital={{
             hospitalId: mnModalFor.hospitalId,
             name: mnModalFor.name,
             city: mnModalFor.city,
             state: mnModalFor.state,
+            transferProtocol: mnModalFor.transferProtocol,
           }}
           apiBase={
             process.env.NEXT_PUBLIC_TRIAGGENT_API
@@ -1736,11 +1883,18 @@ export function IntakeForm() {
 
 interface CaseSnapshot {
   ageYears: number;
+  weightKg?: number;
   tbsaPercent: number;
   mechanism: string;
   additionalMechanisms: string[];
   inhalationInjury: boolean;
   comorbidities: string[];
+  burnDepth?: string;
+  burnRegions?: string[];
+  electricalVoltage?: string;
+  inhalationSigns?: string[];
+  chemicalAgent?: string;
+  notes?: string;
   patientLocation: Record<string, unknown>;
   patientCount: number;
   // Full per-patient cohort when patientCount > 1. Undefined for single-
@@ -1924,6 +2078,9 @@ function CohortAssignments({
   allAssigned,
   distinctHospitals,
   confirmed,
+  callDeliveryMode,
+  judgePhone,
+  onInspectCall,
 }: {
   assignments: PatientAssignmentView[];
   candidates: RankedCandidate[];
@@ -1933,10 +2090,23 @@ function CohortAssignments({
   allAssigned?: boolean;
   distinctHospitals?: number;
   confirmed: boolean;
+  callDeliveryMode: CallDeliveryMode;
+  judgePhone: string;
+  onInspectCall: (hospital: RankedCandidate) => void;
 }) {
   type HospitalPrenotifState = "idle" | "sending" | "sent" | "error";
   const [prenotifByHospital, setPrenotifByHospital] = useState<
-    Record<string, { state: HospitalPrenotifState; error?: string; retellCallId?: string }>
+    Record<
+      string,
+      {
+        state: HospitalPrenotifState;
+        error?: string;
+        retellCallId?: string;
+        coordinatorName?: string;
+        outcome?: string;
+        turns?: SimulatedCallTurnPayload[];
+      }
+    >
   >({});
   const [prenotifBusy, setPrenotifBusy] = useState(false);
 
@@ -1961,11 +2131,12 @@ function CohortAssignments({
   const sceneTotal = assignments.length;
 
   const sendAllPrenotifs = useCallback(async () => {
-    if (!apiBase) return;
     setPrenotifBusy(true);
     const initial: Record<string, { state: HospitalPrenotifState }> = {};
     for (const g of groups) initial[g.hospitalId] = { state: "sending" };
     setPrenotifByHospital(initial);
+
+    const endpoint = apiBase ? `${apiBase}/prenotify` : "/api/voice/prenotify";
 
     // Fire all calls in parallel so a slow receiving hospital doesn't
     // block pre-notification to the rest of the cohort.
@@ -1978,6 +2149,7 @@ function CohortAssignments({
           }));
           return;
         }
+        const firstP = g.patients[0]?.profile;
         try {
           const body = {
             caseId,
@@ -1986,6 +2158,15 @@ function CohortAssignments({
             transportMinutes: g.candidate.transportMinutes,
             transportMode: g.candidate.transportMode,
             clientEnv,
+            deliveryMode: callDeliveryMode,
+            judgePhone: callDeliveryMode === "dial_phone" ? judgePhone.trim() : undefined,
+            caseFields: {
+              ageYears: firstP?.ageYears ?? 34,
+              tbsaPercent: firstP?.tbsaPercent ?? 24,
+              mechanism: (firstP?.mechanism ?? "flame") as Mechanism,
+              additionalMechanisms: (firstP?.additionalMechanisms ?? []) as Mechanism[],
+              inhalationInjury: firstP?.inhalationInjury ?? false,
+            },
             patients: g.patients.map((a) => ({
               ageYears: a.profile.ageYears,
               tbsaPercent: a.profile.tbsaPercent,
@@ -1995,13 +2176,17 @@ function CohortAssignments({
             })),
             sceneTotalPatients: sceneTotal,
           };
-          const res = await fetch(`${apiBase}/prenotify`, {
+          const res = await fetch(endpoint, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(body),
           });
           const data = (await res.json()) as {
             retellCallId?: string;
+            callLogId?: string;
+            simulatedOutcome?: string;
+            coordinator?: { name: string; role: string };
+            turns?: SimulatedCallTurnPayload[];
             error?: string;
             message?: string;
           };
@@ -2017,7 +2202,13 @@ function CohortAssignments({
           }
           setPrenotifByHospital((prev) => ({
             ...prev,
-            [g.hospitalId]: { state: "sent", retellCallId: data.retellCallId },
+            [g.hospitalId]: {
+              state: "sent",
+              retellCallId: data.retellCallId ?? data.callLogId,
+              coordinatorName: data.coordinator?.name,
+              outcome: data.simulatedOutcome,
+              turns: data.turns,
+            },
           }));
         } catch (err) {
           setPrenotifByHospital((prev) => ({
@@ -2028,9 +2219,9 @@ function CohortAssignments({
       }),
     );
     setPrenotifBusy(false);
-  }, [apiBase, caseId, clientEnv, groups, sceneTotal]);
+  }, [apiBase, caseId, clientEnv, groups, sceneTotal, callDeliveryMode, judgePhone]);
 
-  const canSend = apiBase && confirmed && groups.length > 0 && !prenotifBusy;
+  const canSend = confirmed && groups.length > 0 && !prenotifBusy;
   const anySent = Object.values(prenotifByHospital).some((s) => s.state === "sent");
 
   return (
@@ -2111,16 +2302,33 @@ function CohortAssignments({
                 )}
                 {hospStatus && hospStatus.state !== "idle" && (
                   <div
-                    className={`mt-1 text-[11px] ${hospStatus.state === "sent"
+                    className={`mt-1 flex flex-wrap items-center gap-2 text-[11px] ${hospStatus.state === "sent"
                       ? "text-go-700"
                       : hospStatus.state === "error"
                         ? "text-stop-700"
                         : "text-ink-500"
                       }`}
                   >
-                    {hospStatus.state === "sending" && "Pre-notification in progress…"}
-                    {hospStatus.state === "sent" && "Pre-notification placed"}
-                    {hospStatus.state === "error" && `Pre-notification failed: ${hospStatus.error ?? "unknown error"}`}
+                    <span>
+                      {hospStatus.state === "sending" && "Pre-notification in progress…"}
+                      {hospStatus.state === "sent" &&
+                        (hospStatus.coordinatorName
+                          ? `Pre-notification acknowledged by ${hospStatus.coordinatorName}`
+                          : "Pre-notification placed")}
+                      {hospStatus.state === "error" && `Pre-notification failed: ${hospStatus.error ?? "unknown error"}`}
+                    </span>
+                    {hospStatus.state === "sent" && a.hospitalId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cand = candidates.find((c) => c.hospitalId === a.hospitalId);
+                          if (cand) onInspectCall(cand);
+                        }}
+                        className="rounded border border-go-200 bg-go-50 px-1.5 py-0.5 text-[10px] font-semibold text-go-800 hover:bg-go-100"
+                      >
+                        Simulate / View call
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -2433,6 +2641,12 @@ interface ResultsProps {
   transferBusy: boolean;
   confirmError: string | null;
   cachedAt: string | null;
+  callDeliveryMode: CallDeliveryMode;
+  judgePhone: string;
+  prenotifByHospitalId: Record<string, PrenotifCompletePayload>;
+  onCallSettingsChange: (mode: CallDeliveryMode, phone: string) => void;
+  onOpenCallModal: (callType: HospitalCallType, hospital: RankedCandidate) => void;
+  onPrenotifComplete: (hospitalId: string, payload: PrenotifCompletePayload) => void;
   onConfirm: (hospitalId: string, mode: "ground" | "air") => void;
   onTransfer: () => void;
   onBeginMnTransfer: (c: RankedCandidate) => void;
@@ -2457,6 +2671,12 @@ function Results({
   transferBusy,
   confirmError,
   cachedAt,
+  callDeliveryMode,
+  judgePhone,
+  prenotifByHospitalId,
+  onCallSettingsChange,
+  onOpenCallModal,
+  onPrenotifComplete,
   onConfirm,
   onTransfer,
   onBeginMnTransfer,
@@ -2509,11 +2729,61 @@ function Results({
         </Card>
       )}
 
+      {/* Judge Calling & Bed Capacity Checkup Bar */}
+      <Card padding="sm" className="border border-ink-100 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <SectionLabel>Hospital Calling Mode</SectionLabel>
+            <div className="inline-flex rounded-lg border border-ink-100 bg-canvas-50 p-0.5 text-[12px]">
+              <button
+                type="button"
+                onClick={() => onCallSettingsChange("simulate_web", judgePhone)}
+                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                  callDeliveryMode === "simulate_web"
+                    ? "bg-ink-900 text-white shadow-sm"
+                    : "text-ink-600 hover:text-ink-900"
+                }`}
+              >
+                Website Call Simulator
+              </button>
+              <button
+                type="button"
+                onClick={() => onCallSettingsChange("dial_phone", judgePhone)}
+                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                  callDeliveryMode === "dial_phone"
+                    ? "bg-emergency-600 text-white shadow-sm"
+                    : "text-ink-600 hover:text-ink-900"
+                }`}
+              >
+                Call My Phone
+              </button>
+            </div>
+            {callDeliveryMode === "dial_phone" && (
+              <input
+                type="tel"
+                value={judgePhone}
+                onChange={(e) => onCallSettingsChange("dial_phone", e.target.value)}
+                placeholder="Judge phone (e.g. 612-555-0199)"
+                className="min-h-[34px] w-56 rounded-lg border border-ink-200 px-2.5 text-[12px] focus:border-emergency-400 focus:outline-none"
+              />
+            )}
+          </div>
+          <Link
+            href="/calls"
+            className="inline-flex items-center gap-1 rounded-full border border-ink-200 bg-canvas-50 px-3 py-1 text-[11px] font-semibold text-ink-700 hover:border-emergency-300 hover:bg-emergency-50/40"
+          >
+            <PhoneIcon className="h-3 w-3 text-emergency-600" />
+            Open Call Studio →
+          </Link>
+        </div>
+      </Card>
+
       {primary && (
         <PrimaryRecommendation
           candidate={primary}
           caseId={result.caseId}
           caseInput={caseInput}
+          triageBundle={triage}
           apiBase={apiBase}
           clientEnv={clientEnv}
           patientCount={result.patientCount ?? 1}
@@ -2523,6 +2793,11 @@ function Results({
           confirmedHospitalId={confirmedHospitalId}
           transferred={transferred}
           confirmBusy={confirmBusy}
+          callDeliveryMode={callDeliveryMode}
+          judgePhone={judgePhone}
+          externalPrenotif={prenotifByHospitalId[primary.hospitalId] ?? null}
+          onOpenCallModal={onOpenCallModal}
+          onPrenotifComplete={(p) => onPrenotifComplete(primary.hospitalId, p)}
           onConfirm={onConfirm}
           onBeginMnTransfer={onBeginMnTransfer}
         />
@@ -2538,6 +2813,9 @@ function Results({
           allAssigned={result.cohortSummary?.allAssigned}
           distinctHospitals={result.cohortSummary?.distinctHospitals}
           confirmed={Boolean(confirmedHospitalId)}
+          callDeliveryMode={callDeliveryMode}
+          judgePhone={judgePhone}
+          onInspectCall={(hosp) => onOpenCallModal("prenotify", hosp)}
         />
       )}
 
@@ -2569,6 +2847,7 @@ function Results({
               confirmedHospitalId={confirmedHospitalId}
               transferred={transferred}
               confirmBusy={confirmBusy}
+              onCheckCapacity={() => onOpenCallModal("capacity", c)}
               onConfirm={onConfirm}
               onBeginMnTransfer={onBeginMnTransfer}
             />
@@ -2628,6 +2907,7 @@ function Results({
         stagedTransfer={result.stagedTransfer}
         routingContent={routingContent}
         confirmedHospitalId={confirmedHospitalId}
+        onOpenTransferPaperwork={primary ? () => onBeginMnTransfer(primary) : undefined}
       />
 
       {confirmedHospitalId && !transferred && (
@@ -2683,6 +2963,7 @@ function PrimaryRecommendation({
   candidate: c,
   caseId,
   caseInput,
+  triageBundle,
   apiBase,
   clientEnv,
   patientCount,
@@ -2692,12 +2973,18 @@ function PrimaryRecommendation({
   confirmedHospitalId,
   transferred,
   confirmBusy,
+  callDeliveryMode,
+  judgePhone,
+  externalPrenotif,
+  onOpenCallModal,
+  onPrenotifComplete,
   onConfirm,
   onBeginMnTransfer,
 }: {
   candidate: RankedCandidate;
   caseId: string;
   caseInput: CaseSnapshot;
+  triageBundle: ClinicalTriageBundle | null;
   apiBase: string;
   clientEnv: "production" | "preview" | "development";
   patientCount: number;
@@ -2707,6 +2994,11 @@ function PrimaryRecommendation({
   confirmedHospitalId: string | null;
   transferred: boolean;
   confirmBusy: boolean;
+  callDeliveryMode: CallDeliveryMode;
+  judgePhone: string;
+  externalPrenotif: PrenotifCompletePayload | null;
+  onOpenCallModal: (callType: HospitalCallType, hospital: RankedCandidate) => void;
+  onPrenotifComplete: (payload: PrenotifCompletePayload) => void;
   onConfirm: (hospitalId: string, mode: "ground" | "air") => void;
   onBeginMnTransfer: (c: RankedCandidate) => void;
 }) {
@@ -2714,14 +3006,19 @@ function PrimaryRecommendation({
   const isConfirmed = confirmedHospitalId === c.hospitalId;
 
   // Pre-notification state. "idle" before click, "sending" during Retell call
-  // placement, "sent" after the Lambda returns a retell_call_id, "error" if
-  // something failed. Disabled until the physician confirms the plan — the
-  // server hits the case row to hydrate clinical fields, so jumping the gun
-  // and pre-notifying a hospital before confirmation is nonsensical.
+  // placement, "sent" after completion, "error" if something failed.
   const [prenotifState, setPrenotifState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [prenotifPreviewOpen, setPrenotifPreviewOpen] = useState(false);
-  const [prenotifResult, setPrenotifResult] = useState<{ retellCallId: string; sentAt: string; destinationKind: string } | null>(null);
+  const [prenotifResult, setPrenotifResult] = useState<PrenotifCompletePayload | null>(null);
   const [prenotifError, setPrenotifError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (externalPrenotif) {
+      setPrenotifResult(externalPrenotif);
+      setPrenotifState("sent");
+    }
+  }, [externalPrenotif]);
+
   const prenotifPreview = useMemo(
     () => buildPrenotifScript(
       {
@@ -2746,15 +3043,11 @@ function PrimaryRecommendation({
   );
 
   const sendPrenotif = useCallback(async () => {
-    if (!apiBase) {
-      setPrenotifError("API base not configured — NEXT_PUBLIC_TRIAGGENT_API missing");
-      setPrenotifState("error");
-      return;
-    }
     setPrenotifState("sending");
     setPrenotifError(null);
+    const endpoint = apiBase ? `${apiBase}/prenotify` : "/api/voice/prenotify";
     try {
-      const res = await fetch(`${apiBase}/prenotify`, {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -2764,25 +3057,65 @@ function PrimaryRecommendation({
           transportMinutes: c.transportMinutes,
           transportMode: mode,
           clientEnv,
+          deliveryMode: callDeliveryMode,
+          judgePhone: callDeliveryMode === "dial_phone" ? judgePhone.trim() : undefined,
+          caseFields: {
+            ageYears: caseInput.ageYears,
+            tbsaPercent: caseInput.tbsaPercent,
+            mechanism: caseInput.mechanism as Mechanism,
+            additionalMechanisms: caseInput.additionalMechanisms as Mechanism[],
+            inhalationInjury: caseInput.inhalationInjury,
+          },
+          transferProtocol: c.transferProtocol,
+          triageBundle: triageBundle ?? undefined,
         }),
       });
-      const data = await res.json() as { retellCallId?: string; sentAt?: string; destinationKind?: string; error?: string; message?: string };
+      const data = await res.json() as {
+        retellCallId?: string;
+        callLogId?: string;
+        sentAt?: string;
+        destinationKind?: string;
+        simulatedOutcome?: string;
+        coordinator?: { name: string; role: string };
+        turns?: SimulatedCallTurnPayload[];
+        error?: string;
+        message?: string;
+      };
       if (!res.ok) {
         setPrenotifError(data.message ?? data.error ?? `HTTP ${res.status}`);
         setPrenotifState("error");
         return;
       }
-      setPrenotifResult({
-        retellCallId: data.retellCallId ?? "unknown",
+      const payload: PrenotifCompletePayload = {
+        retellCallId: data.retellCallId ?? data.callLogId ?? "unknown",
         sentAt: data.sentAt ?? new Date().toISOString(),
-        destinationKind: data.destinationKind ?? "hospital",
-      });
+        destinationKind: data.destinationKind ?? "web_simulator",
+        outcome: data.simulatedOutcome,
+        coordinatorName: data.coordinator?.name,
+        turns: data.turns,
+      };
+      setPrenotifResult(payload);
       setPrenotifState("sent");
+      onPrenotifComplete(payload);
     } catch (err) {
       setPrenotifError(err instanceof Error ? err.message : String(err));
       setPrenotifState("error");
     }
-  }, [apiBase, caseId, c.hospitalId, c.name, c.transportMinutes, mode, clientEnv]);
+  }, [
+    apiBase,
+    caseId,
+    c.hospitalId,
+    c.name,
+    c.transportMinutes,
+    c.transferProtocol,
+    mode,
+    clientEnv,
+    callDeliveryMode,
+    judgePhone,
+    caseInput,
+    triageBundle,
+    onPrenotifComplete,
+  ]);
 
   const bd = c.transportBreakdown;
   const groundMinutes = bd?.groundMinutes ?? (c.transportMode === "ground" ? c.transportMinutes : null);
@@ -2853,7 +3186,11 @@ function PrimaryRecommendation({
           unavailable={airKnownUnavailable}
           breakdown={bd}
         />
-        <CapacityStat candidate={c} patientCount={patientCount} />
+        <CapacityStat
+          candidate={c}
+          patientCount={patientCount}
+          onCheckCapacity={() => onOpenCallModal("capacity", c)}
+        />
         <CapabilityScoreStat score={c.capabilityScore} />
       </div>
 
@@ -2970,16 +3307,15 @@ function PrimaryRecommendation({
             )}
           </div>
 
-          <ButtonLink
-            href={`tel:${/* placeholder — integrate with real transfer line */"1-800-000-0000"}`}
-            aria-label="Call transfer center (demo line)"
-            title="Demo placeholder transfer line"
+          <Button
+            type="button"
             variant="secondary"
             size="lg"
             leadingIcon={<PhoneIcon className="h-4 w-4" />}
+            onClick={() => onOpenCallModal("transfer_center", c)}
           >
             Call transfer center
-          </ButtonLink>
+          </Button>
           <Button
             type="button"
             variant="secondary"
@@ -3034,18 +3370,26 @@ function PrimaryRecommendation({
             “{prenotifPreview}”
           </blockquote>
           {prenotifState === "idle" && (
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="emergency"
                 size="md"
                 leadingIcon={<PhoneIcon className="h-4 w-4" />}
+                onClick={() => onOpenCallModal("prenotify", c)}
+              >
+                Open Live Pre-Notify Call
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
                 onClick={sendPrenotif}
               >
-                Send pre-notification
+                Quick Send
               </Button>
               <span className="text-[11px] text-ink-500">
-                The agent will disclose automation, play this audio, refuse clinical questions, and end.
+                Discloses automation, plays brief, deflects clinical questions, and logs acknowledgement.
               </span>
             </div>
           )}
@@ -3054,9 +3398,13 @@ function PrimaryRecommendation({
           )}
           {prenotifState === "sent" && prenotifResult && (
             <div className="mt-3 rounded-md border border-go-200 bg-go-50 p-3 text-[12px] text-go-800">
-              ✓ Pre-notification placed at {new Date(prenotifResult.sentAt).toLocaleTimeString()} ·{" "}
-              {prenotifResult.destinationKind === "demo_override" ? "demo target (dev phone)" : "hospital transfer line"} ·{" "}
-              call id <span className="font-mono">{prenotifResult.retellCallId.slice(0, 12)}…</span>
+              ✓ Pre-notification {prenotifResult.outcome === "prenotif_deflected" ? "acknowledged (clinical Q deflected)" : "placed"} at {new Date(prenotifResult.sentAt).toLocaleTimeString()} ·{" "}
+              {prenotifResult.coordinatorName
+                ? `answered by ${prenotifResult.coordinatorName}`
+                : prenotifResult.destinationKind === "demo_override" || prenotifResult.destinationKind === "judge_phone"
+                  ? "phone target"
+                  : "website simulator"}{" "}
+              · call id <span className="font-mono">{prenotifResult.retellCallId.slice(0, 12)}…</span>
             </div>
           )}
           {prenotifState === "error" && (
@@ -3074,8 +3422,8 @@ function PrimaryRecommendation({
         </div>
       )}
 
-      {/* MN transfer paperwork */}
-      {c.state?.toUpperCase() === "MN" && !transferred && (
+      {/* Transfer paperwork — auto-matches healthcare provider / regulatory packet */}
+      {!transferred && (
         <div className="mt-4 border-t border-ink-100 pt-4">
           <Button
             type="button"
@@ -3084,7 +3432,12 @@ function PrimaryRecommendation({
             onClick={() => onBeginMnTransfer(c)}
             trailingIcon={<ArrowRightIcon className="h-3.5 w-3.5" />}
           >
-            Begin transfer paperwork (MN form)
+            Transfer paperwork ({getTemplateById(recommendTemplateForHospital({
+              hospitalId: c.hospitalId,
+              name: c.name,
+              city: c.city,
+              state: c.state,
+            })).shortLabel})
           </Button>
         </div>
       )}
@@ -3344,7 +3697,15 @@ function BreakdownRow({
   );
 }
 
-function CapacityStat({ candidate: c, patientCount }: { candidate: RankedCandidate; patientCount: number }) {
+function CapacityStat({
+  candidate: c,
+  patientCount,
+  onCheckCapacity,
+}: {
+  candidate: RankedCandidate;
+  patientCount: number;
+  onCheckCapacity?: () => void;
+}) {
   // Confidence % and signal-source label are rendered for every state per
   // spec §3.3 — even "full" / "unknown" payloads still have a source
   // (typically "stale" or "unknown") that dispatchers want to see.
@@ -3352,6 +3713,19 @@ function CapacityStat({ candidate: c, patientCount }: { candidate: RankedCandida
   const sourceLabel = signalSourceLabel(c.capacitySource);
   const sourceKey = c.capacitySource;
   const observedAt = c.capacityObservedAt;
+  const checkBtn = onCheckCapacity ? (
+    <button
+      type="button"
+      onClick={onCheckCapacity}
+      className="mt-1.5 inline-flex items-center gap-1 self-start rounded-lg border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-700 hover:border-emergency-300 hover:bg-emergency-50/50 hover:text-emergency-800"
+    >
+      <PhoneIcon className="h-3 w-3 text-emergency-600" />
+      {typeof c.bedsAvailable === "number" || c.capacitySource === "retell"
+        ? "Re-check beds (Call)"
+        : "Check beds (Call)"}
+    </button>
+  ) : null;
+
   if (c.capacityCallState === "calling") {
     return (
       <div className="flex flex-col gap-1">
@@ -3359,6 +3733,7 @@ function CapacityStat({ candidate: c, patientCount }: { candidate: RankedCandida
         <div className="font-display text-[18px] font-semibold text-warn-700">Calling…</div>
         <span className="text-[11px] text-warn-700">via Retell AI</span>
         <SignalSourceRow source="Retell call-back" sourceKey="retell" confidencePct={confidencePct} tone="warn" />
+        {checkBtn}
       </div>
     );
   }
@@ -3385,6 +3760,7 @@ function CapacityStat({ candidate: c, patientCount }: { candidate: RankedCandida
           confidencePct={confidencePct}
           tone={sufficient ? "go" : "stop"}
         />
+        {checkBtn}
       </div>
     );
   }
@@ -3395,6 +3771,7 @@ function CapacityStat({ candidate: c, patientCount }: { candidate: RankedCandida
         <Stat value={confidencePct} unit="%" tone="go" />
         <span className="text-[11px] text-go-700">beds available</span>
         <SignalSourceRow source={sourceLabel} sourceKey={sourceKey} observedAt={observedAt} tone="go" />
+        {checkBtn}
       </div>
     );
   }
@@ -3410,6 +3787,7 @@ function CapacityStat({ candidate: c, patientCount }: { candidate: RankedCandida
           confidencePct={confidencePct}
           tone="stop"
         />
+        {checkBtn}
       </div>
     );
   }
@@ -3425,6 +3803,7 @@ function CapacityStat({ candidate: c, patientCount }: { candidate: RankedCandida
         confidencePct={confidencePct}
         tone="warn"
       />
+      {checkBtn}
     </div>
   );
 }
@@ -3619,6 +3998,7 @@ function BackupCard({
   confirmedHospitalId,
   transferred,
   confirmBusy,
+  onCheckCapacity,
   onConfirm,
   onBeginMnTransfer,
 }: {
@@ -3628,6 +4008,7 @@ function BackupCard({
   confirmedHospitalId: string | null;
   transferred: boolean;
   confirmBusy: boolean;
+  onCheckCapacity: () => void;
   onConfirm: (hospitalId: string, mode: "ground" | "air") => void;
   onBeginMnTransfer: (c: RankedCandidate) => void;
 }) {
@@ -3682,6 +4063,14 @@ function BackupCard({
               <Badge tone="neutral" size="sm" title="Capability score">
                 score {c.capabilityScore}
               </Badge>
+              <button
+                type="button"
+                onClick={onCheckCapacity}
+                className="inline-flex items-center gap-1 rounded-full border border-ink-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-ink-700 hover:border-emergency-300 hover:bg-emergency-50/50 hover:text-emergency-800"
+              >
+                <PhoneIcon className="h-3 w-3 text-emergency-600" />
+                Check beds
+              </button>
               {isConfirmed && (
                 <Badge tone="go" size="sm" icon={<CheckIcon className="h-3 w-3" />}>
                   Plan confirmed
@@ -3772,7 +4161,7 @@ function BackupCard({
         </div>
       )}
 
-      {c.state?.toUpperCase() === "MN" && !transferred && (
+      {!transferred && (
         <div className="mt-3 border-t border-ink-100 pt-3">
           <Button
             type="button"
@@ -3781,7 +4170,12 @@ function BackupCard({
             onClick={() => onBeginMnTransfer(c)}
             trailingIcon={<ArrowRightIcon className="h-3.5 w-3.5" />}
           >
-            Begin transfer paperwork (MN form)
+            Transfer paperwork ({getTemplateById(recommendTemplateForHospital({
+              hospitalId: c.hospitalId,
+              name: c.name,
+              city: c.city,
+              state: c.state,
+            })).shortLabel})
           </Button>
         </div>
       )}

@@ -16,6 +16,8 @@ const isPublic = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/clerk-(.*)",
+  "/api/voice/retell-webhook",
+  "/api/voice/retell-tool",
 ]);
 
 const withClerk = clerkMiddleware(async (auth, request) => {

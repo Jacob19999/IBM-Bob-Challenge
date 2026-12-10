@@ -39,6 +39,7 @@ export function TriageCommandTabs({
   routingContent,
   confirmedHospitalId,
   onSignedOff,
+  onOpenTransferPaperwork,
   caseInput,
   candidates,
   visualObservation,
@@ -53,6 +54,7 @@ export function TriageCommandTabs({
   routingContent: ReactNode;
   confirmedHospitalId?: string | null;
   onSignedOff?: (receiptId: string) => void;
+  onOpenTransferPaperwork?: () => void;
   caseInput?: Partial<CaseInput> | null;
   /** Routing candidates (display data; the server re-sanitizes them). */
   candidates?: ReadonlyArray<unknown>;
@@ -733,9 +735,21 @@ export function TriageCommandTabs({
                             : "Audited against MN MHA Interfacility Transfer Form & CMS EMTALA Appendix V"}
                         </div>
                       </div>
-                      <Badge tone={triage.transferAudit.missingCount === 0 ? "go" : "warn"}>
-                        {triage.transferAudit.groundedCount} grounded · {triage.transferAudit.missingCount} confirm before call
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone={triage.transferAudit.missingCount === 0 ? "go" : "warn"}>
+                          {triage.transferAudit.groundedCount} grounded · {triage.transferAudit.missingCount} confirm before call
+                        </Badge>
+                        {onOpenTransferPaperwork && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={onOpenTransferPaperwork}
+                          >
+                            Preview &amp; Send Paperwork
+                          </Button>
+                        )}
+                      </div>
                     </div>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {triage.transferAudit.fields.map((f, i) => (
