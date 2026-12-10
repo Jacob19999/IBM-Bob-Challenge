@@ -4,6 +4,8 @@ import { z } from "zod";
 import { supabaseService } from "@triaggent/shared";
 import { hasSupabaseServiceConfig } from "@triaggent/capability-registry";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -40,30 +42,48 @@ export async function POST(req: Request) {
   if (hasSupabaseServiceConfig()) {
     try {
       const db = supabaseService();
-      await db.from("audit_log").insert({
-        case_id: parsed.data.caseId,
+      const basePayload = {
+        receipt_id: receiptId,
+        snapshot_id: parsed.data.snapshotId,
+        corpus_sha256: parsed.data.corpusSha256,
+        decision_confirmed: parsed.data.decisionConfirmed,
+        stabilization_reviewed: parsed.data.stabilizationReviewed,
+        override_hospital_id: parsed.data.overrideHospitalId ?? null,
+        notes: parsed.data.notes ?? null,
+        signed_at: signedAt,
+      };
+      const hasUuidCase = UUID_RE.test(parsed.data.caseId);
+
+      let { error } = await db.from("audit_log").insert({
+        case_id: hasUuidCase ? parsed.data.caseId : null,
         actor: `clinician:${parsed.data.clinicianName}`,
         action: "cds_signoff",
-        payload: {
-          receipt_id: receiptId,
-          snapshot_id: parsed.data.snapshotId,
-          corpus_sha256: parsed.data.corpusSha256,
-          decision_confirmed: parsed.data.decisionConfirmed,
-          stabilization_reviewed: parsed.data.stabilizationReviewed,
-          override_hospital_id: parsed.data.overrideHospitalId ?? null,
-          notes: parsed.data.notes ?? null,
-          signed_at: signedAt,
-        },
+        payload: hasUuidCase ? basePayload : { ...basePayload, unlinked_case_id: parsed.data.caseId },
       });
-      return NextResponse.json({
-        ok: true,
-        mode: "supabase_audit_log",
-        receiptId,
-        signedAt,
-        clinicianName: parsed.data.clinicianName,
-      });
-    } catch {
-      // Fall through cleanly if DB write fails in demo mode
+
+      // Standalone /api/triage calls generate a synthetic caseId not yet in public.cases.
+      if (error?.code === "23503") {
+        const retry = await db.from("audit_log").insert({
+          case_id: null,
+          actor: `clinician:${parsed.data.clinicianName}`,
+          action: "cds_signoff",
+          payload: { ...basePayload, unlinked_case_id: parsed.data.caseId },
+        });
+        error = retry.error;
+      }
+
+      if (!error) {
+        return NextResponse.json({
+          ok: true,
+          mode: "supabase_audit_log",
+          receiptId,
+          signedAt,
+          clinicianName: parsed.data.clinicianName,
+        });
+      }
+      console.error("[signoff] audit_log insert failed", error);
+    } catch (err) {
+      console.error("[signoff] audit_log exception", err);
     }
   }
 

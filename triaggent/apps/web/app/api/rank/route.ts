@@ -23,6 +23,8 @@ import {
 } from "@triaggent/capability-registry";
 import { dualModeTransport } from "@triaggent/transport";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -131,31 +133,31 @@ export async function POST(req: Request) {
 
     // Enrich with fresh capacity_signals + bed-sufficiency for the cohort size.
     const ids = unionCandidates.map((c) => c.hospitalId);
+    const uuidIds = ids.filter((id) => UUID_RE.test(id));
     const patientCount = parsed.data.patientCount;
     type CapSource = "cache" | "tinyfish" | "retell" | "manual" | "stale";
     let caps = new Map<
       string,
       { available: string; confidence: number; bedsAvailable: number | null; source: CapSource; observedAt: string }
     >();
-    // Per-hospital transfer protocol pulled from hospitals.metadata. Only
-    // scraped hospitals have one — see scripts/scrape-regions-burn.ts.
+    // Per-hospital transfer protocol pulled from hospitals.metadata.
     const transferProtocols = new Map<
       string,
       { acceptsCriteria?: string; requiredFields?: string[]; sourceUrl?: string }
     >();
-    if (ids.length && hasSupabaseServiceConfig()) {
+    if (uuidIds.length && hasSupabaseServiceConfig()) {
       try {
         const [capsRes, hospRes] = await Promise.all([
           supabaseService()
             .from("capacity_signals")
             .select("hospital_id, available, confidence, beds_available, source, expires_at, observed_at")
-            .in("hospital_id", ids)
+            .in("hospital_id", uuidIds)
             .gt("expires_at", new Date().toISOString())
             .order("observed_at", { ascending: false }),
           supabaseService()
             .from("hospitals")
             .select("id, metadata")
-            .in("id", ids),
+            .in("id", uuidIds),
         ]);
         for (const row of capsRes.data ?? []) {
           const id = row.hospital_id as string;
@@ -291,12 +293,17 @@ export async function POST(req: Request) {
     }
 
     // Persist case row + audit_log entry for every recommendation served.
-    // Fire-and-forget so DB hiccups don't block the emergency response.
+    // Bounded await (2.5s timeout) ensures Vercel serverless writes complete before
+    // returning caseId so downstream sign-off FK inserts succeed, without risking
+    // long delays on DB hiccups.
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
     const userAgent = req.headers.get("user-agent") ?? null;
     const isCohort = patients.length > 1;
+    const topHospitalId = recommendation.candidates[0]?.hospitalId;
+    const recommendedHospitalUuid =
+      topHospitalId && UUID_RE.test(topHospitalId) ? topHospitalId : null;
     if (hasSupabaseServiceConfig()) {
-      (async () => {
+      const persistTask = (async () => {
         const db = supabaseService();
         const row: Record<string, unknown> = {
           id: caseId,
@@ -311,7 +318,7 @@ export async function POST(req: Request) {
           notes: parsed.data.notes ?? null,
           patient_location: `SRID=4326;POINT(${resolved.lng} ${resolved.lat})`,
           degradation_tier: recommendation.tier,
-          recommended_hospital_id: recommendation.candidates[0]?.hospitalId ?? null,
+          recommended_hospital_id: recommendedHospitalUuid,
           status: "routed",
         };
         if (isCohort) row.patients_json = { patients, assignments };
@@ -319,12 +326,13 @@ export async function POST(req: Request) {
         if (caseErr) {
           console.error("[rank] cases upsert failed", { caseId, error: caseErr });
         }
-        await db.from("audit_log").insert({
-          case_id: caseId,
+        const { error: auditErr } = await db.from("audit_log").insert({
+          case_id: caseErr ? null : caseId,
           actor: physicianId ? `clerk:${physicianId}` : "system:rank_handler",
           action: "rank_served",
           payload: {
             tier: recommendation.tier,
+            unlinked_case_id: caseErr ? caseId : undefined,
             candidates: recommendation.candidates.map((c) => ({
               hospital_id: c.hospitalId,
               transport_minutes: c.transportMinutes,
@@ -335,7 +343,17 @@ export async function POST(req: Request) {
           ip_address: ip,
           user_agent: userAgent,
         });
-      })().catch(() => {});
+        if (auditErr) {
+          console.error("[rank] audit_log insert failed", { caseId, error: auditErr });
+        }
+      })().catch((err) => {
+        console.error("[rank] persistence exception", { caseId, err });
+      });
+
+      await Promise.race([
+        persistTask,
+        new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+      ]);
     }
 
     return NextResponse.json({
