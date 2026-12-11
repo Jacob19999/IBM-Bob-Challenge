@@ -51,8 +51,6 @@ All application packages, services, data, and scripts live inside [`triaggent/`]
 
 ```text
 .
-├── CONTEXT.md                 # Architecture decisions, build logs & challenge tracker
-├── challenge-intel.md         # Rules, judging criteria & competition notes
 └── triaggent/
     ├── apps/
     │   ├── web/               # Next.js 14 Clinical Command UI & API routes (Vercel root)
@@ -76,7 +74,6 @@ Further documentation:
 - [triaggent/README.md](triaggent/README.md) — Detailed monorepo package, API route, and data-flow guide
 - [triaggent/docs/burn-transfer-decision-table.md](triaggent/docs/burn-transfer-decision-table.md) — B01–B17 clinical decision matrix
 - [triaggent/docs/security-posture.md](triaggent/docs/security-posture.md) — Data handling, RLS, clinical guardrails & audit logging
-- [CONTEXT.md](CONTEXT.md) — Working context, corpus metrics & roadmap
 
 ---
 
