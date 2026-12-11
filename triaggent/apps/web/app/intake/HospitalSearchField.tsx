@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 // Autocomplete for the "Transferring facility" field in the MN transfer
 // packet. Hits /api/hospitals/search with a 200ms debounce and renders
@@ -47,6 +47,7 @@ export function HospitalSearchField({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [highlightIdx, setHighlightIdx] = useState(0);
+  const listboxId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -66,6 +67,7 @@ export function HospitalSearchField({
 
     let aborted = false;
     const controller = new AbortController();
+    setResults([]);
     setLoading(true);
     const handle = setTimeout(async () => {
       try {
@@ -78,7 +80,7 @@ export function HospitalSearchField({
         setResults(json.results ?? []);
         setHighlightIdx(0);
       } catch {
-        // Network / abort — leave the previous results in place.
+        // Keep free-text entry available when the directory is unreachable.
       } finally {
         if (!aborted) setLoading(false);
       }
@@ -112,7 +114,11 @@ export function HospitalSearchField({
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (!showPanel || results.length === 0) return;
+    if (e.key === "Escape") {
+      setOpen(false);
+      return;
+    }
+    if (!showPanel || loading || results.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setHighlightIdx((i) => Math.min(i + 1, results.length - 1));
@@ -123,8 +129,6 @@ export function HospitalSearchField({
       e.preventDefault();
       const h = results[highlightIdx];
       if (h) pick(h);
-    } else if (e.key === "Escape") {
-      setOpen(false);
     }
   }
 
@@ -148,32 +152,33 @@ export function HospitalSearchField({
         autoComplete="off"
         onChange={(e) => {
           setQuery(e.target.value);
+          setResults([]);
           onChange(e.target.value);
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
+        role="combobox"
         aria-autocomplete="list"
-        aria-expanded={showPanel}
+        aria-expanded={showPanel && results.length > 0}
+        aria-controls={showPanel && results.length > 0 ? listboxId : undefined}
+        aria-activedescendant={showPanel && results[highlightIdx] ? `${listboxId}-${highlightIdx}` : undefined}
       />
       {showPanel && (
         <div className="absolute left-0 right-0 top-full z-[1200] mt-1.5 overflow-hidden rounded-xl border border-ink-200 bg-white shadow-card">
           {results.length > 0 ? (
-            <ul role="listbox" className="max-h-64 divide-y divide-ink-100 overflow-y-auto">
+            <ul id={listboxId} role="listbox" className="max-h-64 divide-y divide-ink-100 overflow-y-auto">
               {results.map((h, i) => (
-                <li key={h.id}>
+                <li key={h.id} role="presentation">
                   <button
                     type="button"
+                    id={`${listboxId}-${i}`}
                     role="option"
+                    tabIndex={-1}
                     aria-selected={i === highlightIdx}
                     onMouseEnter={() => setHighlightIdx(i)}
-                    onMouseDown={(e) => {
-                      // mousedown fires before the input's blur — prevents
-                      // the click from losing focus and dismissing the
-                      // panel before our handler runs.
-                      e.preventDefault();
-                      pick(h);
-                    }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => pick(h)}
                     className={`flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left transition ${
                       i === highlightIdx ? "bg-nav-50" : "hover:bg-ink-50"
                     }`}
@@ -188,7 +193,7 @@ export function HospitalSearchField({
               ))}
             </ul>
           ) : (
-            <div className="px-3 py-2 text-xs text-ink-400">{emptyHint}</div>
+            <div role="status" className="px-3 py-2 text-xs text-ink-400">{emptyHint}</div>
           )}
         </div>
       )}

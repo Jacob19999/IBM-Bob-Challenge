@@ -3,6 +3,7 @@
 .cursor/
 .kiro/
 .claude/
+.codex-attachments/
 AGENTS.md
 CLAUDE.md
 

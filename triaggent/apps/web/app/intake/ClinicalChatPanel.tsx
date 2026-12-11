@@ -70,20 +70,41 @@ const MECH_LABEL: Record<string, string> = {
   other: "Other",
 };
 
+function allCaseMechanisms(caseInput: Partial<CaseInput> | null | undefined): string[] {
+  if (!caseInput) return [];
+  const raw = [caseInput.mechanism, ...(caseInput.additionalMechanisms ?? [])].filter(
+    (m): m is NonNullable<CaseInput["mechanism"]> => Boolean(m),
+  );
+  return Array.from(new Set(raw));
+}
+
 function starterChips(caseInput: Partial<CaseInput> | null | undefined): string[] {
+  const mechs = allCaseMechanisms(caseInput);
+  const primaryLabel = mechs[0] ? (MECH_LABEL[mechs[0]] ?? mechs[0]).toLowerCase() : "";
+  const dndChip = primaryLabel
+    ? `What should we NOT apply to this ${primaryLabel} burn?`
+    : "What should we NOT apply to this burn?";
   const chips = [
     "Verify LR fluid rate & urine output targets",
     "Airway red flags & intubation thresholds",
-    "What should we NOT apply to this burn?",
+    dndChip,
     "Receiving center transfer requirements",
   ];
-  const mech = caseInput?.mechanism;
   const agent = (caseInput?.chemicalAgent ?? "").toLowerCase();
-  if (mech === "chemical" && /hf|hydrofluoric/.test(agent)) chips.push("Hydrofluoric acid antidote and calcium gluconate dosing");
-  else if (mech === "chemical") chips.push("Chemical burn decontamination and irrigation duration");
-  if (mech === "electrical") chips.push("Electrical injury cardiac monitoring and compartment syndrome");
-  if (caseInput?.inhalationInjury) chips.push("Carbon monoxide and cyanide management for inhalation injury");
-  if (caseInput?.concomitantTrauma) chips.push("Trauma-first stabilization before burn center transfer");
+  if (mechs.includes("chemical") && /hf|hydrofluoric/.test(agent)) {
+    chips.push("Hydrofluoric acid antidote and calcium gluconate dosing");
+  } else if (mechs.includes("chemical")) {
+    chips.push("Chemical burn decontamination and irrigation duration");
+  }
+  if (mechs.includes("electrical")) {
+    chips.push("Electrical injury cardiac monitoring and compartment syndrome");
+  }
+  if (caseInput?.inhalationInjury || mechs.includes("inhalation")) {
+    chips.push("Carbon monoxide and cyanide management for inhalation injury");
+  }
+  if (caseInput?.concomitantTrauma) {
+    chips.push("Trauma-first stabilization before burn center transfer");
+  }
   return chips.slice(0, 7);
 }
 
@@ -315,6 +336,7 @@ export function ClinicalChatPanel({
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const turnsRef = useRef<Turn[]>([]);
+  const prevCaseIdRef = useRef<string | undefined>(caseId);
   const busyRef = useRef(false);
   const voiceOnRef = useRef(false);
   const listenRef = useRef<ListenSession | null>(null);
@@ -327,6 +349,13 @@ export function ClinicalChatPanel({
   turnsRef.current = turns;
 
   const chips = useMemo(() => starterChips(caseInput), [caseInput]);
+
+  useEffect(() => {
+    if (caseId && prevCaseIdRef.current && caseId !== prevCaseIdRef.current) {
+      setTurns([]);
+    }
+    if (caseId) prevCaseIdRef.current = caseId;
+  }, [caseId]);
 
   useEffect(() => {
     if (!busy) return;
@@ -344,16 +373,56 @@ export function ClinicalChatPanel({
     [],
   );
 
-  const contextLine = caseInput
-    ? [
-      typeof caseInput.ageYears === "number" ? `${caseInput.ageYears} y` : null,
+  const patientSummary = useMemo(() => {
+    if (!caseInput) {
+      return {
+        line: "No active case: general protocol questions",
+        badges: [] as Array<{ label: string; tone: "neutral" | "warn" | "stop" | "info" | "go" }>,
+      };
+    }
+    const mechs = allCaseMechanisms(caseInput).map((m) => MECH_LABEL[m] ?? m);
+    const popLabel =
+      typeof caseInput.ageYears === "number"
+        ? caseInput.ageYears < 14
+          ? "Pediatric"
+          : caseInput.ageYears >= 18
+            ? "Adult"
+            : "Adolescent"
+        : null;
+    const line = [
+      typeof caseInput.ageYears === "number"
+        ? `${popLabel ? `${popLabel} · ` : ""}${caseInput.ageYears} y`
+        : null,
       typeof caseInput.tbsaPercent === "number" ? `${caseInput.tbsaPercent}% TBSA` : null,
-      caseInput.mechanism ? MECH_LABEL[caseInput.mechanism] ?? caseInput.mechanism : null,
+      mechs.length ? mechs.join(" + ") : null,
       typeof caseInput.weightKg === "number" ? `${caseInput.weightKg} kg` : "Weight pending",
     ]
       .filter(Boolean)
-      .join(" · ")
-    : "No active case: general protocol questions";
+      .join(" · ");
+
+    const badges: Array<{ label: string; tone: "neutral" | "warn" | "stop" | "info" | "go" }> = [];
+    if (caseInput.inhalationInjury) badges.push({ label: "Suspected inhalation injury", tone: "stop" });
+    if (caseInput.chemicalAgent) badges.push({ label: `Chemical: ${caseInput.chemicalAgent}`, tone: "warn" });
+    if (caseInput.electricalVoltage && caseInput.electricalVoltage !== "none") {
+      badges.push({ label: `${caseInput.electricalVoltage.replaceAll("_", " ")} voltage`, tone: "warn" });
+    }
+    if (caseInput.burnDepth && caseInput.burnDepth !== "unknown") {
+      badges.push({ label: `Depth: ${caseInput.burnDepth.replaceAll("_", " ")}`, tone: "neutral" });
+    }
+    if (caseInput.burnRegions?.length) {
+      badges.push({
+        label: `Regions: ${caseInput.burnRegions.slice(0, 3).map((r) => r.replaceAll("_", " ")).join(", ")}${caseInput.burnRegions.length > 3 ? ` +${caseInput.burnRegions.length - 3}` : ""}`,
+        tone: "neutral",
+      });
+    }
+    if (caseInput.concomitantTrauma) {
+      badges.push({ label: caseInput.traumaDominant ? "Trauma-dominant" : "Concomitant trauma", tone: "stop" });
+    }
+    if (caseInput.poorlyControlledPain) {
+      badges.push({ label: "Poorly controlled pain", tone: "warn" });
+    }
+    return { line, badges };
+  }, [caseInput]);
 
   function scrollToEnd() {
     window.setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60);
@@ -523,10 +592,14 @@ export function ClinicalChatPanel({
     <div className="space-y-3">
       {/* Context bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-clinical border border-ink-100 bg-white px-3 py-2.5 shadow-card dark:border-[#26303d] dark:bg-[#131820]">
-        <div className="min-w-0 space-y-1">
-          <div className="text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">{contextLine}</div>
+        <div className="min-w-0 space-y-1.5">
+          <div className="text-[13px] font-semibold text-ink-900 dark:text-[#eef2f6]">{patientSummary.line}</div>
           <div className="flex flex-wrap gap-1.5">
+            {caseInput && <Badge tone="go" size="sm">Auto-context attached</Badge>}
             <Badge tone="info" size="sm">Grounded in 103 docs + 6,896-node graph</Badge>
+            {patientSummary.badges.map((b) => (
+              <Badge key={b.label} tone={b.tone} size="sm">{b.label}</Badge>
+            ))}
             {visualObservation?.status === "analyzed" && <Badge tone="warn" size="sm">Photo cues attached (unconfirmed)</Badge>}
           </div>
         </div>
@@ -557,6 +630,11 @@ export function ClinicalChatPanel({
                   Hi, I&apos;m the BurnRoute agent. Ask me about this patient&apos;s burn care: fluids, airway, what to avoid, or
                   transfer.
                 </p>
+                {caseInput && (
+                  <p className="mt-1.5 rounded-lg border border-nav-100 bg-nav-50/70 px-2.5 py-1.5 text-[12px] font-medium text-nav-900 dark:border-nav-700/50 dark:bg-nav-900/30 dark:text-nav-100">
+                    Active patient context loaded automatically: <span className="font-semibold">{patientSummary.line}</span>
+                  </p>
+                )}
                 <p className="mt-1.5 text-[12px] text-ink-500 dark:text-[#94a3b8]">
                   I answer only from the verified protocol library and cite every point. If the evidence isn&apos;t there, I&apos;ll
                   say so. Tap <span className="font-semibold">Voice mode</span> to talk hands-free.

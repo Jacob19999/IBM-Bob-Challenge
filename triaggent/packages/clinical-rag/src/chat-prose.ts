@@ -20,6 +20,14 @@ const VERB_RX =
 const BAD_FRAGMENT_START_RX =
   /^(?:and|or|but|nor|with|without|combined|in|of|for|to|by|from|as|at|on|into|than|then|while|when|where|whereas|which|that|including|also|because|if|so|ml|mg|kg|hrs?|per|via|e\.g\.|i\.e\.)\b/i;
 const LIST_MARK_RX = /\s[-–—]\s|\s\/\s.*\s\/\s|:\s|\b(?:systematic review|meta-analysis|et al)\b/i;
+const PROSE_PEDIATRIC_RX = /\b(?:pediatric|paediatric|infants?|neonates?|newborns?|toddlers?|children|child(?:'s)?|young\s+children)\b/i;
+const PROSE_ADULT_RX = /\badults?\b/i;
+
+function isPopulationMismatch(text: string, population?: "adult" | "pediatric"): boolean {
+  if (population === "adult") return PROSE_PEDIATRIC_RX.test(text);
+  if (population === "pediatric") return PROSE_ADULT_RX.test(text) && !PROSE_PEDIATRIC_RX.test(text);
+  return false;
+}
 
 function readsAsStatement(text: string): boolean {
   // A list lead-in ("…when any one of the following applies:") is not a statement.
@@ -220,6 +228,8 @@ export interface ChatProseInput {
   routingSentence?: string;
   /** Strip any sentence carrying an hourly fluid rate (weight unknown). */
   suppressRates: boolean;
+  /** Active patient population — suppresses off-population sentences (e.g., infant quotes for adults) when clean guidance exists. */
+  population?: "adult" | "pediatric";
   /** Second safety layer: re-run the verifier's guards on each composed sentence. */
   isSafeSentence?: (sentence: string) => boolean;
 }
@@ -236,11 +246,16 @@ export function composeChatProse(input: ChatProseInput): string {
   }
 
   const extras: string[] = [];
+  const mismatchedExtras: string[] = [];
   const budget = lead ? MAX_EXTRA_SENTENCES - 1 : MAX_EXTRA_SENTENCES + 1;
   input.claims.forEach((c, i) => {
-    if (extras.length >= budget) return;
-    const s = claimSentence(c, extras.length + i);
+    const s = claimSentence(c, i);
     if (!s || (input.isSafeSentence && !input.isSafeSentence(s))) return;
+    if (isPopulationMismatch(s, input.population)) {
+      mismatchedExtras.push(s);
+      return;
+    }
+    if (extras.length >= budget) return;
     const t = tokens(s);
     // Already covered by the lead or an earlier sentence.
     const coveredRefs = refsOf(c).every((r) => leadRefs.has(r));
@@ -248,6 +263,15 @@ export function composeChatProse(input: ChatProseInput): string {
     extras.push(s);
     said.push(t);
   });
+  if (!lead && extras.length === 0) {
+    for (const s of mismatchedExtras) {
+      if (extras.length >= budget) break;
+      const t = tokens(s);
+      if (said.some((prev) => overlap(t, prev) >= 0.6)) continue;
+      extras.push(s);
+      said.push(t);
+    }
+  }
   if (extras.length) {
     paragraphs.push(extras.join(" "));
   } else if (!lead) {

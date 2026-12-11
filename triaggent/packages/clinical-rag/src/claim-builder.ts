@@ -267,6 +267,34 @@ const DEFINITION_BOILERPLATE_RX =
 const MINOR_BURN_OR_ORAL_RX =
   /\b(?:<\s*1[05]\s*%|\bless than 1[05]\s*%|oral intake of (?:water|electrolyte)|rectal infusion|formal resuscitation may not be required)\b/i;
 
+export const PEDIATRIC_POP_RX =
+  /\b(?:pediatric|paediatric|infants?|neonates?|newborns?|toddlers?|children|child(?:'s)?|young\s+children)\b/i;
+export const ADULT_POP_RX = /\badults?\b/i;
+
+export function popMismatchPenalty(text: string, population?: "adult" | "pediatric"): number {
+  if (population === "adult" && PEDIATRIC_POP_RX.test(text)) return 6;
+  if (population === "pediatric" && ADULT_POP_RX.test(text) && !PEDIATRIC_POP_RX.test(text)) return 6;
+  return 0;
+}
+
+const MECH_TEXT_RX: Record<string, RegExp> = {
+  flame: /\b(?:flame|thermal|fire|smoke|heat)\b/i,
+  scald: /\b(?:scald|hot (?:liquid|water|oil)|steam)\b/i,
+  chemical: /\b(?:chemical|acid|alkali|lye|hydrofluoric|decontam|irrigat)\b/i,
+  electrical: /\b(?:electrical|electric|voltage|lightning|cardiac|arrhythmia|myoglobin)\b/i,
+  contact: /\b(?:contact|thermal|hot surface)\b/i,
+  inhalation: /\b(?:inhalation|smoke|airway|carbon monoxide|cyanide|intubat|stridor)\b/i,
+};
+
+function mechRelevanceBonus(text: string, mechanisms?: string[]): number {
+  if (!mechanisms?.length) return 0;
+  for (const m of mechanisms) {
+    const rx = MECH_TEXT_RX[m];
+    if (rx && rx.test(text)) return 1.5;
+  }
+  return 0;
+}
+
 export interface BuildClaimsOptions {
   maxExtractive?: number;
   maxGraph?: number;
@@ -279,6 +307,8 @@ export interface BuildClaimsOptions {
   population?: "adult" | "pediatric";
   /** Active patient %TBSA — penalizes minor-burn (<15%) or oral/rectal fluid claims for major burns (>=20%). */
   tbsaPercent?: number;
+  /** Active burn mechanism(s) — boosts matching mechanism guidance. */
+  mechanisms?: string[];
 }
 
 /**
@@ -393,13 +423,16 @@ export function buildQueryCandidateClaims(
         penalizeDefinitions && DEFINITION_BOILERPLATE_RX.test(`${ed.source} ${ed.target} ${ed.evidence[0]?.quote ?? ""}`)
           ? 3.5
           : 0;
+      const edgeText = `${ed.source} ${ed.target} ${ed.conditions.join(" ")} ${ed.evidence[0]?.quote ?? ""}`;
       const minorPenalty =
         typeof opts.tbsaPercent === "number" &&
           opts.tbsaPercent >= 20 &&
           MINOR_BURN_OR_ORAL_RX.test(`${ed.source} ${ed.target} ${ed.evidence[0]?.quote ?? ""}`)
           ? 4
           : 0;
-      const score = r.matched.size * 2 + u.hits + 0.5 * (r.extra + q.extra) + intentBoost - defPenalty - minorPenalty;
+      const popPen = popMismatchPenalty(edgeText, opts.population);
+      const mechBoost = mechRelevanceBonus(edgeText, opts.mechanisms);
+      const score = r.matched.size * 2 + u.hits + 0.5 * (r.extra + q.extra) + intentBoost + mechBoost - defPenalty - minorPenalty - popPen;
       const eligible =
         primaryStems.size === 0
           ? intentBoost > 0
@@ -439,8 +472,8 @@ export function buildQueryCandidateClaims(
         if (typeof opts.tbsaPercent === "number" && opts.tbsaPercent >= 20 && MINOR_BURN_OR_ORAL_RX.test(s)) score -= 4;
         score += Math.max(0, 0.6 - p.sourceNum * 0.03); // mild retrieval-rank prior
         if (p.authority_tier.startsWith("5_")) score -= 1.5; // product/spec rules rank below clinical guidance
-        if (opts.population === "adult" && /\b(pediatric|paediatric|child|children|infant)/i.test(s)) score -= 2;
-        if (opts.population === "pediatric" && /\badults?\b/i.test(s) && !/\b(child|pediatric)/i.test(s)) score -= 2;
+        score -= popMismatchPenalty(s, opts.population);
+        score += mechRelevanceBonus(s, opts.mechanisms);
         if (u.anchor) score += ANCHOR_BONUS;
         cands.push({ p, s, negList, score, hits: u.hits, anchor: u.anchor });
       }

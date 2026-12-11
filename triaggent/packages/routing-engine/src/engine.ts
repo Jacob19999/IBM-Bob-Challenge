@@ -98,6 +98,7 @@ export function createRoutingEngine<TCase extends CaseInput = CaseInput>(
           est?.groundMinutes ?? Math.round(s.c.distanceMiles);
         return { ...s, estimate: est, minutes: minutes ?? Math.round(s.c.distanceMiles) };
       })
+      .filter(({ estimate }) => !estimate || estimate.groundMinutes !== null || estimate.airMinutes !== null)
       .sort((a, b) => {
         const composite = (x: typeof a) => x.packScore * 100 - x.minutes;
         return composite(b) - composite(a);

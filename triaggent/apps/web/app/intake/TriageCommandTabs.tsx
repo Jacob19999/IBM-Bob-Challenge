@@ -7,6 +7,7 @@ import type {
   SnapshotPassage,
 } from "@triaggent/clinical-rag/types";
 import type { BurnDecision, CaseInput, StagedTransferPlan } from "@triaggent/shared";
+import { useTourResultView } from "../components/GuidedTour";
 import {
   ActivityIcon,
   AlertIcon,
@@ -21,14 +22,13 @@ import {
   SectionLabel,
   ShieldIcon,
 } from "../components/ui";
-import { useTourResultView } from "../components/GuidedTour";
 import { CitedResponseCard } from "./CitedResponseCard";
 import { ClinicalChatPanel } from "./ClinicalChatPanel";
 import { ProtocolGraphView } from "./ProtocolGraphView";
 import { SourceReaderDrawer, type SourceReaderSelection } from "./SourceReaderDrawer";
 
-type TabId = "routing" | "stabilization" | "evidence" | "chat";
-type CopilotFilter = "all" | "dnd" | "red_flags" | "stabilization" | "fluid" | "transfer";
+type TabId = "routing" | "stabilization" | "evidence";
+type CopilotFilter = "all" | "chat" | "dnd" | "red_flags" | "stabilization" | "fluid" | "transfer";
 
 const urgencyStyle = {
   critical: {
@@ -91,7 +91,8 @@ export function TriageCommandTabs({
 
   useEffect(() => {
     if (!tourView) return;
-    setActiveTab(tourView.tab);
+    setActiveTab(tourView.tab === "chat" ? "stabilization" : tourView.tab);
+    if (tourView.tab === "chat") setCopilotFilter("chat");
     if (tourView.tab === "stabilization") setCopilotFilter(tourView.filter);
   }, [tourView]);
 
@@ -322,13 +323,12 @@ export function TriageCommandTabs({
         data-tour="triage-tabs"
         role="group"
         aria-label="Recommendation views"
-        className="grid grid-cols-2 gap-1.5 rounded-clinical border border-ink-200 bg-canvas-100 p-1.5 sm:grid-cols-4"
+        className="grid grid-cols-3 gap-1.5 rounded-clinical border border-ink-200 bg-canvas-100 p-1.5"
       >
         {([
           { id: "routing", label: "Routing & transport", shortLabel: "Routing", icon: MapPinIcon },
           { id: "stabilization", label: "Clinical copilot", shortLabel: "Copilot", icon: ActivityIcon, count: triage ? copilotCount : undefined },
           { id: "evidence", label: "Evidence & graph", shortLabel: "Evidence", icon: LayersIcon, count: triage?.verificationReceipt.admittedCount },
-          { id: "chat", label: "Clinical chat", shortLabel: "Chat", icon: QuoteIcon },
         ] as const).map(({ id, label, shortLabel, icon: Icon, ...details }) => (
           <button
             key={id}
@@ -354,81 +354,112 @@ export function TriageCommandTabs({
       {/* TAB 1: Routing & Transport */}
       {activeTab === "routing" && routingContent}
 
-      {/* TAB 2: Source-Cited Clinical Copilot */}
-      {activeTab === "stabilization" && (
-        <div className="space-y-4">
-          {!triage ? (
-            <Card padding="md" className="text-[13px] text-ink-500">
-              {triageLoading
-                ? "Retrieving verified stabilization protocols and computing AST math receipts…"
-                : "Submit a case to generate source-cited stabilization prompts."}
-            </Card>
-          ) : (
-            <>
-              {/* Mandatory Source Citation Guarantee Bar */}
-              <Card padding="sm" className="border border-go-200 bg-go-50/55">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-start gap-2.5">
-                    <ShieldIcon className="mt-0.5 h-4 w-4 shrink-0 text-go-700" />
-                    <div className="text-[12px] text-ink-800">
-                      <strong className="font-semibold text-go-900">
-                        All Agent Responses Source-Cited (Fail-Closed CDS):
-                      </strong>{" "}
-                      Every recommendation below carries a verbatim{" "}
-                      <span className="font-mono font-semibold">[n]</span> passage span verified
-                      against 103 clinical documents.
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge tone="go" size="sm">
-                      {triage.verificationReceipt.admittedCount} Verified
-                    </Badge>
-                    {triage.verificationReceipt.withheldCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("evidence")}
-                        className="inline-flex items-center gap-1 rounded-full border border-stop-200 bg-stop-50 px-2.5 py-0.5 text-[11px] font-semibold text-stop-800 hover:bg-stop-100"
-                      >
-                        {triage.verificationReceipt.withheldCount} Withheld (Inspect)
-                      </button>
-                    )}
-                    <Badge tone="neutral" size="sm">
-                      {citedPassages.length} Sources Cited
-                    </Badge>
+      {/* TAB 2: Unified Source-Cited Clinical Copilot + Embedded Agentic Chat (kept mounted so conversation & voice state survive tab/filter switches) */}
+      <div className={activeTab === "stabilization" ? "space-y-4" : "hidden"}>
+        {triage && (
+          <>
+            {/* Mandatory Source Citation Guarantee Bar */}
+            <Card padding="sm" className="border border-go-200 bg-go-50/55">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <ShieldIcon className="mt-0.5 h-4 w-4 shrink-0 text-go-700" />
+                  <div className="text-[12px] text-ink-800">
+                    <strong className="font-semibold text-go-900">
+                      All Agent Responses Source-Cited (Fail-Closed CDS):
+                    </strong>{" "}
+                    Every recommendation below carries a verbatim{" "}
+                    <span className="font-mono font-semibold">[n]</span> passage span verified
+                    against 103 clinical documents.
                   </div>
                 </div>
-              </Card>
-
-              {/* Quick Responder Category Filter Chips (horizontally scrollable on mobile) */}
-              <div data-tour="copilot-filters" className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
-                {(
-                  [
-                    ["all", "All Copilot Guidance"],
-                    ["dnd", `Do-Not-Do (${triage.contraindications.length})`],
-                    ["red_flags", `Red Flags (${triage.redFlagPrompts.length})`],
-                    ["stabilization", `Stabilization (${triage.stabilizationProcedures.length})`],
-                    ["fluid", "Fluid Math"],
-                    ["transfer", "Transfer & Rationale"],
-                  ] as Array<[CopilotFilter, string]>
-                ).map(([key, label]) => {
-                  const active = copilotFilter === key;
-                  return (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge tone="go" size="sm">
+                    {triage.verificationReceipt.admittedCount} Verified
+                  </Badge>
+                  {triage.verificationReceipt.withheldCount > 0 && (
                     <button
-                      key={key}
                       type="button"
-                      onClick={() => setCopilotFilter(key)}
-                      className={`min-h-[36px] shrink-0 rounded-full border px-3 py-1 text-[12px] font-semibold transition ${
-                        active
-                          ? "border-ink-900 bg-ink-900 text-white shadow-sm"
-                          : "border-ink-200 bg-white text-ink-600 hover:bg-canvas-50 hover:text-ink-900"
-                      }`}
+                      onClick={() => setActiveTab("evidence")}
+                      className="inline-flex items-center gap-1 rounded-full border border-stop-200 bg-stop-50 px-2.5 py-0.5 text-[11px] font-semibold text-stop-800 hover:bg-stop-100"
                     >
-                      {label}
+                      {triage.verificationReceipt.withheldCount} Withheld (Inspect)
                     </button>
-                  );
-                })}
+                  )}
+                  <Badge tone="neutral" size="sm">
+                    {citedPassages.length} Sources Cited
+                  </Badge>
+                </div>
               </div>
+            </Card>
 
+            {/* Quick Responder Category Filter Chips (horizontally scrollable on mobile) */}
+            <div data-tour="copilot-filters" className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+              {(
+                [
+                  ["all", "All Copilot Guidance"],
+                  ["chat", "Copilot Chat"],
+                  ["dnd", `Do-Not-Do (${triage.contraindications.length})`],
+                  ["red_flags", `Red Flags (${triage.redFlagPrompts.length})`],
+                  ["stabilization", `Stabilization (${triage.stabilizationProcedures.length})`],
+                  ["fluid", "Fluid Math"],
+                  ["transfer", "Transfer & Rationale"],
+                ] as Array<[CopilotFilter, string]>
+              ).map(([key, label]) => {
+                const active = copilotFilter === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setCopilotFilter(key)}
+                    className={`min-h-[36px] shrink-0 rounded-full border px-3 py-1 text-[12px] font-semibold transition ${
+                      active
+                        ? "border-ink-900 bg-ink-900 text-white shadow-sm"
+                        : "border-ink-200 bg-white text-ink-600 hover:bg-canvas-50 hover:text-ink-900"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {/* Embedded Agentic Clinical Copilot Chat — always mounted so conversation persists */}
+        <div className={copilotFilter === "all" || copilotFilter === "chat" ? "" : "hidden"}>
+          <Card data-tour="copilot-chat" padding="md" className="border border-nav-200 bg-gradient-to-b from-nav-50/40 to-white">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <SectionLabel tone="accent">Agentic Clinical Copilot Chat</SectionLabel>
+                <p className="mt-0.5 text-[12px] text-ink-500">
+                  Patient profile, burn mechanism(s), AST fluid receipt, and triage evidence are passed automatically to the agent.
+                </p>
+              </div>
+              <Badge tone="go" size="sm">IBM Granite + GV100</Badge>
+            </div>
+            <ClinicalChatPanel
+              caseId={caseId}
+              caseInput={caseInput}
+              triage={triage}
+              candidates={candidates}
+              visualObservation={visualObservation}
+              onVisualObservation={onVisualObservation}
+              onOpenPassage={(passage, quote, snap) =>
+                setDrawerSel({ passage, highlightSpan: quote ? { quote } : undefined, snapshot: snap })
+              }
+            />
+          </Card>
+        </div>
+
+        {!triage ? (
+          <Card padding="md" className="text-[13px] text-ink-500">
+            {triageLoading
+              ? "Retrieving verified stabilization protocols and computing AST math receipts…"
+              : "Submit a case to generate source-cited stabilization prompts."}
+          </Card>
+        ) : (
+          copilotFilter !== "chat" && (
+            <>
               {/* FDA §3060 Banner */}
               <Card padding="sm" className="border border-nav-200 bg-nav-50/70">
                 <div className="flex items-start gap-2.5 text-[12px] text-nav-900">
@@ -875,9 +906,9 @@ export function TriageCommandTabs({
                 )}
               </Card>
             </>
-          )}
-        </div>
-      )}
+          )
+        )}
+      </div>
 
       {/* TAB 3: Evidence Trace & Protocol Graph */}
       {activeTab === "evidence" && (
@@ -929,21 +960,6 @@ export function TriageCommandTabs({
           )}
         </div>
       )}
-
-      {/* TAB 4: Agentic Clinical Copilot Chat (kept mounted so the conversation survives tab switches) */}
-      <div data-tour="copilot-chat" className={activeTab === "chat" ? "" : "hidden"}>
-        <ClinicalChatPanel
-          caseId={caseId}
-          caseInput={caseInput}
-          triage={triage}
-          candidates={candidates}
-          visualObservation={visualObservation}
-          onVisualObservation={onVisualObservation}
-          onOpenPassage={(passage, quote, snap) =>
-            setDrawerSel({ passage, highlightSpan: quote ? { quote } : undefined, snapshot: snap })
-          }
-        />
-      </div>
 
       <SourceReaderDrawer
         selection={drawerSel}

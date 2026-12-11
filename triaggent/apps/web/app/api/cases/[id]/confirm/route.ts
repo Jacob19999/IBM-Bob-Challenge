@@ -24,7 +24,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   } catch {
     return NextResponse.json({ error: "invalid JSON" }, { status: 400 });
   }
-  if (!body.selectedHospitalId) {
+  if (typeof body?.selectedHospitalId !== "string" || !body.selectedHospitalId.trim()) {
     return NextResponse.json({ error: "selectedHospitalId required" }, { status: 422 });
   }
   if (body.transportMode !== "ground" && body.transportMode !== "air") {

@@ -969,6 +969,7 @@ export function HospitalCallModal({
     pollLiveCallStatus,
     playTurnsSequentially,
     onCapacityUpdate,
+    onLiveCallStarted,
     onCallLogged,
     prenotifPreviewScript,
     caseFields,
