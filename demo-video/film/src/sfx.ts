@@ -58,8 +58,8 @@ export const SFX_CUES = [
 ];
 
 // Music bed level per frame: base level, ducked under narration (8-frame ramps) and nearly out under the call.
-export const MUSIC = 'audio/music/music-bed.wav';
-const BASE = 0.5, VO_DUCK = 0.55, CALL_DUCK = 0.2;
+export const MUSIC = 'audio/music/music-bed2.wav';
+const BASE = 0.5, VO_DUCK = 0.25, CALL_DUCK = 0.2;
 const s15 = at('S15', 0), callEnd = at('S16', 46);
 const vo = new Float32Array(TOTAL + 1);
 for (const c of VO_CUES) for (let f = c.at - 10; f <= c.at + c.frames + 10; f++) {
