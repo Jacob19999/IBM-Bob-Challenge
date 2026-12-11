@@ -1,3 +1,6 @@
 # node_modules is a Windows junction to ~/.claude/skills/video-shotcraft/template/node_modules (Remotion 4.0.484)
 node_modules
 out/
+public/clips/
+public/audio/vo/
+public/audio/call/

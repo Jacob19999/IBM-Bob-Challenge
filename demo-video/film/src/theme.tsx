@@ -12,9 +12,9 @@ export const LOOK_DARK = {
   ink: '#f1f5f9', ink2: '#94a3b8', ink3: '#64748b', accent: '#ea580c', accent2: '#f59e0b', onAccent: '#0b0f14', shadow: '#000000',
 } as unknown as Look;
 export const LOOK_LIGHT = {
-  name: 'porcelain', dark: false, bg: ['#ffffff', '#f4f6fa', '#e8ecf2'], light: '#1d4ed8',
+  name: 'porcelain', dark: false, bg: ['#f8fafc', '#f4f6fa', '#e9edf3'], light: '#ffffff',
   surface: '#ffffff', surface2: '#f8fafc', line: 'rgba(11,27,45,0.10)',
-  ink: '#0b1b2d', ink2: '#475569', ink3: '#94a3b8', accent: '#ea580c', accent2: '#1d4ed8', onAccent: '#ffffff', shadow: '#0b1b2d',
+  ink: '#0b1b2d', ink2: '#475569', ink3: '#94a3b8', accent: '#ea580c', accent2: '#c7d6f5', onAccent: '#ffffff', shadow: '#0b1b2d',
 } as unknown as Look;
 
 // @font-face block for SVG data-URL images (they cannot see document fonts).

@@ -3,6 +3,10 @@ import { AbsoluteFill, Sequence } from 'remotion';
 import { ensureFonts } from './fonts';
 import { C, FONT_UI, SHOTS } from './tokens';
 import { SHOT_COMPONENTS } from './shots';
+import { FlashCut } from './lib/FlashCut';
+
+// Flash-cuts that straddle a shot boundary (bloom peaks at ~40% of its duration = the cut).
+const FLASH_CUTS = [{ at: 1920, dur: 12 }];
 
 export type FilmProps = { bgm: boolean };
 export const filmSchemaDefaults: FilmProps = { bgm: true };
@@ -24,6 +28,11 @@ export const Film: React.FC<FilmProps> = () => {
           </Sequence>
         );
       })}
+      {FLASH_CUTS.map(({ at, dur }) => (
+        <Sequence key={at} from={at - Math.round(dur * 0.4)} durationInFrames={dur} name={`flash@${at}`}>
+          <FlashCut duration={dur} />
+        </Sequence>
+      ))}
     </AbsoluteFill>
   );
 };
