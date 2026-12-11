@@ -4,7 +4,9 @@ The plan of record is [storyboard.md](storyboard.md) (shot table §5, tokens §3
 
 ## State (2026-12-10, evening)
 
-All 18 shots are built, typechecked and checked on stills. The film is 5,140 frames (2:51.3) at 30 fps; S15 grew to 700 f for the call, and S16–S18 moved later (see `SHOTS` in `src/tokens.ts`). A first rough cut renders to `film/out/rough-cut-v1.mp4` (git-ignored). It has no narration, music or SFX yet. The only sound is the real call audio in S15.
+All 18 shots are built, typechecked and checked on stills. The film is 5,313 frames (2:57.1) at 30 fps. Shot lengths were re-timed to the narration takes (`SHOTS` in `src/tokens.ts`); S15 stays 700 f for the call. The latest render is `film/out/rough-cut-v2-vo.mp4` (git-ignored): picture, narration and the real call audio, with no music or SFX yet.
+
+Narration: generated with Retell, one web call per shot (voice `11labs-Kate`), cleaned to −17 LUFS in `public/audio/vo/` (git-ignored), with word timings in `src/voTakes.json`. Cue placement is in `src/vo.ts`: 12 f into each shot by default; S14 starts at 30 so "…picks up the phone" ends on the click; S18 is split so the three phrases play over the lead-in and "BurnRoute: ready when seconds matter" lands on the wordmark. S2's pill beats follow the spoken questions. To regenerate or swap a voice, see `film/scripts/vo/README.md`.
 
 | Shot | Technique | Notes |
 |---|---|---|
@@ -30,7 +32,7 @@ ffmpeg -i "../screen recording.mp4" -vf "fps=30,format=yuv420p" -c:v libx264 -cr
 ffmpeg -i "../screen recording.mp4" -vn -ac 1 -ar 48000 -af "highpass=f=90,afftdn=nf=-42:tn=1,volume=10dB,alimiter=limit=0.9:level=disabled" public/audio/call/call.wav
 ```
 
-Next steps: narration (VO) per script.md, re-timing holds to the takes; sound design (Freesound SFX) and BGM, with BGM ducked under S15; renders with and without BGM; an independent subagent review; R1 and R2 recordings to replace the S7/S10 placeholders.
+Next steps: sound design (Freesound SFX) and BGM, with BGM ducked under S15; renders with and without BGM; an independent subagent review; R1 and R2 recordings to replace the S7/S10 placeholders.
 
 The owner decided their phone number need not be blurred in the call footage. The footage crop (`CROP` in S15) still hides the laptop's tab and bookmark bars, which show third-party names.
 

@@ -1,0 +1,19 @@
+{
+  "S01": "Two a.m. in a rural E.R. A badly burned patient arrives: the kind of case this team rarely sees.",
+  "S02": "Four questions decide what happens next. Does this patient need a burn center? Which one? Ground or air? And does it actually have a bed? Today, those answers come from memory, and phone trees.",
+  "S03": "Only one hundred thirty-five of America's six thousand two hundred hospitals have a burn center. Most burn care happens in hospitals without one.",
+  "S04": "In one statewide study, two in three patients treated outside a burn center met the criteria for transfer.",
+  "S05": "And distance is real. In rural Minnesota, the median drive to a burn center is over two hours.",
+  "S06": "This is Burn Route: a burn specialist's playbook, for the hospital that doesn't have one.",
+  "S07": "No E H R login. No patient identifiers. Enter location, age, burn size and mechanism, or load a demo case, and run it.",
+  "S08": "Burn Route applies the American Burn Association's referral criteria. This trauma case needs two legs: trauma center first, then burn center.",
+  "S09": "It ranks receiving hospitals by capability, capacity and drive time, compares ground with air, and grounds the helicopter when live weather says no.",
+  "S10": "While the patient waits, the clinical copilot answers questions about the case: red flags, stabilization, what not to do. Every claim is quoted from its source.",
+  "S11": "A two-stage verifier checks each claim against a one hundred and three document corpus, and withholds anything it can't prove.",
+  "S12": "Fluid math comes with a receipt: inputs, formula, citation.",
+  "S13": "And the transfer packet drafts itself, ready for clinician sign-off.",
+  "S14": "Burn centers run at or over capacity daily, and dashboard bed counts go stale. So Burn Route picks up the phone.",
+  "S16": "A voice agent asks the transfer center for open burn beds, then updates the bed count Burn Route ranks with, while the doctor keeps treating.",
+  "S17": "Burn Route was built with IBM Bob. It reasons with IBM Granite, and parses clinical papers with IBM Docling.",
+  "S18": "The right center. The right fluids. A confirmed bed. Burn Route: ready when seconds matter."
+}

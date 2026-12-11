@@ -65,8 +65,8 @@ A voice agent asks the transfer center for open burn beds, then updates the bed 
 ## 5 · Built with, and close (2:32–2:50)
 
 **S17 · 2:32**
-BurnRoute was built with IBM Bob. It reasons with IBM Granite through Bob's inference API, over a clinical corpus parsed with IBM Docling.
-*(Adjust this line to match your Bob usage summary.)*
+BurnRoute was built with IBM Bob. It reasons with IBM Granite, and parses clinical papers with IBM Docling.
+*(Docling parsed the papers in the corpus, 23 of the 103 documents, so the line says "clinical papers" rather than "the corpus".)*
 
 **S18 · 2:42**
 The right center. The right fluids. A confirmed bed. BurnRoute: ready when seconds matter.
@@ -75,10 +75,9 @@ The right center. The right fluids. A confirmed bed. BurnRoute: ready when secon
 
 ## Recording the narration
 
-- Record each section (1–5) as a separate take in a quiet room. A phone voice memo is fine. Leave about 1 s of silence at the start and end of each take.
-- Speak a little slower than feels natural. The timeline has room built in, and an extra second is easy to trim later.
-- If you want a synthetic voice instead, BurnRoute already integrates ElevenLabs. Your own voice usually lands better with judges.
-- Save the takes as `demo-video/audio/vo-1.wav` … `vo-5.wav` (or `.m4a`/`.mp3`).
+The narration in the current cut was generated with Retell (2026-12-10): one web call per shot, voice `11labs-Kate`, speed 0.95. The method and scripts are in `film/scripts/vo/`. The cleaned takes are in `film/public/audio/vo/` (git-ignored), and their word timings are in `film/src/voTakes.json`. S2's question pills, S14's click and S18's phrases and lockup are timed to those words.
+
+To replace a take with your own voice, save it as `film/public/audio/vo/S##.wav` (48 kHz mono, about −17 LUFS, trimmed to the speech), update its `sec`/`frames` in `voTakes.json`, and re-check the shots whose beats follow word timings (S2, S14, S18).
 
 ## Sources for on-screen citations
 

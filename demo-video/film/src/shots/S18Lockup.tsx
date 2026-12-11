@@ -8,6 +8,9 @@
 // Changed: BurnRoute colours on the daylight stage — the ring and halo are emergency orange, the mark is the app's own logo
 // (ink tile, orange flame, white pulse line, from apps/web/public/burnroute-logo.svg), the wordmark is IBM Plex Sans 700
 // "Burn" ink + "Route" orange; after the demo's 132 f the URL and the not-for-clinical-use line settle and the poster holds.
+// Lead-in (before S18_LOCK): the narration's three short phrases set as a centred stack, each landing on its spoken word
+// (key word in the colour the film used for it: route blue, fluids orange, confirmed-bed green), then clearing upward
+// with a blur just before the ring collapse starts.
 import React from 'react';
 import { AbsoluteFill, useCurrentFrame } from 'remotion';
 import { E, lerp, seg } from '../fixtures/Motion';
@@ -15,6 +18,7 @@ import { EASE, Grain, ramp } from '../fixtures/Polish';
 import { Stage } from '../fixtures/Look';
 import { LOOK_LIGHT } from '../theme';
 import { C, FONT_DISPLAY, FONT_UI } from '../tokens';
+import { S18_LOCK, voWordFrame } from '../vo';
 
 const L = LOOK_LIGHT;
 const T_LEN = 132;
@@ -53,8 +57,36 @@ const Mark: React.FC<{ size: number; opacity: number }> = ({ size, opacity }) =>
   </svg>
 );
 
+const PHRASES = [
+  { pre: 'The right ', key: 'center.', col: '#1d4ed8', word: 0 },
+  { pre: 'The right ', key: 'fluids.', col: '#ea580c', word: 3 },
+  { pre: 'A confirmed ', key: 'bed.', col: '#059669', word: 6 },
+];
+const EXIT = S18_LOCK - 8;
+
+const LeadIn: React.FC<{ f: number }> = ({ f }) => {
+  if (f >= S18_LOCK + 2) return null;
+  const out = ramp(f, EXIT, 10, EASE.exit);
+  return (
+    <div style={{ position: 'absolute', left: 0, right: 0, top: 540 - 142, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14,
+      opacity: 1 - out, transform: `translateY(${(-24 * out).toFixed(2)}px)`, filter: out > 0.001 ? `blur(${(8 * out).toFixed(2)}px)` : undefined }}>
+      {PHRASES.map((p, i) => {
+        const k = ramp(f, voWordFrame('S18', p.word) - 3, 14, EASE.out);
+        return (
+          <div key={i} style={{ fontFamily: FONT_DISPLAY, fontSize: 76, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.12, color: C.ink900,
+            opacity: k, transform: `translateY(${((1 - k) * 18).toFixed(2)}px)`, filter: k < 0.999 ? `blur(${((1 - k) * 6).toFixed(2)}px)` : undefined }}>
+            {p.pre}<span style={{ color: p.col }}>{p.key}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 export const S18Lockup: React.FC = () => {
-  const f = useCurrentFrame();
+  const f0 = useCurrentFrame();
+  const f = Math.max(0, f0 - S18_LOCK); // lockup clock
+  const lockIn = ramp(f0, S18_LOCK - 2, 6, EASE.out);
   const t = Math.min(1, f / (T_LEN - 1));
   const s = scaleAt(t);
   const spin = spinAt(t);
@@ -83,6 +115,8 @@ export const S18Lockup: React.FC = () => {
   return (
     <AbsoluteFill style={{ overflow: 'hidden' }}>
       <Stage look={L} keyLight={{ x: 0.5, y: 0.2 }} fill={null} vignette={0.12} grain={0} />
+      <LeadIn f={f0} />
+      <AbsoluteFill style={{ opacity: lockIn }}>
       {/* halo collapsing with the ring (orange on daylight) */}
       <div style={{
         position: 'absolute', left: 960 - haloR, top: CY - haloR, width: haloR * 2, height: haloR * 2, borderRadius: '50%', opacity: haloA,
@@ -131,6 +165,7 @@ export const S18Lockup: React.FC = () => {
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 64, textAlign: 'center', fontFamily: FONT_UI, fontSize: 26, fontWeight: 500, color: C.ink500, opacity: note }}>
         Demo build · synthetic data · not for clinical use
       </div>
+      </AbsoluteFill>
       <Grain opacity={0.035} blend="overlay" />
     </AbsoluteFill>
   );

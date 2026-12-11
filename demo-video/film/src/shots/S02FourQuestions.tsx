@@ -22,7 +22,8 @@ const STEM_LEFT = 250;
 const STEM_GAP = 36;
 
 // Default beats (frames inside S2), matched to script §1 at ~150 wpm. Re-time from the VO take.
-export const S2_BEATS = { pills: [78, 158, 204, 252], sub: 322 };
+// Re-timed to the narration take: each pill lands ~4 f before its question is spoken.
+export const S2_BEATS = { pills: [88, 139, 160, 198], sub: 270 };
 
 const Icon: React.FC<{ k: IconKey }> = ({ k }) => {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
