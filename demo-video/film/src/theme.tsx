@@ -26,7 +26,7 @@ export const Eyebrow: React.FC<{ children: React.ReactNode; color?: string; styl
 );
 
 // Citation / source line, bottom-left. Fades in at `at`.
-export const SourceLine: React.FC<{ text: string; at?: number; dark?: boolean; bottom?: number }> = ({ text, at = 12, dark = true, bottom = 56 }) => {
+export const SourceLine: React.FC<{ text: string; at?: number; dark?: boolean; bottom?: number; plate?: boolean }> = ({ text, at = 12, dark = true, bottom = 56, plate = false }) => {
   const f = useCurrentFrame();
   const t = ramp(f, at, 16, EASE.out);
   return (
@@ -34,6 +34,7 @@ export const SourceLine: React.FC<{ text: string; at?: number; dark?: boolean; b
       position: 'absolute', left: 96, bottom, fontFamily: FONT_UI, fontSize: 24, fontWeight: 500,
       color: dark ? C.onDarkMuted : C.ink500, opacity: t, transform: `translateY(${(1 - t) * 8}px)`,
       display: 'flex', alignItems: 'center', gap: 12,
+      ...(plate ? { padding: '8px 16px', borderRadius: 12, background: dark ? 'rgba(11,15,20,0.78)' : 'rgba(255,255,255,0.88)', boxShadow: '0 4px 14px rgba(11,27,45,0.10)' } : {}),
     }}>
       <span style={{ width: 18, height: 2, background: dark ? 'rgba(148,163,184,0.6)' : 'rgba(71,85,105,0.5)' }} />{text}
     </div>
@@ -67,3 +68,7 @@ export const MapCredit: React.FC<{ dark?: boolean }> = ({ dark = true }) => (
     Map © OpenStreetMap contributors · © CARTO
   </div>
 );
+
+// Mono for machine labels: Consolas ships with Windows (the render host); never fall back to Courier.
+export const MONO = "Consolas, 'Cascadia Mono', 'SF Mono', Menlo, monospace";
+export const MONO_ADV = 0.55; // advance width per em
