@@ -5,6 +5,7 @@ import { C, FONT_UI, SHOTS } from './tokens';
 import { SHOT_COMPONENTS } from './shots';
 import { FlashCut } from './lib/FlashCut';
 import { VO_CUES } from './vo';
+import { MUSIC, SFX_CUES, musicVolume } from './sfx';
 
 // Flash-cuts that straddle a shot boundary (bloom peaks at ~40% of its duration = the cut).
 const FLASH_CUTS = [{ at: SHOTS.find(([id]) => id === 'S8')![1], dur: 12 }];
@@ -17,7 +18,7 @@ const Placeholder: React.FC<{ id: string }> = ({ id }) => (
     fontFamily: FONT_UI, color: C.ink500, fontSize: 48 }}>{id}</AbsoluteFill>
 );
 
-export const Film: React.FC<FilmProps> = () => {
+export const Film: React.FC<FilmProps> = ({ bgm }) => {
   ensureFonts();
   return (
     <AbsoluteFill style={{ background: C.canvasDark }}>
@@ -34,6 +35,12 @@ export const Film: React.FC<FilmProps> = () => {
           <Audio src={staticFile(file)} trimBefore={trimBefore} />
         </Sequence>
       ))}
+      {SFX_CUES.map(({ from, src, volume, frames }, i) => (
+        <Sequence key={`sfx-${i}`} from={from} durationInFrames={frames} name={`SFX ${src}`} layout="none">
+          <Audio src={staticFile(`audio/sfx/${src}.wav`)} volume={volume} />
+        </Sequence>
+      ))}
+      {bgm && <Audio src={staticFile(MUSIC)} volume={(f) => musicVolume(f)} name="Music" />}
       {FLASH_CUTS.map(({ at, dur }) => (
         <Sequence key={at} from={at - Math.round(dur * 0.4)} durationInFrames={dur} name={`flash@${at}`}>
           <FlashCut duration={dur} />

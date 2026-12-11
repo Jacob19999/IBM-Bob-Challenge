@@ -32,7 +32,11 @@ ffmpeg -i "../screen recording.mp4" -vf "fps=30,format=yuv420p" -c:v libx264 -cr
 ffmpeg -i "../screen recording.mp4" -vn -ac 1 -ar 48000 -af "highpass=f=90,afftdn=nf=-42:tn=1,volume=10dB,alimiter=limit=0.9:level=disabled" public/audio/call/call.wav
 ```
 
-Next steps: sound design (Freesound SFX) and BGM, with BGM ducked under S15; renders with and without BGM; an independent subagent review; R1 and R2 recordings to replace the S7/S10 placeholders.
+Sound: effects and a music bed, all synthesised from code (`film/scripts/sound/`, see its README; no downloads or licences). The cue sheet is `src/sfx.ts`. The music ducks under narration and nearly drops out under the call. Final renders: `out/burnroute-demo.mp4` (with music) and `out/burnroute-demo-nobgm.mp4` (`--props=props-nobgm.json`, effects kept).
+
+Render check: after every full render, run `node scripts/flicker.mjs <file>`. With 12 parallel tabs, a render once showed stale S17 callouts on single frames: a browser repaint race, not code; stills and other renders were clean. Hits that appear in every render are real fast motion, not glitches: frames 192–203 (S1 rush), 380–439 (S2), 892–901 (S4 digit roll), 2225–2462 (S9 camera), 2727, 3457, 3728 (S15 footage), 4422 (S16 hit), 4874 (S17 title). Anything else, especially in S17, means re-render. Renders use `--concurrency=8`.
+
+Next steps: an independent subagent review; R1 and R2 recordings to replace the S7/S10 placeholders.
 
 The owner decided their phone number need not be blurred in the call footage. The footage crop (`CROP` in S15) still hides the laptop's tab and bookmark bars, which show third-party names.
 
