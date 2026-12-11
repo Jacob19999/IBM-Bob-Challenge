@@ -109,6 +109,50 @@ const jobs = {
     await page.screenshot({ path: `${OUT}/routing-view.png` });
     await page.close();
   },
+  // S14/S16 — post-call state of the receiving-center card on the live site + its hover panel (capacity & call
+  // details with the Retell transcript). Hover only: never click a call button here.
+  async callState() {
+    const page = await newPage('light');
+    await page.goto(`${LIVE}/intake`, { waitUntil: 'networkidle0', timeout: 120000 });
+    await settle(page);
+    await clickText(page, '[data-tour="demo-presets"] button', /Trauma-Dominant Staged/);
+    await sleep(800);
+    await clickText(page, 'button', /^Run triage recommendation$/);
+    await page.waitForSelector('[data-tour-run-state="ready"]', { timeout: 120000 });
+    await settle(page, 2500);
+    const e = (layout.callState = { cut: {} });
+    await shotEl(page, '[data-tour="receiving-center"]', 'receiving-center-post', e.cut);
+    const hoverAt = async (re) => {
+      const pt = await page.evaluate((src) => {
+        const rx = new RegExp(src, 'i');
+        const el = [...document.querySelectorAll('[data-tour="receiving-center"] *')].find((n) => n.childElementCount === 0 && rx.test((n.textContent || '').trim()));
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }, re.source);
+      if (pt) await page.mouse.move(pt.x, pt.y, { steps: 4 });
+      return !!pt;
+    };
+    const hovered = await hoverAt(/^capacity$/);
+    await sleep(900);
+    const findPanel = () => page.evaluateHandle(() => [...document.querySelectorAll('[data-tour="receiving-center"] [role="tooltip"]')].find((d) => d.getBoundingClientRect().height > 80) || null);
+    let panel = await findPanel();
+    if (!(await panel.evaluate((n) => !!n))) {
+      // group-focus-within: focus (not click) the re-check button
+      await page.evaluate(() => { const b = [...document.querySelectorAll('[data-tour="receiving-center"] button')].find((x) => /re-check beds/i.test(x.textContent || '')); b?.focus(); });
+      await sleep(1000);
+      panel = await findPanel();
+    }
+    console.log('  hovered capacity label:', hovered);
+    if (await panel.evaluate((n) => !!n)) {
+      await panel.asElement().screenshot({ path: `${OUT}/call-details.png` });
+      e.cut['call-details'] = await box(panel.asElement());
+      console.log('  cutout call-details', e.cut['call-details']);
+      console.log('  TEXT', (await panel.evaluate((n) => n.innerText)).replace(/\s+/g, ' ').slice(0, 1600));
+    } else console.log('  no call-details panel');
+    await page.close();
+  },
   // Copilot + evidence panels from the local build (deterministic; the live deploy lags the working tree).
   async intakeLocal() {
     const page = await newPage('light');

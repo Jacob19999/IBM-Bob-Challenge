@@ -123,7 +123,7 @@ Put all of these in `demo-video/raw/` (recordings) and `demo-video/audio/` (narr
 
 - Use synthetic Minnesota demo cases only, with no PHI. The app itself takes no identifiers.
 - Hospital names are public facility names. **All bed counts and call answers are simulated**, and the on-screen label says so in S9, S14, S15 and S16.
-- Phone numbers never appear in the video. The Judge Phone Override field (both its value and its placeholder) gets a blur box in every frame of R3, and the phone's caller ID only shows the Retell number. The call goes only to your own phone.
+- Phone number in the call footage: the owner has decided (2026-12-10) it doesn't need blurring. Browser tabs and bookmarks are still cropped out, because a tab shows a third party's name.
 - No API keys, env panels, Vercel/Supabase dashboards or account emails appear on screen.
 
 ## 8 · Build plan after you approve
