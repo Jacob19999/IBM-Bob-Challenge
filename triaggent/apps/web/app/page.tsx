@@ -54,7 +54,7 @@ export default function Home() {
             <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-ink-600 sm:text-[16px] md:text-[17px]">
               Enter origin ZIP, TBSA%, mechanism, and age — zero patient identifiers required.
               BurnRoute ranks regional burn &amp; trauma centers by ABA B01–B17 criteria, live bed
-              capacity, and OSRM/HEMS transport time, backed by a{" "}
+              capacity, and Amazon Location/OSRM &amp; HEMS/fixed-wing transport time, backed by a{" "}
               <strong className="font-semibold text-ink-900">100% source-cited clinical copilot</strong>.
             </p>
 
@@ -120,7 +120,7 @@ export default function Home() {
                 n={2}
                 icon={<PulseIcon className="h-5 w-5" />}
                 title="Verify bed capacity & dual-mode ETAs"
-                body="Computes OSRM road duration and NOAA METAR weather-gated HEMS air ETAs in parallel, cross-checked against live capacity signals."
+                body="Computes Amazon Location / OSRM road duration and NOAA METAR weather-gated HEMS & fixed-wing air ETAs in parallel, cross-checked against live capacity signals."
               />
               <WorkflowStep
                 n={3}
@@ -210,7 +210,7 @@ export default function Home() {
               <BulletLine>5 one-tap Minnesota demo scenarios including HF decon &amp; missing-weight abstention</BulletLine>
               <BulletLine>Every copilot claim displays inline verbatim quotes + exact char-offset reader</BulletLine>
               <BulletLine>Interactive 5-column Protocol Graph &amp; Flightline 2-stage Verification Receipt</BulletLine>
-              <BulletLine>Live Technical Architecture modal + Minnesota regional operations map</BulletLine>
+              <BulletLine>Live Technical Architecture modal + Nationwide &amp; Minnesota BEI operations map</BulletLine>
             </ul>
           </Card>
         </div>
@@ -254,6 +254,12 @@ export default function Home() {
           <div className="flex flex-wrap items-center gap-4">
             <Link href="/methodology" className="font-semibold text-ink-600 hover:text-ink-900">
               Documentation
+            </Link>
+            <Link href="/knowledge" className="font-semibold text-ink-600 hover:text-ink-900">
+              Knowledge Explorer
+            </Link>
+            <Link href="/calls" className="font-semibold text-ink-600 hover:text-ink-900">
+              Call Simulator
             </Link>
             <Link href="/admin" className="font-semibold text-ink-600 hover:text-ink-900">
               Regional Ops

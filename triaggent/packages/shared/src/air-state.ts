@@ -83,17 +83,20 @@ export function deriveAirState(
   }
 
   const timeSaved = breakdown.timeSavedMinutes ?? null;
+  const airSavings = breakdown.groundMinutes === null
+    ? timeSaved
+    : breakdown.groundMinutes - breakdown.airMinutes;
   if (
     transportMode === "ground" &&
-    typeof timeSaved === "number" &&
-    timeSaved < AIR_TIME_SAVED_THRESHOLD_MIN
+    typeof airSavings === "number" &&
+    airSavings < AIR_TIME_SAVED_THRESHOLD_MIN
   ) {
     return {
       state: "air_not_worth_overhead",
       reason:
-        breakdown.airSubmode === "fixed_wing"
-          ? `Fixed-wing air saves only ${timeSaved} min after airport transfers + dispatch — under the ${AIR_TIME_SAVED_THRESHOLD_MIN}-min gate.`
-          : `Air saves only ${timeSaved} min after dispatch + handoff — under the ${AIR_TIME_SAVED_THRESHOLD_MIN}-min gate.`,
+        airSavings <= 0
+          ? "Ground is at least as fast after dispatch and handoff."
+          : `Air saves ${airSavings} min after dispatch and handoff, below the ${AIR_TIME_SAVED_THRESHOLD_MIN}-min threshold.`,
     };
   }
 

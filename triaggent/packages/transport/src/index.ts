@@ -4,7 +4,7 @@ import type {
   TransportEstimate,
 } from "@triaggent/routing-engine";
 import type { LatLng } from "@triaggent/shared";
-import { osrmRoute } from "./osrm.js";
+import { osrmRouteOutcome } from "./osrm.js";
 import { awsLocationRouteDetailed } from "./aws-location.js";
 import {
   airTime,
@@ -95,14 +95,15 @@ async function resolveGroundLeg(
 
   if (!groundUnreachable && osrmBaseUrl) {
     try {
-      const ground = await osrmRoute(osrmBaseUrl, from, to);
-      if (ground) {
+      const ground = await osrmRouteOutcome(osrmBaseUrl, from, to);
+      if (ground.status === "ok") {
         return {
-          groundMinutes: Math.round(ground.durationSec / 60),
-          groundMiles: Math.round((ground.distanceMeters / METERS_PER_MILE) * 10) / 10,
+          groundMinutes: Math.max(1, Math.round(ground.route.durationSec / 60)),
+          groundMiles: Math.round((ground.route.distanceMeters / METERS_PER_MILE) * 10) / 10,
           routingSource: "OSRM",
         };
       }
+      if (ground.status === "unreachable") groundUnreachable = true;
     } catch {
       // Network error on OSRM — fall through to Haversine fallback.
     }
@@ -154,10 +155,6 @@ async function evaluateAirOptions(
   to: LatLng,
   skipWeather: boolean,
 ): Promise<AirEvaluation> {
-  const metar = skipWeather ? null : await nearestMetar(from.lat, from.lng).catch(() => null);
-  const hemsWeatherOk = meetsHemsMinimums(metar);
-  const fixedWingWeatherOk = meetsFixedWingMinimums(metar);
-
   const straightNm = haversineNm(from, to);
 
   // Tier 1: Rotor-wing HEMS (base -> scene -> hospital within fuel envelope)
@@ -166,7 +163,6 @@ async function evaluateAirOptions(
     straightNm > HEMS_MAX_LEG_NM ||
     (baseHit !== null && baseHit.distanceNm + straightNm > HEMS_MAX_MISSION_NM);
   const rotorCovered = baseHit !== null && !rotorRangeExceeded;
-  const rotorAvailable = rotorCovered && hemsWeatherOk;
   const rotorEst = rotorAirTime(from, to, baseHit?.distanceNm ?? 0);
 
   const buildRotorBreakdown = (rangeExceeded: boolean): AirBreakdown => ({
@@ -199,7 +195,21 @@ async function evaluateAirOptions(
     eligibleForFixedWing &&
     airportLegNm !== null &&
     airportLegNm >= FIXED_WING_MIN_AIRPORT_LEG_NM;
-  const fixedWingAvailable = fixedWingCovered && fixedWingWeatherOk;
+
+  async function observationsAt(departure: LatLng, arrival: LatLng) {
+    if (skipWeather) return [];
+    return Promise.all([departure, arrival].map(({ lat, lng }) => nearestMetar(lat, lng).catch(() => null)));
+  }
+  const [rotorWeather, fixedWingWeather] = await Promise.all([
+    rotorCovered ? observationsAt(from, to) : [],
+    fixedWingCovered ? observationsAt(originHit!.airport.location, destHit!.airport.location) : [],
+  ]);
+  const rotorBlocked = rotorWeather.find((observation) => !meetsHemsMinimums(observation));
+  const fixedWingBlocked = fixedWingWeather.find((observation) => !meetsFixedWingMinimums(observation));
+  const rotorAvailable = rotorCovered && !rotorBlocked;
+  const fixedWingAvailable = fixedWingCovered && !fixedWingBlocked;
+  const rotorMetar = rotorWeather.find((observation) => observation !== null) ?? null;
+  const fixedWingMetar = fixedWingWeather.find((observation) => observation !== null) ?? null;
 
   const fwEst = fixedWingCovered
     ? fixedWingAirTime(
@@ -231,7 +241,7 @@ async function evaluateAirOptions(
         weatherGated: false,
         coverageGated: false,
         airBreakdown: buildRotorBreakdown(false),
-        metar,
+        metar: rotorMetar,
       };
     }
     return {
@@ -239,7 +249,7 @@ async function evaluateAirOptions(
       weatherGated: false,
       coverageGated: false,
       airBreakdown: buildFixedWingBreakdown(),
-      metar,
+      metar: fixedWingMetar,
     };
   }
 
@@ -249,7 +259,7 @@ async function evaluateAirOptions(
       weatherGated: false,
       coverageGated: false,
       airBreakdown: buildRotorBreakdown(false),
-      metar,
+      metar: rotorMetar,
     };
   }
 
@@ -259,15 +269,12 @@ async function evaluateAirOptions(
       weatherGated: false,
       coverageGated: false,
       airBreakdown: buildFixedWingBreakdown(),
-      metar,
+      metar: fixedWingMetar,
     };
   }
 
   const anyCovered = rotorCovered || fixedWingCovered;
-  const weatherGated =
-    anyCovered &&
-    (!rotorCovered || !hemsWeatherOk) &&
-    (!fixedWingCovered || !fixedWingWeatherOk);
+  const weatherGated = anyCovered; // Neither covered option passed its weather check.
   const coverageGated = !anyCovered;
 
   const airBreakdown: AirBreakdown =
@@ -291,7 +298,7 @@ async function evaluateAirOptions(
     weatherGated,
     coverageGated,
     airBreakdown,
-    metar,
+    metar: fixedWingBlocked ?? rotorBlocked ?? null,
   };
 }
 

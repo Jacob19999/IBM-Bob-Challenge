@@ -272,6 +272,17 @@ function signalSourceLabel(source: string | undefined | null): string {
 // the reasoning blob the ranker produces server-side — real matching
 // happens in the routing engine, this is display-only. Pure function so
 // BackupCard can call it too without re-inventing the regex.
+function minutesForMode(candidate: RankedCandidate, mode: "ground" | "air"): number | null {
+  const breakdown = candidate.transportBreakdown;
+  if (breakdown) return mode === "air" ? breakdown.airMinutes : breakdown.groundMinutes;
+  return candidate.transportMode === mode ? candidate.transportMinutes : null;
+}
+
+function withTransportMode(candidate: RankedCandidate, mode: "ground" | "air"): RankedCandidate {
+  const minutes = minutesForMode(candidate, mode);
+  return minutes === null ? candidate : { ...candidate, transportMode: mode, transportMinutes: minutes };
+}
+
 function derivedCapabilities(
   c: RankedCandidate,
 ): Array<{ label: string; tone: "go" | "info" | "neutral" }> {
@@ -2995,6 +3006,7 @@ function Results({
 
       {primary && (
         <PrimaryRecommendation
+          key={primary.hospitalId}
           candidate={primary}
           caseId={result.caseId}
           caseInput={caseInput}
@@ -3006,6 +3018,7 @@ function Results({
           docsLoading={docsLoading}
           docsRegenerating={docsRegenerating}
           confirmedHospitalId={confirmedHospitalId}
+          confirmedTransportMode={confirmedTransportMode}
           transferred={transferred}
           confirmBusy={confirmBusy}
           callDeliveryMode={callDeliveryMode}
@@ -3072,7 +3085,7 @@ function Results({
 
       {orderedCandidates.length === 0 && (
         <Card padding="md" className="text-center text-[14px] text-ink-500">
-          No candidates returned. Pipeline degraded to {result.tier}.
+          No receiving center with a modeled route was found.
         </Card>
       )}
     </div>
@@ -3122,7 +3135,9 @@ function Results({
         stagedTransfer={result.stagedTransfer}
         routingContent={routingContent}
         confirmedHospitalId={confirmedHospitalId}
-        onOpenTransferPaperwork={primary ? () => onBeginMnTransfer(primary) : undefined}
+        onOpenTransferPaperwork={primary
+          ? () => onBeginMnTransfer(withTransportMode(primary, confirmedTransportMode ?? primary.transportMode))
+          : undefined}
         caseInput={caseInput as unknown as Partial<CaseInput>}
         candidates={orderedCandidates}
         visualObservation={visualObservation}
@@ -3190,6 +3205,7 @@ function PrimaryRecommendation({
   docsLoading,
   docsRegenerating,
   confirmedHospitalId,
+  confirmedTransportMode,
   transferred,
   confirmBusy,
   callDeliveryMode,
@@ -3211,6 +3227,7 @@ function PrimaryRecommendation({
   docsLoading: boolean;
   docsRegenerating: boolean;
   confirmedHospitalId: string | null;
+  confirmedTransportMode: "ground" | "air" | null;
   transferred: boolean;
   confirmBusy: boolean;
   callDeliveryMode: CallDeliveryMode;
@@ -3221,8 +3238,11 @@ function PrimaryRecommendation({
   onConfirm: (hospitalId: string, mode: "ground" | "air") => void;
   onBeginMnTransfer: (c: RankedCandidate) => void;
 }) {
-  const [mode, setMode] = useState<"ground" | "air">(c.transportMode);
+  const [selectedMode, setMode] = useState<"ground" | "air">(c.transportMode);
   const isConfirmed = confirmedHospitalId === c.hospitalId;
+  const mode = isConfirmed ? confirmedTransportMode ?? selectedMode : selectedMode;
+  const displayedMinutes = minutesForMode(c, mode);
+  const dispatchMinutes = displayedMinutes ?? c.transportMinutes;
 
   // Pre-notification state. "idle" before click, "sending" during Retell call
   // placement, "sent" after completion, "error" if something failed.
@@ -3249,7 +3269,7 @@ function PrimaryRecommendation({
       },
       {
         name: c.name,
-        transportMinutes: c.transportMinutes,
+        transportMinutes: dispatchMinutes,
         transportMode: mode,
         // Pipe the per-hospital transfer protocol (from hospitals.metadata via
         // /rank) into the builder so the physician preview reads back the same
@@ -3258,7 +3278,7 @@ function PrimaryRecommendation({
       },
       "the referring facility",
     ),
-    [caseInput, c.name, c.transportMinutes, c.transferProtocol, mode],
+    [caseInput, c.name, dispatchMinutes, c.transferProtocol, mode],
   );
 
   const sendPrenotif = useCallback(async () => {
@@ -3273,7 +3293,7 @@ function PrimaryRecommendation({
           caseId,
           hospitalId: c.hospitalId,
           hospitalName: c.name,
-          transportMinutes: c.transportMinutes,
+          transportMinutes: dispatchMinutes,
           transportMode: mode,
           clientEnv,
           deliveryMode: judgePhone.trim() ? "dial_phone" : callDeliveryMode,
@@ -3325,7 +3345,7 @@ function PrimaryRecommendation({
     caseId,
     c.hospitalId,
     c.name,
-    c.transportMinutes,
+    dispatchMinutes,
     c.transferProtocol,
     mode,
     clientEnv,
@@ -3337,17 +3357,15 @@ function PrimaryRecommendation({
   ]);
 
   const bd = c.transportBreakdown;
-  const groundMinutes = bd?.groundMinutes ?? (c.transportMode === "ground" ? c.transportMinutes : null);
-  const airMinutes = bd?.airMinutes ?? (c.transportMode === "air" ? c.transportMinutes : null);
-  const groundKnownUnavailable = bd !== undefined && bd.groundMinutes === null;
-  const airKnownUnavailable = bd !== undefined && bd.airMinutes === null;
+  const groundMinutes = minutesForMode(c, "ground");
+  const airMinutes = minutesForMode(c, "air");
+  const groundKnownUnavailable = groundMinutes === null;
+  const airKnownUnavailable = airMinutes === null;
 
   const pdfUrl = docs?.pdf?.presignedUrl;
   const voiceUrl = docs?.voice?.presignedUrl;
 
   const capabilities = useMemo(() => derivedCapabilities(c), [c]);
-
-  const displayedMinutes = mode === "air" ? airMinutes : groundMinutes;
 
   return (
     <Card data-tour="receiving-center" variant="callout" padding="lg" className={isConfirmed ? "ring-2 ring-go-300" : ""}>
@@ -3511,7 +3529,7 @@ function PrimaryRecommendation({
             <div className="inline-flex rounded-lg border border-ink-100 bg-white p-0.5 text-[12px]">
               <ModeBtn
                 active={mode === "ground"}
-                disabled={groundKnownUnavailable}
+                disabled={isConfirmed || groundKnownUnavailable}
                 recommended={c.transportMode === "ground"}
                 onClick={() => setMode("ground")}
               >
@@ -3520,7 +3538,7 @@ function PrimaryRecommendation({
               </ModeBtn>
               <ModeBtn
                 active={mode === "air"}
-                disabled={airKnownUnavailable}
+                disabled={isConfirmed || airKnownUnavailable}
                 recommended={c.transportMode === "air"}
                 onClick={() => setMode("air")}
               >
@@ -3541,7 +3559,7 @@ function PrimaryRecommendation({
               variant="primary"
               size="lg"
               leadingIcon={<PhoneIcon className="h-4 w-4" />}
-              onClick={() => onOpenCallModal("capacity", c)}
+              onClick={() => onOpenCallModal("capacity", withTransportMode(c, mode))}
               title="Call receiving hospital to enquire on open beds and briefly share case details"
             >
               Enquire bed availability
@@ -3551,7 +3569,7 @@ function PrimaryRecommendation({
               variant="secondary"
               size="lg"
               leadingIcon={<PhoneIcon className="h-4 w-4" />}
-              onClick={() => onOpenCallModal("transfer_center", c)}
+              onClick={() => onOpenCallModal("transfer_center", withTransportMode(c, mode))}
             >
               Call transfer center
             </Button>
@@ -3616,7 +3634,7 @@ function PrimaryRecommendation({
                 variant="emergency"
                 size="md"
                 leadingIcon={<PhoneIcon className="h-4 w-4" />}
-                onClick={() => onOpenCallModal("prenotify", c)}
+                onClick={() => onOpenCallModal("prenotify", withTransportMode(c, mode))}
               >
                 Open Live Pre-Notify Call
               </Button>
@@ -3669,7 +3687,7 @@ function PrimaryRecommendation({
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => onBeginMnTransfer(c)}
+            onClick={() => onBeginMnTransfer(withTransportMode(c, mode))}
             trailingIcon={<ArrowRightIcon className="h-3.5 w-3.5" />}
           >
             Transfer paperwork ({getTemplateById(recommendTemplateForHospital({
@@ -4588,11 +4606,11 @@ function BackupCard({
   const isConfirmed = confirmedHospitalId === c.hospitalId;
   const isDimmed = confirmedHospitalId !== null && !isConfirmed;
   const bd = c.transportBreakdown;
-  const groundMinutes = bd?.groundMinutes ?? (c.transportMode === "ground" ? c.transportMinutes : null);
-  const airMinutes = bd?.airMinutes ?? (c.transportMode === "air" ? c.transportMinutes : null);
+  const groundMinutes = minutesForMode(c, "ground");
+  const airMinutes = minutesForMode(c, "air");
   const displayedMinutes = mode === "air" ? airMinutes : groundMinutes;
-  const groundKnownUnavailable = bd !== undefined && bd.groundMinutes === null;
-  const airKnownUnavailable = bd !== undefined && bd.airMinutes === null;
+  const groundKnownUnavailable = groundMinutes === null;
+  const airKnownUnavailable = airMinutes === null;
   const capabilities = derivedCapabilities(c);
   const groundMiles = bd?.groundMiles ?? null;
   const airDistanceNm = bd?.airDistanceNm ?? null;
@@ -4744,7 +4762,7 @@ function BackupCard({
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => onBeginMnTransfer(c)}
+            onClick={() => onBeginMnTransfer(withTransportMode(c, mode))}
             trailingIcon={<ArrowRightIcon className="h-3.5 w-3.5" />}
           >
             Transfer paperwork ({getTemplateById(recommendTemplateForHospital({

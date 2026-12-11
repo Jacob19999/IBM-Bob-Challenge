@@ -176,9 +176,12 @@ function caseSupplementalQuery(c: Partial<CaseInput>): string | null {
     parts.push(...allMechanisms({ mechanism: c.mechanism, additionalMechanisms: c.additionalMechanisms }));
   }
   if (typeof c.ageYears === "number") parts.push(c.ageYears < 14 ? "pediatric children" : "adult");
+  if (typeof c.tbsaPercent === "number" && c.tbsaPercent >= 20) parts.push("major burn");
+  if (c.burnDepth && c.burnDepth !== "unknown") parts.push(c.burnDepth.replace(/_/g, " "));
   if (c.burnRegions?.length) parts.push(...c.burnRegions.map((r) => r.replace(/_/g, " ")));
   if (c.inhalationSigns?.length) parts.push(...c.inhalationSigns.map((s) => s.replace(/_/g, " ")));
   if (c.inhalationInjury) parts.push("inhalation injury airway");
+  if (c.concomitantTrauma) parts.push("concomitant trauma");
   if (c.chemicalAgent) parts.push(c.chemicalAgent);
   if (c.electricalVoltage && c.electricalVoltage !== "none") parts.push(`${c.electricalVoltage} voltage electrical`);
   return parts.length ? `burn ${parts.join(" ")}` : null;

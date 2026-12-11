@@ -38,6 +38,7 @@ export function DatePicker({
 }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const parsed = useMemo(() => (value ? parseLocalDate(value) : undefined), [value]);
 
@@ -57,26 +58,28 @@ export function DatePicker({
     function onDocMouseDown(e: MouseEvent) {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
     }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
     document.addEventListener("mousedown", onDocMouseDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDocMouseDown);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("mousedown", onDocMouseDown);
   }, [open]);
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div
+      ref={wrapRef}
+      className="relative"
+      onKeyDown={(event) => {
+        if (!open || event.key !== "Escape") return;
+        event.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }}
+    >
       <button
+        ref={triggerRef}
         id={id}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={ariaLabel}
-        aria-required={required || undefined}
+        aria-label={required ? `${ariaLabel ?? placeholder} (required)` : ariaLabel}
         onClick={() => setOpen((o) => !o)}
         className="input flex w-full items-center justify-between gap-2 text-left"
       >

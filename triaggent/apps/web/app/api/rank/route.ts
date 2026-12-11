@@ -242,9 +242,10 @@ export async function POST(req: Request) {
         })
         .catch(() => []);
       const leg2Dest = burnPool.find((b) => b.hospitalId !== leg1Cand.hospitalId) ?? burnPool[0];
-      let leg2Est = leg2Dest
+      const leg2Est = leg2Dest
         ? await transport.estimate(leg1Cand.location, leg2Dest.location).catch(() => null)
         : null;
+      const leg2Minutes = leg2Est?.recommendedMode === "air" ? leg2Est.airMinutes : leg2Est?.groundMinutes;
       stagedTransfer = {
         active: true,
         routePolicy: burnDecision.routePolicy,
@@ -259,7 +260,7 @@ export async function POST(req: Request) {
           transportMinutes: leg1Cand.transportMinutes,
           transportMode: leg1Cand.transportMode,
         },
-        ...(leg2Dest
+        ...(leg2Dest && leg2Est && leg2Minutes != null
           ? {
               leg2: {
                 hospitalId: leg2Dest.hospitalId,
@@ -268,11 +269,8 @@ export async function POST(req: Request) {
                 city: leg2Dest.city,
                 state: leg2Dest.state,
                 role: "Leg 2: Definitive ABA Burn Center Transfer",
-                transportMinutes:
-                  leg2Est?.recommendedMode === "air"
-                    ? (leg2Est.airMinutes ?? Math.round(leg2Dest.distanceMiles))
-                    : (leg2Est?.groundMinutes ?? Math.round(leg2Dest.distanceMiles)),
-                transportMode: leg2Est?.recommendedMode ?? "ground",
+                transportMinutes: leg2Minutes,
+                transportMode: leg2Est.recommendedMode,
               },
             }
           : {}),

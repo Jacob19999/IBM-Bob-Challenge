@@ -48,6 +48,34 @@ export function exactSpan(
   return { quote: m[0], start, end };
 }
 
+/**
+ * Typography-tolerant fallback for LLM-proposed quotations: matches the same
+ * word sequence when markdown bold/italic, bullet marks, curly quotes, or
+ * dashes differ from the raw passage, then verifies the raw passage slice
+ * through `exactSpan()`.
+ */
+function findNormalizedExactSpan(
+  text: string,
+  quote: string,
+): { quote: string; start: number; end: number } | null {
+  if (typeof quote !== "string" || quote.length > 4000) return null;
+  const cleaned = quote.replace(/[*_`✘✗❌×•]/g, " ").trim();
+  if (cleaned.length < 15) return null;
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
+  if (tokens.length < 3) return null;
+  const tokenRx = (t: string) =>
+    t
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/['’‘]/g, "['’‘]")
+      .replace(/["“”]/g, '["“”]')
+      .replace(/[—–-]/g, "[—–-]");
+  const sep = "(?:\\s|[*_`✘✗❌×•])+";
+  const rx = new RegExp(tokens.map(tokenRx).join(sep));
+  const m = rx.exec(text);
+  if (!m || m.index === undefined) return null;
+  return exactSpan(text, m[0]);
+}
+
 function findSupportingQuoteInPassage(
   passage: SnapshotPassage,
   claimText: string,
@@ -234,7 +262,9 @@ export function verifyClaimDeterministic(
     );
     if (explicitProposals.length > 0) {
       for (const pq of explicitProposals) {
-        const span = exactSpan(passage.text, pq.quote);
+        const span =
+          exactSpan(passage.text, pq.quote) ??
+          (claim.origin === "granite" ? findNormalizedExactSpan(passage.text, pq.quote) : null);
         if (!span) {
           return {
             id: claim.id,

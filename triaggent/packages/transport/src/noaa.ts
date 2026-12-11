@@ -14,6 +14,7 @@ export interface MetarSnapshot {
   observedAt: string | null;
   ceilingFt: number | null;     // ft AGL
   visibilityMi: number | null;  // statute miles
+  visibilityBelowReported?: boolean;
   windKnots: number | null;
   rawText: string | null;
 }
@@ -28,22 +29,25 @@ interface AwcMetar {
 }
 
 function parseCeiling(clouds: AwcMetar["clouds"] | undefined): number | null {
-  if (!clouds || !clouds.length) return null;
-  // Ceiling = lowest broken/overcast layer base (in ft AGL).
-  const blocking = clouds.filter((c) => c.cover === "BKN" || c.cover === "OVC" || c.cover === "VV");
-  if (!blocking.length) return null;
-  const lowest = blocking.reduce(
-    (acc, c) => (c.base && c.base < (acc ?? Infinity) ? c.base : acc),
-    null as number | null,
-  );
-  return lowest;
+  const bases = (clouds ?? [])
+    .filter((cloud) => /^(BKN|OVC|VV|OVX)$/.test(cloud.cover ?? ""))
+    .map((cloud) => cloud.base)
+    .filter((base): base is number => typeof base === "number" && Number.isFinite(base) && base >= 0);
+  return bases.length ? Math.min(...bases) : null;
 }
 
-function parseVis(v: number | string | undefined): number | null {
-  if (v === undefined || v === null) return null;
-  if (typeof v === "number") return v;
-  const m = v.match(/[-+]?\d*\.?\d+/);
-  return m ? Number(m[0]) : null;
+function parseVis(v: number | string | undefined): Pick<MetarSnapshot, "visibilityMi" | "visibilityBelowReported"> {
+  if (typeof v === "number") return { visibilityMi: Number.isFinite(v) && v >= 0 ? v : null };
+  const input = v?.trim().toUpperCase().replace(/SM$/, "").trim() ?? "";
+  const range = /^[MP]/.test(input) ? input.charAt(0) : "";
+  const value = input.slice(range.length);
+  const fraction = value.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);
+  const miles = fraction && Number(fraction[3]) > 0
+    ? Number(fraction[1] ?? 0) + Number(fraction[2]) / Number(fraction[3])
+    : /^(?:\d+(?:\.\d*)?|\.\d+)\+?$/.test(value)
+      ? Number(value.replace(/\+$/, ""))
+      : null;
+  return { visibilityMi: miles, ...(miles !== null && range === "M" ? { visibilityBelowReported: true } : {}) };
 }
 
 export async function nearestMetar(
@@ -55,26 +59,31 @@ export async function nearestMetar(
   const delta = radiusNm / 60;
   const bbox = `${(lat - delta).toFixed(3)},${(lng - delta).toFixed(3)},${(lat + delta).toFixed(3)},${(lng + delta).toFixed(3)}`;
   const url = `${baseUrl}?bbox=${bbox}&format=json&taf=false&hours=2`;
-  const res = await fetch(url);
-  if (!res.ok) return null;
+  const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
+  if (!res.ok || res.status === 204) return null;
   const list = (await res.json()) as AwcMetar[];
-  if (!list.length) return null;
+  if (!Array.isArray(list) || !list.length) return null;
   // Pick the most recent.
   const latest = list.sort((a, b) => (b.reportTime ?? "").localeCompare(a.reportTime ?? ""))[0]!;
   return {
     station: latest.icaoId ?? null,
     observedAt: latest.reportTime ?? null,
     ceilingFt: parseCeiling(latest.clouds),
-    visibilityMi: parseVis(latest.visib),
+    ...parseVis(latest.visib),
     windKnots: latest.wspd ?? null,
     rawText: latest.rawOb ?? null,
   };
 }
 
+function belowVisibilityMinimum(m: MetarSnapshot, minimum: number): boolean {
+  return m.visibilityMi !== null &&
+    (m.visibilityMi < minimum || (m.visibilityMi === minimum && m.visibilityBelowReported === true));
+}
+
 export function meetsHemsMinimums(m: MetarSnapshot | null): boolean {
   if (!m) return true;  // absence of data is not proof of weather — don't gate on unknown
   if (m.ceilingFt !== null && m.ceilingFt < 500) return false;
-  if (m.visibilityMi !== null && m.visibilityMi < 1) return false;
+  if (belowVisibilityMinimum(m, 1)) return false;
   return true;
 }
 
@@ -84,7 +93,7 @@ export function meetsHemsMinimums(m: MetarSnapshot | null): boolean {
 export function meetsFixedWingMinimums(m: MetarSnapshot | null): boolean {
   if (!m) return true;  // absence of data is not proof of weather — don't gate on unknown
   if (m.ceilingFt !== null && m.ceilingFt < 200) return false;
-  if (m.visibilityMi !== null && m.visibilityMi < 0.5) return false;
+  if (belowVisibilityMinimum(m, 0.5)) return false;
   if (m.windKnots !== null && m.windKnots >= 45) return false;
   return true;
 }
