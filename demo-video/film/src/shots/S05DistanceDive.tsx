@@ -8,7 +8,7 @@ import React from 'react';
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from 'remotion';
 import { Stage } from '../fixtures/Look';
 import { EASE, mix, ramp } from '../fixtures/Polish';
-import { LOOK_DARK, SourceLine } from '../theme';
+import { LOOK_DARK, MapCredit, SourceLine } from '../theme';
 import { C, FONT_DISPLAY, FONT_UI } from '../tokens';
 
 const PW = 1100; // plane size (map texture 874×810 CSS @2x)
@@ -56,11 +56,16 @@ export const S05DistanceDive: React.FC = () => {
   const v = Math.abs(travel(frame + 0.5) - travel(frame - 0.5));
   const blur = Math.min(7, v * 90);
 
-  const rotX = mix(62, 0, p);
-  const scale = mix(0.62, END_SCALE, p);
-  // start: plane centred; end: hero point at screen (720, 560) — left of centre, leaving room for readouts
-  const tx = mix(960 - PW / 2, 720 - HERO.cx, p);
-  const ty = mix(560 - PH / 2, 560 - HERO.cy, p);
+  const R0 = 55;
+  const S0 = 0.8;
+  const rotX = mix(R0, 0, p);
+  const scale = mix(S0, END_SCALE, p);
+  // The transform origin is the hero point, so it stays put on screen at (tx + cx, ty + cy).
+  // Start: place it where it sits when the whole plane is centred; end: at (720, 560), leaving room for readouts.
+  const startX = 960 + (HERO.cx - PW / 2) * S0;
+  const startY = 540 + (HERO.cy - PH / 2) * S0 * Math.cos((R0 * Math.PI) / 180);
+  const tx = mix(startX - HERO.cx, 720 - HERO.cx, p);
+  const ty = mix(startY - HERO.cy, 560 - HERO.cy, p);
   const lift = LIFT * Math.pow(1 - Math.min(1, Math.max(0, p)), 1.4);
   const shOp = interpolate(p, [0, 0.9, 1], [0.5, 0.3, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
@@ -85,7 +90,7 @@ export const S05DistanceDive: React.FC = () => {
           }} />
           <div style={{ position: 'absolute', left: 0, top: 0, width: PW, height: PH, borderRadius: 18, background: '#000', opacity: shOp, filter: `blur(${(24 + lift * 0.4).toFixed(1)}px)`, transform: `translate3d(${(lift * 0.1).toFixed(1)}px, ${(lift * 0.22).toFixed(1)}px, 1px)` }} />
           <div style={{ position: 'absolute', left: 0, top: 0, width: PW, height: PH, borderRadius: 16, overflow: 'hidden', transform: `translateZ(${lift.toFixed(2)}px)`, boxShadow: '0 0 0 1px rgba(255,255,255,0.10)' }}>
-            <Img src={staticFile('textures/map-minnesota-travel-dark.png')} style={{ width: PW, height: PH, display: 'block' }} />
+            <Img src={staticFile('textures/map-minnesota-travel-dark.png')} style={{ width: PW, height: PH, display: 'block', transform: 'scale(1.1)', transformOrigin: '50% 50%' }} />
           </div>
         </div>
       </AbsoluteFill>
@@ -108,6 +113,7 @@ export const S05DistanceDive: React.FC = () => {
       <div style={{ position: 'absolute', left: 96, top: 92, opacity: ramp(frame, 4, 16, EASE.out) }}>
         <div style={{ fontFamily: FONT_UI, fontSize: 24, fontWeight: 650, letterSpacing: '0.16em', color: '#fb923c', textTransform: 'uppercase' }}>Minnesota · travel burden</div>
       </div>
+      <MapCredit />
       <SourceLine text="Median drive to a burn center · road-network analysis, 1,505 MN census tracts" at={LAND_END + 20} />
     </AbsoluteFill>
   );

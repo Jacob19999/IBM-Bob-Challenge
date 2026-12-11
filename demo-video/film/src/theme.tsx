@@ -60,3 +60,10 @@ export const LowerThird: React.FC<{ text: string; at?: number; until?: number; d
     </div>
   );
 };
+
+// Basemap attribution for any shot showing the app's Leaflet/CARTO map.
+export const MapCredit: React.FC<{ dark?: boolean }> = ({ dark = true }) => (
+  <div style={{ position: 'absolute', right: 28, bottom: 20, fontFamily: FONT_UI, fontSize: 16, color: dark ? 'rgba(148,163,184,0.75)' : 'rgba(71,85,105,0.8)' }}>
+    Map © OpenStreetMap contributors · © CARTO
+  </div>
+);

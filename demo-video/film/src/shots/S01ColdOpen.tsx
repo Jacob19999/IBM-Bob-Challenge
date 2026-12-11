@@ -6,7 +6,7 @@ import React from 'react';
 import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame } from 'remotion';
 import { EASE, bezier, ramp } from '../fixtures/Polish';
 import { Stage } from '../fixtures/Look';
-import { LOOK_DARK, SVG_FONT_FACE } from '../theme';
+import { LOOK_DARK, MapCredit, SVG_FONT_FACE } from '../theme';
 import { C, FONT_UI } from '../tokens';
 
 const L = LOOK_DARK;
@@ -95,6 +95,7 @@ export const S01ColdOpen: React.FC = () => {
       </div>
 
       {cover > 0 && <div style={{ position: 'absolute', inset: 0, opacity: cover }}>{map}</div>}
+      <div style={{ opacity: cover }}><MapCredit /></div>
 
       <div style={{ position: 'absolute', top: 196, width: '100%', textAlign: 'center', opacity: eyebrow * out }}>
         <span style={{ fontFamily: FONT_UI, fontSize: 30, fontWeight: 650, color: C.onDarkMuted, letterSpacing: `${(0.18 + (1 - eyebrow) * 0.3).toFixed(3)}em`, textTransform: 'uppercase' }}>
