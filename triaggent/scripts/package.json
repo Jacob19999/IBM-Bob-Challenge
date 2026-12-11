@@ -9,6 +9,7 @@
     "seed:synthetic": "tsx seed-synthetic-hospitals.ts",
     "seed:nird-capacity": "tsx seed-nird-capacity.ts",
     "seed:mn-demo": "tsx seed-mn-demo.ts",
+    "test": "tsx --test \"tests/*.test.ts\" test-transport.mts",
     "test:rank": "tsx test-rank-e2e.ts",
     "tag:capabilities": "tsx tag-capabilities.ts",
     "sweep:tinyfish": "tsx run-tinyfish-sweep.ts",
