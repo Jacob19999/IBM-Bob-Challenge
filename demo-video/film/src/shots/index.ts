@@ -15,6 +15,8 @@ import { S13TransferPacket } from './S13TransferPacket';
 import { S14StaleBeds } from './S14StaleBeds';
 import { S15LiveCall } from './S15LiveCall';
 import { S16BedConfirmed } from './S16BedConfirmed';
+import { S17BuiltWith } from './S17BuiltWith';
+import { S18Lockup } from './S18Lockup';
 
 // Shot id → component. Shots not listed render a labelled placeholder (see Film.tsx).
 export const SHOT_COMPONENTS: Record<string, React.FC | undefined> = {
@@ -34,4 +36,6 @@ export const SHOT_COMPONENTS: Record<string, React.FC | undefined> = {
   S14: S14StaleBeds,
   S15: S15LiveCall,
   S16: S16BedConfirmed,
+  S17: S17BuiltWith,
+  S18: S18Lockup,
 };
