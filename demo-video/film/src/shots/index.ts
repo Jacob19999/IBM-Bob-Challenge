@@ -8,6 +8,8 @@ import { S06BrandReveal } from './S06BrandReveal';
 import { S07IntakeClip } from './S07IntakeClip';
 import { S08ReferralScan } from './S08ReferralScan';
 import { S09RoutingFlyover } from './S09RoutingFlyover';
+import { S10CopilotClip } from './S10CopilotClip';
+import { S11VerifierMerge } from './S11VerifierMerge';
 
 // Shot id → component. Shots not listed render a labelled placeholder (see Film.tsx).
 export const SHOT_COMPONENTS: Record<string, React.FC | undefined> = {
@@ -20,4 +22,6 @@ export const SHOT_COMPONENTS: Record<string, React.FC | undefined> = {
   S7: S07IntakeClip,
   S8: S08ReferralScan,
   S9: S09RoutingFlyover,
+  S10: S10CopilotClip,
+  S11: S11VerifierMerge,
 };
