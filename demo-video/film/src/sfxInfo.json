@@ -1,0 +1,74 @@
+{
+ "beep": {
+  "sec": 0.25,
+  "peakF": 1.2
+ },
+ "tick": {
+  "sec": 0.12,
+  "peakF": 0
+ },
+ "tickB": {
+  "sec": 0.12,
+  "peakF": 0
+ },
+ "click": {
+  "sec": 0.15,
+  "peakF": 0
+ },
+ "whoosh": {
+  "sec": 0.75,
+  "peakF": 11.1
+ },
+ "whooshLong": {
+  "sec": 1.1,
+  "peakF": 18.6
+ },
+ "whooshRev": {
+  "sec": 0.8,
+  "peakF": 15.3
+ },
+ "impact": {
+  "sec": 2.2,
+  "peakF": 0.3
+ },
+ "thump": {
+  "sec": 0.6,
+  "peakF": 0
+ },
+ "chime": {
+  "sec": 2.2,
+  "peakF": 4.8
+ },
+ "chimeSoft": {
+  "sec": 2.2,
+  "peakF": 3
+ },
+ "shimmer": {
+  "sec": 1.6,
+  "peakF": 14.1
+ },
+ "riser": {
+  "sec": 1.65,
+  "peakF": 47.4
+ },
+ "riserShort": {
+  "sec": 0.95,
+  "peakF": 26.7
+ },
+ "shutter": {
+  "sec": 0.3,
+  "peakF": 0
+ },
+ "marker": {
+  "sec": 0.65,
+  "peakF": 14.1
+ },
+ "typing": {
+  "sec": 2,
+  "peakF": 51.3
+ },
+ "digits": {
+  "sec": 0.6,
+  "peakF": 14.4
+ }
+}

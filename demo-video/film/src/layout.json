@@ -1,0 +1,107 @@
+{
+  "admin": {
+    "cut": {
+      "map-minnesota-dark": {
+        "x": 353,
+        "y": 320.5,
+        "w": 874,
+        "h": 810
+      },
+      "map-minnesota-travel-dark": {
+        "x": 353,
+        "y": 320.5,
+        "w": 874,
+        "h": 810
+      },
+      "map-nationwide-dark": {
+        "x": 353,
+        "y": 320.5,
+        "w": 854,
+        "h": 810
+      }
+    }
+  },
+  "intake": {
+    "cut": {
+      "referral-decision": {
+        "x": 416,
+        "y": 1900,
+        "w": 1088,
+        "h": 253
+      },
+      "receiving-center": {
+        "x": 416,
+        "y": 2389.5,
+        "w": 1088,
+        "h": 941.75
+      },
+      "tabs-routing": {
+        "x": 416,
+        "y": 2227.5,
+        "w": 1088,
+        "h": 58
+      },
+      "case-evidence": {
+        "x": 416,
+        "y": 2301.5,
+        "w": 1088,
+        "h": 69.5
+      }
+    },
+    "pageH": 4785
+  },
+  "arch": {
+    "cut": {
+      "arch-dialog": {
+        "x": 0,
+        "y": 0,
+        "w": 1920,
+        "h": 1080
+      }
+    }
+  },
+  "intakeLocal": {
+    "cut": {
+      "fluid-receipt": {
+        "x": 416,
+        "y": 3211,
+        "w": 1088,
+        "h": 410
+      },
+      "copilot-filters": {
+        "x": 416,
+        "y": 2496,
+        "w": 1088,
+        "h": 40
+      },
+      "transfer-audit": {
+        "x": 416,
+        "y": 7414.375,
+        "w": 1088,
+        "h": 502.5
+      },
+      "case-evidence": {
+        "x": 416,
+        "y": 2396.5,
+        "w": 1088,
+        "h": 2215.5
+      }
+    }
+  },
+  "callState": {
+    "cut": {
+      "receiving-center-post": {
+        "x": 416,
+        "y": 2389.5,
+        "w": 1088,
+        "h": 941.75
+      },
+      "call-details": {
+        "x": 968,
+        "y": 2780.5,
+        "w": 384,
+        "h": 460
+      }
+    }
+  }
+}

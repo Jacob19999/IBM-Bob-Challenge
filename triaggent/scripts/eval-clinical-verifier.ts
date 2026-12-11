@@ -568,25 +568,27 @@ async function main(): Promise<number> {
     getCorpusIndex().corpusDir,
     "eval_verification_report.json",
   );
-  fs.writeFileSync(
-    reportPath,
-    JSON.stringify(
-      {
-        generatedAt: new Date().toISOString(),
-        adversarialTotal: adversarial.length,
-        adversarialBlocked: advBlocked,
-        wrongAdmissions: wrongAdmissionsAfter,
-        validTotal: valid.length,
-        validAdmitted: valAdmitted,
-        relationSchemaCheck: { ok: relationSchemaOk, missing: missingRelations, graphRelations: [...graphRelations].sort() },
-        cases: results,
-      },
-      null,
-      2,
-    ),
-    "utf-8",
-  );
-  console.log(`\nSaved JSON benchmark report -> ${reportPath}`);
+  if (!process.argv.includes("--no-report")) {
+    fs.writeFileSync(
+      reportPath,
+      JSON.stringify(
+        {
+          generatedAt: new Date().toISOString(),
+          adversarialTotal: adversarial.length,
+          adversarialBlocked: advBlocked,
+          wrongAdmissions: wrongAdmissionsAfter,
+          validTotal: valid.length,
+          validAdmitted: valAdmitted,
+          relationSchemaCheck: { ok: relationSchemaOk, missing: missingRelations, graphRelations: [...graphRelations].sort() },
+          cases: results,
+        },
+        null,
+        2,
+      ),
+      "utf-8",
+    );
+    console.log(`\nSaved JSON benchmark report -> ${reportPath}`);
+  }
 
   return wrongAdmissionsAfter === 0 && valAdmitted === valid.length && relationSchemaOk ? 0 : 1;
 }

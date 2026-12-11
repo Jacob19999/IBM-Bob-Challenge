@@ -1,0 +1,14 @@
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const req = createRequire(path.join(process.argv[2], 'package.json'));
+const puppeteer = req('puppeteer-core');
+const CHROME = path.resolve('node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe');
+const b = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--hide-scrollbars'] });
+const p = await b.newPage();
+await p.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
+await p.evaluateOnNewDocument(() => { localStorage.setItem('burnroute_theme', 'dark'); localStorage.setItem('burnroute:tour:v2:completed', '1'); });
+await p.goto(process.argv[3], { waitUntil: 'networkidle0', timeout: 90000 });
+await new Promise((r) => setTimeout(r, 4000));
+console.log('url:', p.url());
+await p.screenshot({ path: process.argv[4] });
+await b.close();

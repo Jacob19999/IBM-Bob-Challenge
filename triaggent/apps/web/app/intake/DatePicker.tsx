@@ -75,8 +75,7 @@ export function DatePicker({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={ariaLabel}
-        aria-required={required || undefined}
+        aria-label={required ? `${ariaLabel ?? placeholder} (required)` : ariaLabel}
         onClick={() => setOpen((o) => !o)}
         className="input flex w-full items-center justify-between gap-2 text-left"
       >

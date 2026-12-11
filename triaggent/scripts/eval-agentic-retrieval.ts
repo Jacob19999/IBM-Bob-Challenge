@@ -257,8 +257,10 @@ async function main(): Promise<number> {
   console.log(`by category: ${Object.entries(summary.byCategory).map(([c, v]) => `${c} ${v}`).join(" · ")}`);
 
   const out = path.resolve(HERE, `../data/clinical-corpus/eval_agentic_retrieval_${summary.mode}${SET === "gold" ? "" : `_${SET}`}${ONLY.size ? "_subset" : ""}.json`);
-  fs.writeFileSync(out, `${JSON.stringify({ summary, rows }, null, 2)}\n`);
-  console.log(`\nreport: ${path.relative(path.resolve(HERE, ".."), out)}`);
+  if (!process.argv.includes("--no-report")) {
+    fs.writeFileSync(out, `${JSON.stringify({ summary, rows }, null, 2)}\n`);
+    console.log(`\nreport: ${path.relative(path.resolve(HERE, ".."), out)}`);
+  }
   return 0;
 }
 

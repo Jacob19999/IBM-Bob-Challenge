@@ -149,5 +149,26 @@ function check(name: string, ok: boolean, detail: string) {
   check("hourly rate removed when weight unknown", !/mL\/hr/.test(rate), rate);
 }
 
+// 7. Population filter: adult cases suppress infant/pediatric sentences when clean guidance exists.
+{
+  const infant = claim({
+    quote: "Avoid hypothermia, especially in infants, older people and people with large burns; cooling the entire person is not the aim.",
+    category: "contraindication",
+    sourceNum: 3,
+  });
+  const dnd = claim({
+    quote: "Do not apply ice, oils, butter, toothpaste, traditional pastes or other household substances to a burn.",
+    category: "contraindication",
+    sourceNum: 4,
+  });
+  const out = composeChatProse({
+    verifiedLead: "",
+    claims: [infant, dnd],
+    suppressRates: false,
+    population: "adult",
+  });
+  check("adult population suppresses infant quote", !/\binfants?\b/i.test(out) && /Do not apply ice/.test(out), out);
+}
+
 console.log(failed ? `\n${failed} check(s) failed` : "\nall chat-prose checks passed");
 process.exit(failed ? 1 : 0);
