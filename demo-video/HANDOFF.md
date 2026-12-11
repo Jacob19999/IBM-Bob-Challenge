@@ -2,18 +2,37 @@
 
 The plan of record is [storyboard.md](storyboard.md) (shot table §5, tokens §3, data-safety rules §7), with narration in [script.md](script.md) and sources in [research-notes.md](research-notes.md). The build is a Remotion project in `film/`, made with the Video ShotCraft skill (`~/.claude/skills/video-shotcraft`) in its autonomous mode.
 
-## State (2026-12-10)
+## State (2026-12-10, evening)
 
-| Shots | Status |
-|---|---|
-| S1 Cold open (`text-as-mask`) | Built, and checked on stills (frames 100 / 200 / 216). |
-| S2 Four questions (`pill-slot-cycle`) | Built and typechecked. No still checked yet. Swap frames are in `S2_BEATS`; re-time them to the VO. |
-| S3 135 of 6,200 (`unit-dot-swarm-regroup`) | Built and typechecked. No still checked yet. Draws 6,200 SVG dots, so watch render time. |
-| S4 66% (`paper-title-card` + digit roll) | Built and typechecked. No still checked yet. |
-| S5 Minnesota dive (`drone-dive-landing`) | Built and typechecked. No still checked yet. Velocity blur replaces CameraMotionBlur, which isn't installed. |
-| S6–S18 | Not built. `Film.tsx` renders a labelled placeholder for any shot missing from `src/shots/index.ts`. |
+All 18 shots are built, typechecked and checked on stills. The film is 5,140 frames (2:51.3) at 30 fps; S15 grew to 700 f for the call, and S16–S18 moved later (see `SHOTS` in `src/tokens.ts`). A first rough cut renders to `film/out/rough-cut-v1.mp4` (git-ignored). It has no narration, music or SFX yet. The only sound is the real call audio in S15.
 
-Next steps: check S2–S5 on stills, then build S6–S18 per storyboard §5. For each shot, read the card's demo TSX in `~/.claude/skills/video-shotcraft/demos/…` (the path is in storyboard §4) and adapt it to BurnRoute tokens. Don't rewrite shots from memory. After that, add sound (Freesound, per the skill's `references/sfx-sourcing.md`), have an independent subagent review the cut, and render both versions (with and without BGM).
+| Shot | Technique | Notes |
+|---|---|---|
+| S1–S5 | text-as-mask · pill-slot-cycle · unit-dot-swarm-regroup · paper-title-card · drone-dive-landing | Night section. |
+| S6 | letterspace-materialize | Night → daylight flip (whole-frame impact #1). |
+| S7 | ScreenCard | **R1 placeholder** (pans the intake capture). Set `CLIPS.R1` when the recording exists. |
+| S8 | scanline-annotate-focus | Referral decision. |
+| S9 | cursor-flyover | Receiving-center card, four stops. |
+| S10 | ScreenCard + draw-svg-trace | **R2 placeholder** (copilot capture). |
+| S11 | bezier-source-converge-merge | Real corpus titles, two-stage verifier. |
+| S12 | scan-bracket-sweep | Fluid receipt. |
+| S13 | document-typewriter-reveal | Transfer packet. |
+| S14 | freeze-annotate | Pre-call card (1 bed), "Still true?", then a cursor presses Re-check beds (Call). |
+| S15 | radial-ripple-phone-chips → voice-waveform-live | The owner's phone recording of the live call (`public/clips/R3-call.mp4`) and its audio (`public/audio/call/call.wav`), both git-ignored. Edit: source 5.7–17.33 s (ring, answer, the agent's opening), then a marked 20 s skip, then 37.2–48.9 s (the answer "I do have two beds available…", thanks, call ended). Waveform bars come from `src/callEnvelope.json` (RMS per frame). Transcript bubbles follow phrase spans measured from the audio's pauses. |
+| S16 | crash-zoom-punch | Pre-call capture (1 bed) swaps to the post-call capture (2 beds) on the hit (whole-frame impact #2). |
+| S17 | exploded-view | Slices of the real architecture modal. "Built with IBM Bob." |
+| S18 | logo-shrink-wordmark-lockup | BurnRoute mark from `apps/web/public/burnroute-logo.svg`. |
+
+The source recording is `demo-video/screen recording.mp4` (HEVC 1080p60, rotated −90°; git-ignored via `*.mp4`). To rebuild the derived files from `film/`:
+
+```
+ffmpeg -i "../screen recording.mp4" -vf "fps=30,format=yuv420p" -c:v libx264 -crf 18 -c:a aac public/clips/R3-call.mp4
+ffmpeg -i "../screen recording.mp4" -vn -ac 1 -ar 48000 -af "highpass=f=90,afftdn=nf=-42:tn=1,volume=10dB,alimiter=limit=0.9:level=disabled" public/audio/call/call.wav
+```
+
+Next steps: narration (VO) per script.md, re-timing holds to the takes; sound design (Freesound SFX) and BGM, with BGM ducked under S15; renders with and without BGM; an independent subagent review; R1 and R2 recordings to replace the S7/S10 placeholders.
+
+The owner decided their phone number need not be blurred in the call footage. The footage crop (`CROP` in S15) still hides the laptop's tab and bookmark bars, which show third-party names.
 
 ## Project layout (`film/`)
 
@@ -44,7 +63,8 @@ Next steps: check S2–S5 on stills, then build S6–S18 per storyboard §5. For
 |---|---|---|---|
 | `map-minnesota-dark` | BEI composite layer | S1 | |
 | `map-minnesota-travel-dark` | Travel Burden layer | S5 | |
-| `receiving-center` | live site | S9, S16 | Hennepin, 84 min (AWS Location), "1 bed · Retell call-back". |
+| `receiving-center` | live site | S9, S14, S16 | Hennepin, 84 min (AWS Location), "1 bed · Retell call-back". The pre-call state. |
+| `receiving-center-post`, `call-details` | live site (`callState` job) | S16 | After the owner's call: "2 beds", and the hover panel with the transcript. |
 | `routing-view` | live site | S9 | |
 | `referral-decision` | live site | S8 | Two-leg plan. |
 | `fluid-receipt`, `transfer-audit`, `case-evidence`, `copilot-filters` | local build | S12, S13, S11 | |
@@ -55,7 +75,7 @@ The local run shows "6 beds · Cache (< 30 min)" with a haversine-fallback warni
 ## Rules to keep
 
 - Never write the user's phone number anywhere.
-- Blur the Judge Phone Override field (value and placeholder) in every frame of R3.
+- Keep the browser tab and bookmark bars out of any footage (they show third-party names). The owner waived blurring their own phone number in the call footage.
 - Never show the Phone Link Messages view.
 - Don't name the Heatmap Hackathon, its team, or the O1 Summit in the video. Label the Minnesota numbers by method only.
 - User recordings R1–R5 and the narration go in `demo-video/raw/` and `demo-video/audio/`, which git ignores. Until they exist, use placeholders.
