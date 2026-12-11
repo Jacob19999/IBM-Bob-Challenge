@@ -123,5 +123,5 @@ let [ML, MR] = reverb(L, R, { room: 0.86, damp: 0.3, wet: 0.32 });
 { const hL = svf(), hR = svf(), hL2 = svf(), hR2 = svf(); for (let i = 0; i < N; i++) { ML[i] = hL2(hL(ML[i], 90, 0.7).hp, 90, 0.7).hp; MR[i] = hR2(hR(MR[i], 90, 0.7).hp, 90, 0.7).hp; } }
 for (let i = 0; i < N; i++) { const t = i / SR; const g = Math.min(1, t / 2.5) * Math.min(1, Math.max(0, (LEN - t) / 3.2)); ML[i] *= g; MR[i] *= g; }
 normalize([ML, MR], 0.7);
-writeWav(path.join(ROOT, 'public/audio/music/bed.wav'), [ML, MR]);
+writeWav(path.join(ROOT, 'public/audio/music/synth-bed.wav'), [ML, MR]);
 console.log('sfx', Object.keys(info).length, 'music', LEN.toFixed(1), 's; flip', tFlip.toFixed(2), 'call', tCall.toFixed(2), 'hit', tHit.toFixed(2), 'lock', tLock.toFixed(2));
