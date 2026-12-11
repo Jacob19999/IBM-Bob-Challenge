@@ -12,6 +12,7 @@ import { S10CopilotClip } from './S10CopilotClip';
 import { S11VerifierMerge } from './S11VerifierMerge';
 import { S12FluidReceipt } from './S12FluidReceipt';
 import { S13TransferPacket } from './S13TransferPacket';
+import { S15LiveCall } from './S15LiveCall';
 
 // Shot id → component. Shots not listed render a labelled placeholder (see Film.tsx).
 export const SHOT_COMPONENTS: Record<string, React.FC | undefined> = {
@@ -28,4 +29,5 @@ export const SHOT_COMPONENTS: Record<string, React.FC | undefined> = {
   S11: S11VerifierMerge,
   S12: S12FluidReceipt,
   S13: S13TransferPacket,
+  S15: S15LiveCall,
 };
